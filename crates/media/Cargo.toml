@@ -1,0 +1,24 @@
+[package]
+name = "yomimi-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yomimi-core = { workspace = true }
+anyhow = { workspace = true }
+axum = "0.8"
+bytes = "1"
+futures = "0.3"
+librqbit = { version = "8", default-features = false, features = ["rust-tls"] }
+flate2 = "1"
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { version = "0.7", features = ["io", "io-util"] }
+tower-http = { version = "0.6", features = ["cors"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+url = { workspace = true }

@@ -1,0 +1,284 @@
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+
+use anyhow::{Context, bail};
+use bytes::Bytes;
+use futures::{Stream, StreamExt};
+use tokio_util::io::ReaderStream;
+use tokio_util::sync::CancellationToken;
+use yomimi_core::{PlaybackSession, ProbeInfo, SubtitleTrack};
+
+use crate::pages::PageCache;
+use crate::subs::{self, SubtitleStore};
+use crate::torrent::TorrentEngine;
+use crate::{mkv, transcode};
+
+#[derive(Clone, Debug)]
+pub struct Tools {
+    pub ffmpeg: PathBuf,
+    pub ffprobe: PathBuf,
+}
+
+#[derive(Clone, Debug)]
+pub enum Input {
+    Torrent { id: usize, file: usize },
+    Url { url: String, headers: BTreeMap<String, String> },
+    File(PathBuf),
+}
+
+pub struct PlaySession {
+    pub info: PlaybackSession,
+    input: Input,
+    pub subs: Arc<SubtitleStore>,
+    cancel_subs: Arc<AtomicBool>,
+    current: Mutex<Option<CancellationToken>>,
+}
+
+pub struct MediaHub {
+    pub tools: Tools,
+    pub torrents: TorrentEngine,
+    pub pages: PageCache,
+    pub token: String,
+    sessions: RwLock<HashMap<String, Arc<PlaySession>>>,
+    encoder: tokio::sync::RwLock<Option<String>>,
+    base: OnceLock<String>,
+}
+
+impl MediaHub {
+    pub fn new(tools: Tools, torrents: TorrentEngine, pages: PageCache) -> Self {
+        Self {
+            tools,
+            torrents,
+            pages,
+            token: uuid::Uuid::new_v4().simple().to_string(),
+            sessions: Default::default(),
+            encoder: Default::default(),
+            base: OnceLock::new(),
+        }
+    }
+
+    /// `http://127.0.0.1:{port}/{token}`, or an empty string before the server starts.
+    pub fn base(&self) -> &str {
+        self.base.get().map(String::as_str).unwrap_or("")
+    }
+
+    pub(crate) fn set_base(&self, base: String) {
+        let _ = self.base.set(base);
+    }
+
+    pub async fn set_encoder(&self, enc: Option<String>) {
+        *self.encoder.write().await = enc;
+    }
+
+    /// The configured encoder, or the first one that works on this machine.
+    pub async fn encoder(&self) -> String {
+        if let Some(e) = self.encoder.read().await.clone() {
+            return e;
+        }
+        let mut w = self.encoder.write().await;
+        if w.is_none() {
+            *w = Some(transcode::detect_encoder(&self.tools.ffmpeg).await.unwrap_or_else(|| "libx264".into()));
+        }
+        w.clone().unwrap_or_default()
+    }
+
+    pub fn session(&self, id: &str) -> anyhow::Result<Arc<PlaySession>> {
+        self.sessions.read().unwrap().get(id).cloned().context("playback session not found")
+    }
+
+    fn input_url(&self, input: &Input) -> (String, BTreeMap<String, String>) {
+        match input {
+            Input::Torrent { id, file } => (format!("{}/raw/{id}/{file}", self.base()), BTreeMap::new()),
+            Input::Url { url, headers } => (url.clone(), headers.clone()),
+            Input::File(p) => (p.to_string_lossy().into_owned(), BTreeMap::new()),
+        }
+    }
+
+    pub async fn open(
+        &self,
+        input: Input,
+        title: String,
+        media_id: Option<i64>,
+        episode: Option<f64>,
+        resume_at: Option<f64>,
+    ) -> anyhow::Result<PlaybackSession> {
+        let (url, headers) = self.input_url(&input);
+        let probe: ProbeInfo = transcode::probe(&self.tools.ffprobe, &url, &headers).await?;
+        if probe.video_codec.is_none() {
+            bail!("no video stream found");
+        }
+        let encoder = if probe.copy_video { "copy".to_string() } else { self.encoder().await };
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let subs = Arc::new(SubtitleStore::default());
+        let cancel_subs = Arc::new(AtomicBool::new(false));
+        self.spawn_subtitles(&input, &url, subs.clone(), cancel_subs.clone()).await;
+
+        let info = PlaybackSession {
+            play_url: format!("{}/play/{id}", self.base()),
+            subs_url: format!("{}/subs/{id}", self.base()),
+            id: id.clone(),
+            title,
+            media_id,
+            episode,
+            torrent_id: match input {
+                Input::Torrent { id, .. } => Some(id),
+                _ => None,
+            },
+            probe,
+            resume_at,
+            encoder,
+        };
+        let session = Arc::new(PlaySession {
+            info: info.clone(),
+            input,
+            subs,
+            cancel_subs,
+            current: Mutex::new(None),
+        });
+        self.sessions.write().unwrap().insert(id, session);
+        Ok(info)
+    }
+
+    async fn spawn_subtitles(&self, input: &Input, url: &str, store: Arc<SubtitleStore>, cancel: Arc<AtomicBool>) {
+        let is_mkv = |s: &str| {
+            let s = s.to_ascii_lowercase();
+            s.ends_with(".mkv") || s.ends_with(".mka") || s.ends_with(".webm")
+        };
+        let run = move |res: anyhow::Result<()>| {
+            if let Err(e) = res {
+                tracing::debug!("subtitle extraction stopped: {e:#}");
+            }
+        };
+        match input {
+            Input::Torrent { id, file } => {
+                let Ok(stream) = self.torrents.stream(*id, *file) else { return };
+                let bridge = tokio_util::io::SyncIoBridge::new(stream);
+                tokio::task::spawn_blocking(move || run(mkv::extract(bridge, &store, &cancel)));
+            }
+            Input::File(path) if is_mkv(&path.to_string_lossy()) => {
+                let path = path.clone();
+                tokio::task::spawn_blocking(move || {
+                    run(std::fs::File::open(&path).map_err(Into::into).and_then(|f| mkv::extract(f, &store, &cancel)))
+                });
+            }
+            Input::Url { url: u, headers } if is_mkv(u.split(['?', '#']).next().unwrap_or(u)) => {
+                let reader = crate::http_reader::HttpReader::new(
+                    self.pages.http().clone(),
+                    u.clone(),
+                    headers.clone(),
+                    tokio::runtime::Handle::current(),
+                );
+                tokio::task::spawn_blocking(move || run(mkv::extract(reader, &store, &cancel)));
+            }
+            _ => {
+                let _ = url;
+                store.set_complete();
+            }
+        }
+    }
+
+    pub fn close(&self, id: &str) {
+        if let Some(s) = self.sessions.write().unwrap().remove(id) {
+            s.cancel_subs.store(true, Ordering::Relaxed);
+            if let Some(t) = s.current.lock().unwrap().take() {
+                t.cancel();
+            }
+        }
+    }
+
+    pub fn close_all(&self) {
+        let ids: Vec<String> = self.sessions.read().unwrap().keys().cloned().collect();
+        for id in ids {
+            self.close(&id);
+        }
+    }
+
+    /// Where playback will really start for a seek to `t` (a keyframe when copying video).
+    pub async fn seek_start(&self, id: &str, t: f64) -> anyhow::Result<f64> {
+        let s = self.session(id)?;
+        if !s.info.probe.copy_video || t <= 0.0 {
+            return Ok(t.max(0.0));
+        }
+        let (url, headers) = self.input_url(&s.input);
+        Ok(transcode::keyframe_before(&self.tools.ffprobe, &url, &headers, t).await)
+    }
+
+    /// Spawns ffmpeg for `t` and returns its fMP4 output. Any previous stream of the
+    /// same session is cancelled, which kills its ffmpeg.
+    pub async fn play(
+        &self,
+        id: &str,
+        t: f64,
+        audio: usize,
+    ) -> anyhow::Result<impl Stream<Item = std::io::Result<Bytes>> + Send + 'static> {
+        let s = self.session(id)?;
+        let token = CancellationToken::new();
+        if let Some(old) = s.current.lock().unwrap().replace(token.clone()) {
+            old.cancel();
+        }
+        let (url, headers) = self.input_url(&s.input);
+        let encoder = s.info.encoder.clone();
+        let args = transcode::ffmpeg_args(&transcode::PlayArgs {
+            input: &url,
+            headers: &headers,
+            start: t,
+            copy_video: s.info.probe.copy_video,
+            encoder: &encoder,
+            audio,
+        });
+        let mut child = transcode::command(&self.tools.ffmpeg)
+            .args(&args)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .context("failed to start ffmpeg")?;
+        let stdout = child.stdout.take().context("ffmpeg has no stdout")?;
+        if let Some(mut err) = child.stderr.take() {
+            tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut buf = String::new();
+                let _ = err.read_to_string(&mut buf).await;
+                if !buf.trim().is_empty() {
+                    tracing::warn!("ffmpeg: {}", buf.trim());
+                }
+            });
+        }
+        // The child is killed when the stream is dropped (client gone) or cancelled (seek).
+        let guard = child;
+        let stream = ReaderStream::with_capacity(stdout, 256 * 1024)
+            .take_until(token.cancelled_owned())
+            .map(move |chunk| {
+                let _keep_alive = &guard;
+                chunk
+            });
+        Ok(stream)
+    }
+
+    /// Adds an external `.ass`/`.srt`/`.vtt` file as a new subtitle track.
+    pub fn add_external_subs(&self, id: &str, name: &str, content: &str) -> anyhow::Result<SubtitleTrack> {
+        let s = self.session(id)?;
+        let lower = name.to_ascii_lowercase();
+        let ass = if lower.ends_with(".ass") || lower.ends_with(".ssa") {
+            content.to_string()
+        } else {
+            subs::srt_to_ass(content)
+        };
+        let (header, events) = subs::split_ass(&ass);
+        let track_id = 10_000 + s.subs.snapshot(None, 0).tracks.len() as u64;
+        let info = SubtitleTrack {
+            id: track_id,
+            codec: "ass".into(),
+            language: None,
+            title: Some(name.to_string()),
+            default: false,
+            forced: false,
+        };
+        s.subs.add_track(info.clone(), header);
+        for (i, line) in events.into_iter().enumerate() {
+            s.subs.push_event(track_id, i.to_string(), line);
+        }
+        Ok(info)
+    }
+}

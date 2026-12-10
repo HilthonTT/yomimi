@@ -1,0 +1,175 @@
+//! Manga page proxy: fetches with the source's headers, caches on disk with an LRU cap.
+
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, SystemTime};
+
+use anyhow::{Context, bail};
+use yomimi_core::PageUrl;
+
+#[derive(Clone)]
+pub enum PageSource {
+    Remote(Arc<Vec<PageUrl>>),
+    Cbz(PathBuf),
+}
+
+pub struct PageCache {
+    dir: PathBuf,
+    limit: RwLock<u64>,
+    http: reqwest::Client,
+    chapters: RwLock<HashMap<String, (PageSource, usize)>>,
+}
+
+pub fn chapter_key(source: &str, chapter: &str) -> String {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    source.hash(&mut h);
+    chapter.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+impl PageCache {
+    pub(crate) fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub fn new(dir: PathBuf, limit_bytes: u64, http: reqwest::Client) -> Self {
+        Self { dir, limit: RwLock::new(limit_bytes), http, chapters: Default::default() }
+    }
+
+    pub fn set_limit(&self, bytes: u64) {
+        *self.limit.write().unwrap() = bytes;
+    }
+
+    pub fn register(&self, key: &str, source: PageSource, pages: usize) {
+        self.chapters.write().unwrap().insert(key.to_string(), (source, pages));
+    }
+
+    pub fn pages(&self, key: &str) -> Option<usize> {
+        self.chapters.read().unwrap().get(key).map(|(_, n)| *n)
+    }
+
+    fn cache_path(&self, key: &str, index: usize) -> PathBuf {
+        self.dir.join(key).join(index.to_string())
+    }
+
+    /// Returns the image bytes for one page.
+    pub async fn get(&self, key: &str, index: usize) -> anyhow::Result<Vec<u8>> {
+        let source = self.chapters.read().unwrap().get(key).map(|(s, _)| s.clone());
+        let source = source.context("unknown chapter; open it again")?;
+        match source {
+            PageSource::Cbz(path) => {
+                tokio::task::spawn_blocking(move || crate::cbz::read_page(&path, index)).await?
+            }
+            PageSource::Remote(pages) => {
+                let page = pages.get(index).context("page out of range")?.clone();
+                let path = self.cache_path(key, index);
+                if let Ok(bytes) = tokio::fs::read(&path).await {
+                    let _ = std::fs::File::open(&path).and_then(|f| f.set_modified(SystemTime::now()));
+                    return Ok(bytes);
+                }
+                let bytes = self.fetch(&page).await?;
+                if let Some(dir) = path.parent() {
+                    tokio::fs::create_dir_all(dir).await?;
+                }
+                tokio::fs::write(&path, &bytes).await?;
+                Ok(bytes)
+            }
+        }
+    }
+
+    pub async fn fetch(&self, page: &PageUrl) -> anyhow::Result<Vec<u8>> {
+        let url = url::Url::parse(&page.url).context("invalid page URL")?;
+        if !matches!(url.scheme(), "http" | "https") {
+            bail!("page URL must be http(s)");
+        }
+        let mut req = self.http.get(url).timeout(Duration::from_secs(30));
+        for (k, v) in &page.headers {
+            req = req.header(k, v);
+        }
+        let mut last = None;
+        for attempt in 0..3 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(500 * attempt)).await;
+            }
+            match req.try_clone().context("request not clonable")?.send().await.and_then(|r| r.error_for_status()) {
+                Ok(res) => return Ok(res.bytes().await?.to_vec()),
+                Err(e) => last = Some(e),
+            }
+        }
+        Err(last.map(Into::into).unwrap_or_else(|| anyhow::anyhow!("fetch failed")))
+    }
+
+    /// Deletes least-recently-used pages until the cache fits its limit.
+    pub fn evict(&self) -> anyhow::Result<u64> {
+        let limit = *self.limit.read().unwrap();
+        let mut files = vec![];
+        let mut total = 0u64;
+        let Ok(dirs) = std::fs::read_dir(&self.dir) else { return Ok(0) };
+        for d in dirs.flatten() {
+            let Ok(entries) = std::fs::read_dir(d.path()) else { continue };
+            for f in entries.flatten() {
+                let Ok(meta) = f.metadata() else { continue };
+                total += meta.len();
+                files.push((meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), f.path()));
+            }
+        }
+        if total <= limit {
+            return Ok(total);
+        }
+        files.sort_by_key(|f| f.0);
+        for (_, len, path) in files {
+            if total <= limit {
+                break;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                total -= len;
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::remove_dir(parent);
+                }
+            }
+        }
+        Ok(total)
+    }
+
+    /// Bytes currently used by cached pages.
+    pub fn size(&self) -> u64 {
+        let Ok(dirs) = std::fs::read_dir(&self.dir) else { return 0 };
+        dirs.flatten()
+            .filter_map(|d| std::fs::read_dir(d.path()).ok())
+            .flat_map(|e| e.flatten())
+            .filter_map(|f| f.metadata().ok())
+            .map(|m| m.len())
+            .sum()
+    }
+
+    pub fn clear(&self) -> anyhow::Result<()> {
+        if self.dir.exists() {
+            std::fs::remove_dir_all(&self.dir)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eviction_respects_limit() {
+        let dir = std::env::temp_dir().join(format!("yomimi-pages-{}", std::process::id()));
+        let cache = PageCache::new(dir.clone(), 250, reqwest::Client::new());
+        for i in 0..5 {
+            let p = cache.cache_path("abc", i);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, [0u8; 100]).unwrap();
+            let t = SystemTime::now() - Duration::from_secs(100 - i as u64);
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+        }
+        assert_eq!(cache.evict().unwrap(), 200);
+        assert!(!cache.cache_path("abc", 0).exists());
+        assert!(cache.cache_path("abc", 4).exists());
+        cache.clear().unwrap();
+    }
+}
