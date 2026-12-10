@@ -1,0 +1,593 @@
+use leptos::prelude::*;
+use leptos_router::hooks::{use_navigate, use_params_map};
+use yomimi_core::{
+    Chapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry, SourceLink, StreamCandidate, StreamResults,
+};
+
+use crate::app::{LibraryVersion, Playback, ReaderCtx, ReaderState};
+use crate::components::card::{MediaCard, Shelf};
+use crate::components::icons::Icon;
+use crate::components::toasts::toasts;
+use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
+use crate::i18n::{status_key, t};
+use crate::ipc;
+use crate::util::{fmt_bytes, fmt_num, pretty_enum};
+
+#[component]
+pub fn Details() -> impl IntoView {
+    let params = use_params_map();
+    let id = move || params.read().get("id").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let data = LocalResource::new(move || {
+        let id = id();
+        async move { ipc::media_details(id).await }
+    });
+
+    view! {
+        {move || match data.get() {
+            None => view! { <Loading/> }.into_any(),
+            Some(Err(e)) => view! { <ErrorBox message=e retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+            Some(Ok(d)) => view! { <DetailsView details=d/> }.into_any(),
+        }}
+    }
+}
+
+#[component]
+fn DetailsView(details: MediaDetails) -> impl IntoView {
+    let s = details.summary.clone();
+    let entry = RwSignal::new(details.list_entry.clone());
+    let expanded = RwSignal::new(false);
+    let version = expect_context::<LibraryVersion>().0;
+    let media_id = s.id;
+    Effect::new(move |first: Option<()>| {
+        version.track();
+        if first.is_some() {
+            leptos::task::spawn_local(async move {
+                if let Ok(e) = ipc::library_entry(media_id).await
+                    && entry.get_untracked() != e
+                {
+                    entry.set(e);
+                }
+            });
+        }
+    });
+    let kind = s.kind;
+    let total = s.total_units();
+    let banner = s.banner.clone().or(s.cover.clone()).unwrap_or_default();
+    let meta: Vec<String> = [
+        s.format.as_deref().map(crate::util::fmt_format),
+        s.year.map(|y| y.to_string()),
+        s.status.as_deref().map(pretty_enum),
+        total.map(|n| format!("{n} {}", if kind == MediaKind::Anime { t("details.episodes") } else { t("details.chapters") }).to_lowercase()),
+        s.score.map(|sc| format!("★ {sc}%")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let description = details.description.clone().unwrap_or_default();
+    let relations = details.relations.clone();
+    let recs = details.recommendations.clone();
+
+    view! {
+        <div class="pb-16">
+            <div class="relative h-[300px] w-full overflow-hidden">
+                <img src=banner class="banner-fade h-full w-full object-cover opacity-50"/>
+                <div class="absolute inset-0 bg-gradient-to-t from-bg to-transparent"></div>
+            </div>
+            <div class="relative -mt-40 flex gap-8 px-10">
+                <img src=s.cover.clone().unwrap_or_default() class="aspect-[2/3] w-48 shrink-0 rounded-card bg-raised object-cover shadow-2xl shadow-black/60"/>
+                <div class="min-w-0 flex-1 pt-16">
+                    <h1 class="text-3xl font-bold tracking-tight">{s.title.display()}</h1>
+                    {s.title.romaji.clone().filter(|r| Some(r) != s.title.english.as_ref()).map(|r| view! { <p class="mt-1 text-sm text-faint">{r}</p> })}
+                    <p class="mt-3 text-sm text-muted">{meta.join("  ·  ")}</p>
+                    <div class="mt-3 flex flex-wrap gap-1.5">
+                        {details.genres.iter().map(|g| view! { <span class="rounded-pill bg-surface px-2.5 py-1 text-xs text-muted">{g.clone()}</span> }).collect_view()}
+                    </div>
+                    <LibraryControls media_id=s.id kind=kind total=total entry=entry/>
+                </div>
+            </div>
+            <Show when={let d = description.clone(); move || !d.is_empty()}>
+                <div class="mt-8 max-w-4xl px-10">
+                    <p class=move || if expanded.get() { "whitespace-pre-line text-sm leading-relaxed text-muted" } else { "line-clamp-4 whitespace-pre-line text-sm leading-relaxed text-muted" }>
+                        {description.clone()}
+                    </p>
+                    <button class="mt-2 text-xs text-accent-fg hover:underline" on:click=move |_| expanded.update(|e| *e = !*e)>
+                        {move || if expanded.get() { "Less" } else { "More" }}
+                    </button>
+                </div>
+            </Show>
+            <div class="mt-10 px-10">
+                {match kind {
+                    MediaKind::Anime => view! { <EpisodeList details=details.clone() entry=entry/> }.into_any(),
+                    MediaKind::Manga => view! { <ChapterList details=details.clone() entry=entry/> }.into_any(),
+                }}
+            </div>
+            <div class="mt-12">
+                {(!relations.is_empty()).then(|| view! {
+                    <Shelf title=t("details.related").to_string()>
+                        {relations.into_iter().map(|m| view! { <MediaCard media=m/> }).collect_view()}
+                    </Shelf>
+                })}
+                {(!recs.is_empty()).then(|| view! {
+                    <Shelf title=t("details.recommended").to_string()>
+                        {recs.into_iter().map(|m| view! { <MediaCard media=m/> }).collect_view()}
+                    </Shelf>
+                })}
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: RwSignal<Option<LibraryEntry>>) -> impl IntoView {
+    let toast = toasts();
+    let busy = RwSignal::new(false);
+
+    let apply = move |fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<LibraryEntry>, String>>>>| {
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match fut.await {
+                Ok(e) => entry.set(e),
+                Err(e) => toast.error(e),
+            }
+            busy.set(false);
+        });
+    };
+
+    let set_status = move |v: String| {
+        if v == "REMOVE" {
+            apply(Box::pin(async move { ipc::remove_entry(media_id).await.map(|_| None) }));
+        } else if let Some(s) = ListStatus::parse(&v) {
+            apply(Box::pin(async move { ipc::set_status(media_id, s, None).await.map(Some) }));
+        }
+    };
+    let step = move |delta: f64| {
+        let current = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
+        let next = (current + delta).max(0.0);
+        let next = total.map(|t| next.min(t as f64)).unwrap_or(next);
+        apply(Box::pin(async move { ipc::set_progress(media_id, next).await.map(Some) }));
+    };
+    let unit = if kind == MediaKind::Anime { "Ep" } else { "Ch" };
+
+    view! {
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+            {move || match entry.get() {
+                None => view! {
+                    <button class=BTN_PRIMARY disabled=move || busy.get() on:click=move |_| set_status("PLANNING".into())>
+                        <Icon name="plus" class="h-4 w-4"/>{t("details.add")}
+                    </button>
+                }.into_any(),
+                Some(e) => view! {
+                    <select class=SELECT disabled=move || busy.get() on:change=move |ev| set_status(event_target_value(&ev))>
+                        {ListStatus::ALL.iter().map(|s| view! {
+                            <option value=s.as_str() selected=e.status == *s>{t(status_key(*s))}</option>
+                        }).collect_view()}
+                        <option value="REMOVE">{t("details.remove")}</option>
+                    </select>
+                    <div class="flex items-center gap-1 rounded-pill bg-surface p-1">
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" on:click=move |_| step(-1.0)>
+                            <Icon name="minus" class="h-4 w-4"/>
+                        </button>
+                        <span class="min-w-20 px-2 text-center text-sm tabular-nums">
+                            {format!("{unit} {}", fmt_num(e.progress))}
+                            {total.map(|t| format!(" / {t}"))}
+                        </span>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" on:click=move |_| step(1.0)>
+                            <Icon name="plus" class="h-4 w-4"/>
+                        </button>
+                    </div>
+                    {(!e.synced).then(|| view! { <span class="text-xs text-faint" title="Will sync to AniList">"● not synced yet"</span> })}
+                }.into_any(),
+            }}
+        </div>
+    }
+}
+
+// ---- anime ---------------------------------------------------------------------
+
+fn episode_count(d: &MediaDetails, entry: Option<&LibraryEntry>) -> i64 {
+    let aired = d.next_airing_episode.map(|n| n - 1);
+    let progress = entry.map(|e| e.progress as i64 + 1).unwrap_or(1);
+    d.summary.episodes.or(aired).unwrap_or(12).max(progress).max(1)
+}
+
+#[component]
+fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> impl IntoView {
+    let media_id = details.summary.id;
+    let open_ep = RwSignal::new(None::<i64>);
+    let toast = toasts();
+    let playback = expect_context::<Playback>().0;
+    let navigate = use_navigate();
+    let count = {
+        let d = details.clone();
+        Memo::new(move |_| episode_count(&d, entry.get().as_ref()))
+    };
+    let next_ep = move || entry.get().map(|e| e.progress as i64 + 1).unwrap_or(1);
+    let play_local = {
+        let navigate = navigate.clone();
+        move |_| {
+            let navigate = navigate.clone();
+            leptos::task::spawn_local(async move {
+                match ipc::play_local_file().await {
+                    Ok(Some(s)) => {
+                        playback.set(Some(s));
+                        navigate("/watch", Default::default());
+                    }
+                    Ok(None) => {}
+                    Err(e) => toast.error(e),
+                }
+            });
+        }
+    };
+
+    view! {
+        <div class="max-w-4xl">
+            <div class="mb-4 flex items-center justify-between">
+                <h2 class="text-lg font-semibold tracking-tight">{t("details.episodes")}</h2>
+                <div class="flex gap-2">
+                    <button class=BTN_PRIMARY on:click=move |_| open_ep.set(Some(next_ep()))>
+                        <Icon name="play" class="h-4 w-4"/>
+                        {move || format!("{} · Ep {}", if next_ep() > 1 { t("details.continue") } else { t("details.start") }, next_ep())}
+                    </button>
+                    <button class=BTN_GHOST on:click=play_local title="Play a video file from disk">
+                        <Icon name="file" class="h-4 w-4"/>"Local file"
+                    </button>
+                </div>
+            </div>
+            <div class="flex flex-col gap-1">
+                {move || (1..=count.get()).map(|n| {
+                    let watched = move || entry.get().is_some_and(|e| e.progress >= n as f64);
+                    let resume = move || entry.get().filter(|e| e.progress as i64 + 1 == n).and_then(|e| e.position);
+                    view! {
+                        <div class="rounded-xl bg-surface/0 transition-colors duration-150 hover:bg-surface">
+                            <div class="flex items-center gap-4 px-4 py-3">
+                                <button class="flex min-w-0 flex-1 items-center gap-4 text-left" on:click=move |_| open_ep.update(|o| *o = if *o == Some(n) { None } else { Some(n) })>
+                                    <span class=move || if watched() { "w-8 text-sm tabular-nums text-faint" } else { "w-8 text-sm tabular-nums text-accent-fg" }>{n}</span>
+                                    <span class=move || if watched() { "flex-1 text-sm text-faint" } else { "flex-1 text-sm" }>{format!("Episode {n}")}</span>
+                                    {move || resume().map(|p| view! { <span class="rounded-pill bg-accent-bg px-2 py-0.5 text-xs text-accent-fg">{format!("Resume {}", crate::util::fmt_time(p))}</span> })}
+                                </button>
+                                <button
+                                    class=move || if watched() { "grid h-8 w-8 place-items-center rounded-full text-accent-fg" } else { "grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" }
+                                    title=t("details.mark_watched")
+                                    on:click=move |_| {
+                                        let target = if watched() { n as f64 - 1.0 } else { n as f64 };
+                                        leptos::task::spawn_local(async move {
+                                            match ipc::set_progress(media_id, target).await {
+                                                Ok(e) => entry.set(Some(e)),
+                                                Err(e) => toast.error(e),
+                                            }
+                                        });
+                                    }
+                                >
+                                    <Icon name="check" class="h-4 w-4"/>
+                                </button>
+                            </div>
+                            <Show when=move || open_ep.get() == Some(n)>
+                                <StreamPicker media_id=media_id episode=n as f64/>
+                            </Show>
+                        </div>
+                    }
+                }).collect_view()}
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
+    let results = LocalResource::new(move || ipc::find_streams(media_id, episode));
+    let starting = RwSignal::new(None::<String>);
+    let toast = toasts();
+    let playback = expect_context::<Playback>().0;
+    let navigate = use_navigate();
+
+    let play = move |c: StreamCandidate| {
+        let navigate = navigate.clone();
+        starting.set(Some(c.url.clone()));
+        leptos::task::spawn_local(async move {
+            match ipc::play_episode(media_id, episode, &c).await {
+                Ok(s) => {
+                    playback.set(Some(s));
+                    navigate("/watch", Default::default());
+                }
+                Err(e) => toast.error(e),
+            }
+            starting.set(None);
+        });
+    };
+    let download = move |c: StreamCandidate| {
+        leptos::task::spawn_local(async move {
+            match ipc::add_torrent(&c, media_id, episode).await {
+                Ok(_) => toast.info("Added to downloads"),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+
+    view! {
+        <div class="animate-fade-in px-4 pb-4">
+            {move || match results.get() {
+                None => view! { <div class="flex items-center gap-3 py-4 text-sm text-muted"><Spinner class="h-4 w-4"/>{t("details.find_streams")}</div> }.into_any(),
+                Some(Err(e)) => view! { <p class="py-3 text-sm text-muted">{e}</p> }.into_any(),
+                Some(Ok(groups)) => {
+                    let any = groups.iter().any(|g| !g.candidates.is_empty());
+                    let play = play.clone();
+                    view! {
+                        <Show when=move || !any><p class="py-3 text-sm text-muted">{t("details.no_streams")}</p></Show>
+                        {groups.into_iter().map(|g: StreamResults| {
+                            let play = play.clone();
+                            view! {
+                                <div class="mt-2">
+                                    <p class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-faint">{g.source_name.clone()}</p>
+                                    {g.error.map(|e| view! { <p class="text-xs text-danger">{e}</p> })}
+                                    {g.candidates.into_iter().take(12).map(|c| {
+                                        let (c1, c2) = (c.clone(), c.clone());
+                                        let url = c.url.clone();
+                                        let play = play.clone();
+                                        view! {
+                                            <div class="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-raised">
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="truncate text-sm" title=c.title.clone()>{c.title.clone()}</p>
+                                                    <p class="text-xs text-faint">
+                                                        {[c.resolution.clone().map(|r| format!("{r}p").replace("pp", "p")),
+                                                          c.size.map(fmt_bytes),
+                                                          c.seeders.map(|s| format!("{s} seeders"))]
+                                                          .into_iter().flatten().collect::<Vec<_>>().join(" · ")}
+                                                    </p>
+                                                </div>
+                                                <Show when=move || c.kind != yomimi_core::StreamKind::Direct>
+                                                    <button class=BTN_GHOST title=t("details.download") on:click={let c2 = c2.clone(); move |_| download(c2.clone())}>
+                                                        <Icon name="download" class="h-4 w-4"/>
+                                                    </button>
+                                                </Show>
+                                                <button class=BTN disabled=move || starting.get().is_some() on:click={let play = play.clone(); move |_| play(c1.clone())}>
+                                                    {let url = url.clone(); move || if starting.get().as_deref() == Some(url.as_str()) {
+                                                        view! { <Spinner class="h-4 w-4"/> }.into_any()
+                                                    } else {
+                                                        view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
+                                                    }}
+                                                    {t("details.play")}
+                                                </button>
+                                            </div>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            }
+                        }).collect_view()}
+                    }.into_any()
+                }
+            }}
+        </div>
+    }
+}
+
+// ---- manga ---------------------------------------------------------------------
+
+#[component]
+fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> impl IntoView {
+    let media_id = details.summary.id;
+    let title = details.summary.title.display();
+    let search_title = details.summary.title.romaji.clone().unwrap_or_else(|| title.clone());
+    let toast = toasts();
+    let reader = expect_context::<ReaderCtx>().0;
+    let navigate = use_navigate();
+
+    let sources = LocalResource::new(|| async {
+        ipc::list_extensions()
+            .await
+            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect::<Vec<_>>())
+    });
+    let links = LocalResource::new(move || ipc::source_links(media_id));
+    let source = RwSignal::new(None::<String>);
+    let link = RwSignal::new(None::<SourceLink>);
+    let rematch = RwSignal::new(false);
+    let newest_first = RwSignal::new(true);
+    let downloaded = LocalResource::new(move || ipc::downloaded_chapters(media_id));
+
+    // Default source: the one already linked, else the first installed.
+    Effect::new(move |_| {
+        if source.get().is_some() {
+            return;
+        }
+        let (Some(Ok(srcs)), Some(Ok(ls))) = (sources.get(), links.get()) else { return };
+        let pick = ls.iter().find(|l| srcs.iter().any(|s| s.id == l.source_id)).map(|l| l.source_id.clone()).or(srcs.first().map(|s| s.id.clone()));
+        if pick.is_some() {
+            source.set(pick);
+        }
+    });
+    Effect::new(move |_| {
+        let Some(src) = source.get() else { return };
+        let l = links.get().and_then(|r| r.ok()).and_then(|ls| ls.into_iter().find(|l| l.source_id == src));
+        if link.get_untracked() != l {
+            link.set(l);
+        }
+        if rematch.get_untracked() {
+            rematch.set(false);
+        }
+    });
+
+    let matches = LocalResource::new(move || {
+        let src = source.get();
+        let need = link.get().is_none() || rematch.get();
+        let q = search_title.clone();
+        async move {
+            match (src, need) {
+                (Some(s), true) => ipc::source_search(&s, &q).await.map(Some),
+                _ => Ok(None),
+            }
+        }
+    });
+    let chapters = LocalResource::new(move || {
+        let l = link.get();
+        async move {
+            match l {
+                Some(l) => ipc::source_chapters(&l.source_id, &l.entry_id).await.map(Some),
+                None => Ok(None),
+            }
+        }
+    });
+
+    let pick_match = move |e: SourceEntry| {
+        let Some(src) = source.get_untracked() else { return };
+        let l = SourceLink { media_id, source_id: src, entry_id: e.id, entry_title: e.title };
+        let l2 = l.clone();
+        leptos::task::spawn_local(async move {
+            match ipc::link_source(&l2).await {
+                Ok(()) => {
+                    link.set(Some(l2));
+                    rematch.set(false);
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+        let _ = l;
+    };
+
+    let open_chapter = {
+        let title = title.clone();
+        move |index: usize, all: Vec<Chapter>| {
+            let Some(l) = link.get_untracked() else { return };
+            let e = entry.get_untracked();
+            let start_page = e
+                .filter(|e| all.get(index).is_some_and(|c| c.number > e.progress))
+                .and_then(|e| e.position)
+                .map(|p| p as usize);
+            reader.set(Some(ReaderState {
+                media_id: Some(media_id),
+                title: title.clone(),
+                source_id: l.source_id,
+                chapters: all,
+                index,
+                start_page,
+            }));
+            navigate("/read", Default::default());
+        }
+    };
+
+    let download = move |list: Vec<Chapter>| {
+        let Some(l) = link.get_untracked() else { return };
+        if list.is_empty() {
+            toast.info("Nothing to download");
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            match ipc::download_chapters(media_id, &l.source_id, &list).await {
+                Ok(n) => toast.info(format!("Queued {n} chapter(s)")),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+
+    view! {
+        <div class="max-w-4xl">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-lg font-semibold tracking-tight">{t("details.chapters")}</h2>
+                <div class="flex flex-wrap items-center gap-2">
+                    {move || sources.get().and_then(|r| r.ok()).filter(|s| !s.is_empty()).map(|srcs| view! {
+                        <select class=SELECT on:change=move |e| source.set(Some(event_target_value(&e)))>
+                            {srcs.into_iter().map(|s| {
+                                let id = s.id.clone();
+                                view! { <option value=s.id.clone() selected=move || source.get().as_deref() == Some(id.as_str())>{s.name}</option> }
+                            }).collect_view()}
+                        </select>
+                    })}
+                    <Show when=move || link.get().is_some()>
+                        <button class=BTN_GHOST on:click=move |_| rematch.set(true)>{t("details.change_match")}</button>
+                        <button class=BTN_GHOST on:click=move |_| newest_first.update(|v| *v = !*v)>
+                            <Icon name="refresh" class="h-4 w-4"/>{move || if newest_first.get() { "Newest first" } else { "Oldest first" }}
+                        </button>
+                        <button class=BTN_GHOST on:click=move |_| {
+                            let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
+                            let done = downloaded.get_untracked().and_then(|r| r.ok()).unwrap_or_default();
+                            let list: Vec<Chapter> = chapters.get_untracked().and_then(|r| r.ok()).flatten().unwrap_or_default()
+                                .into_iter().filter(|c| c.number > progress && !done.contains(&c.number)).collect();
+                            download(list);
+                        }>
+                            <Icon name="download" class="h-4 w-4"/>{t("details.download_unread")}
+                        </button>
+                    </Show>
+                </div>
+            </div>
+
+            {move || match sources.get() {
+                None => view! { <Loading/> }.into_any(),
+                Some(Ok(s)) if s.is_empty() => view! { <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("details.no_sources")}</p> }.into_any(),
+                Some(Err(e)) => view! { <ErrorBox message=e/> }.into_any(),
+                Some(Ok(_)) => ().into_any(),
+            }}
+
+            {move || match matches.get() {
+                Some(Ok(Some(found))) => view! {
+                    <div class="mb-6 rounded-card bg-surface p-4">
+                        <p class="mb-3 text-sm text-muted">{t("details.pick_match")}</p>
+                        {found.is_empty().then(|| view! { <p class="text-sm text-faint">"No results on this source."</p> })}
+                        <div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-4">
+                            {found.into_iter().take(18).map(|e| {
+                                let e2 = e.clone();
+                                view! {
+                                    <button class="group flex flex-col gap-2 text-left" on:click=move |_| pick_match(e2.clone())>
+                                        <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
+                                            {e.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
+                                        </div>
+                                        <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{e.title.clone()}</span>
+                                    </button>
+                                }
+                            }).collect_view()}
+                        </div>
+                    </div>
+                }.into_any(),
+                Some(Err(e)) => view! { <p class="mb-4 text-sm text-danger">{e}</p> }.into_any(),
+                None if link.get().is_none() && source.get().is_some() => view! { <Loading/> }.into_any(),
+                _ => ().into_any(),
+            }}
+
+            {move || link.get().map(|l| view! { <p class="mb-3 text-xs text-faint">{format!("Matched: {}", l.entry_title)}</p> })}
+
+            {move || match chapters.get() {
+                Some(Ok(Some(all))) => {
+                    let done = downloaded.get().and_then(|r| r.ok()).unwrap_or_default();
+                    let mut order: Vec<usize> = (0..all.len()).collect();
+                    if newest_first.get() {
+                        order.reverse();
+                    }
+                    let open_chapter = open_chapter.clone();
+                    view! {
+                        <div class="flex flex-col gap-0.5">
+                            {order.into_iter().map(|i| {
+                                let c = all[i].clone();
+                                let all2 = all.clone();
+                                let open_chapter = open_chapter.clone();
+                                let read = move || entry.get().is_some_and(|e| e.progress >= c.number);
+                                let is_dl = done.contains(&c.number);
+                                let c_dl = c.clone();
+                                view! {
+                                    <div class="flex items-center gap-3 rounded-xl px-4 py-2.5 transition-colors duration-150 hover:bg-surface">
+                                        <button class="flex min-w-0 flex-1 items-center gap-4 text-left" on:click=move |_| open_chapter(i, all2.clone())>
+                                            <span class=move || if read() { "w-14 shrink-0 text-sm tabular-nums text-faint" } else { "w-14 shrink-0 text-sm tabular-nums text-accent-fg" }>{fmt_num(c.number)}</span>
+                                            <span class=move || if read() { "min-w-0 flex-1 truncate text-sm text-faint" } else { "min-w-0 flex-1 truncate text-sm" }>
+                                                {c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| format!("Chapter {}", fmt_num(c.number)))}
+                                            </span>
+                                            <span class="hidden truncate text-xs text-faint md:block md:max-w-48">{c.group.clone().unwrap_or_default()}</span>
+                                            <span class="w-24 shrink-0 text-right text-xs text-faint">{c.date.clone().unwrap_or_default()}</span>
+                                        </button>
+                                        {if is_dl {
+                                            view! { <span class="grid h-8 w-8 place-items-center text-success" title="Downloaded"><Icon name="check" class="h-4 w-4"/></span> }.into_any()
+                                        } else {
+                                            view! {
+                                                <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" title=t("details.download") on:click=move |_| download(vec![c_dl.clone()])>
+                                                    <Icon name="download" class="h-4 w-4"/>
+                                                </button>
+                                            }.into_any()
+                                        }}
+                                    </div>
+                                }
+                            }).collect_view()}
+                        </div>
+                    }.into_any()
+                }
+                Some(Err(e)) => view! { <ErrorBox message=e retry=Callback::new(move |_| chapters.refetch())/> }.into_any(),
+                None if link.get().is_some() => view! { <Loading/> }.into_any(),
+                _ => ().into_any(),
+            }}
+        </div>
+    }
+}
