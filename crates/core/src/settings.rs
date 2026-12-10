@@ -33,6 +33,167 @@ pub struct ReaderPrefs {
     pub direction: ReadingDirection,
 }
 
+pub const ACCENTS: &[(&str, &str, &str, &str)] = &[
+    ("indigo", "#3e63dd", "#5472e4", "#9eb1ff"),
+    ("violet", "#6e56cf", "#7d66d9", "#baa7ff"),
+    ("plum", "#ab4aba", "#b658c4", "#e796f3"),
+    ("crimson", "#e93d82", "#ee518a", "#ff92ad"),
+    ("red", "#e5484d", "#ec5d5e", "#ff9592"),
+    ("orange", "#f76b15", "#ff801f", "#ffa057"),
+    ("grass", "#46a758", "#53b365", "#71d083"),
+    ("teal", "#12a594", "#0eb39e", "#0bd8b6"),
+    ("cyan", "#00a2c7", "#23afd0", "#4ccce6"),
+];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub accent: String,
+    pub background: Option<String>,
+    pub background_opacity: u8,
+    pub background_blur: bool,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self { accent: "indigo".into(), background: None, background_opacity: 25, background_blur: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocalLibrary {
+    pub anime_dirs: Vec<String>,
+    pub manga_dirs: Vec<String>,
+    pub scan_on_startup: bool,
+    pub prefer_local: bool,
+}
+
+impl Default for LocalLibrary {
+    fn default() -> Self {
+        Self { anime_dirs: vec![], manga_dirs: vec![], scan_on_startup: true, prefer_local: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExternalPlayer {
+    pub kind: String,
+    pub mpv_path: String,
+    pub vlc_path: String,
+    pub mpc_path: String,
+    pub mpc_port: u16,
+}
+
+impl Default for ExternalPlayer {
+    fn default() -> Self {
+        Self { kind: String::new(), mpv_path: String::new(), vlc_path: String::new(), mpc_path: String::new(), mpc_port: 13579 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Discord {
+    pub enabled: bool,
+    pub client_id: String,
+    pub show_reading: bool,
+}
+
+impl Default for Discord {
+    fn default() -> Self {
+        Self { enabled: false, client_id: String::new(), show_reading: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TorrentClient {
+    pub kind: String,
+    pub url: String,
+    pub username: String,
+    pub password: String,
+    pub category: String,
+    pub save_path: String,
+    pub use_for_auto: bool,
+    pub rescan_on_finish: bool,
+}
+
+impl Default for TorrentClient {
+    fn default() -> Self {
+        Self {
+            kind: String::new(),
+            url: String::new(),
+            username: String::new(),
+            password: String::new(),
+            category: "yomimi".into(),
+            save_path: String::new(),
+            use_for_auto: true,
+            rescan_on_finish: true,
+        }
+    }
+}
+
+impl TorrentClient {
+    pub fn default_url(kind: &str) -> &'static str {
+        match kind {
+            "qbittorrent" => "http://127.0.0.1:8080",
+            "transmission" => "http://127.0.0.1:9091",
+            _ => "",
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        matches!(self.kind.as_str(), "qbittorrent" | "transmission")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DebridSettings {
+    pub provider: String,
+    pub stream: bool,
+    pub use_for_auto: bool,
+    pub wait_seconds: u32,
+}
+
+impl Default for DebridSettings {
+    fn default() -> Self {
+        Self { provider: String::new(), stream: true, use_for_auto: false, wait_seconds: 90 }
+    }
+}
+
+impl DebridSettings {
+    pub fn enabled(&self) -> bool {
+        matches!(self.provider.as_str(), "realdebrid" | "torbox" | "alldebrid")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemoteAccess {
+    pub enabled: bool,
+    pub port: u16,
+}
+
+impl Default for RemoteAccess {
+    fn default() -> Self {
+        Self { enabled: false, port: 43210 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notifications {
+    pub new_episodes: bool,
+    pub auto_downloads: bool,
+}
+
+impl Default for Notifications {
+    fn default() -> Self {
+        Self { new_episodes: true, auto_downloads: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -53,6 +214,15 @@ pub struct Settings {
     pub extension_repo: String,
     pub sync_interval_min: u64,
     pub default_reader: ReaderPrefs,
+    pub appearance: Appearance,
+    pub local: LocalLibrary,
+    pub notifications: Notifications,
+    pub auto_download_enabled: bool,
+    pub external_player: ExternalPlayer,
+    pub discord: Discord,
+    pub torrent_client: TorrentClient,
+    pub debrid: DebridSettings,
+    pub remote: RemoteAccess,
 }
 
 impl Default for Settings {
@@ -75,6 +245,15 @@ impl Default for Settings {
             extension_repo: String::new(),
             sync_interval_min: 5,
             default_reader: ReaderPrefs::default(),
+            appearance: Appearance::default(),
+            local: LocalLibrary::default(),
+            notifications: Notifications::default(),
+            auto_download_enabled: true,
+            external_player: ExternalPlayer::default(),
+            discord: Discord::default(),
+            torrent_client: TorrentClient::default(),
+            debrid: DebridSettings::default(),
+            remote: RemoteAccess::default(),
         }
     }
 }

@@ -54,7 +54,7 @@ pub struct SubtitleTrack {
     pub forced: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProbeInfo {
     pub duration: Option<f64>,
     pub video_codec: Option<String>,
@@ -79,6 +79,56 @@ pub struct PlaybackSession {
     pub subs_url: String,
     pub resume_at: Option<f64>,
     pub encoder: String,
+    #[serde(default)]
+    pub external: Option<String>,
+    #[serde(default)]
+    pub playlist: Option<PlaylistPosition>,
+    #[serde(default)]
+    pub party: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PartyState {
+    pub id: String,
+    pub host: String,
+    pub session: PlaybackSession,
+    pub playing: bool,
+    pub position: f64,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStatus {
+    pub running: bool,
+    pub port: u16,
+    pub urls: Vec<String>,
+    pub has_password: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaylistPosition {
+    pub id: i64,
+    pub name: String,
+    pub index: usize,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaylistItem {
+    pub media_id: i64,
+    pub episode: f64,
+    #[serde(default)]
+    pub media: Option<crate::MediaSummary>,
+    #[serde(default)]
+    pub available: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Playlist {
+    pub id: i64,
+    pub name: String,
+    pub items: Vec<PlaylistItem>,
 }
 
 /// Subtitle state for a playback session, polled by the player.
@@ -128,4 +178,65 @@ pub struct SourceLink {
     pub source_id: String,
     pub entry_id: String,
     pub entry_title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClientTorrent {
+    pub hash: String,
+    pub name: String,
+    pub progress: f64,
+    pub state: String,
+    pub down_speed: u64,
+    pub up_speed: u64,
+    pub size: u64,
+    pub eta: Option<i64>,
+    pub save_path: String,
+    pub error: Option<String>,
+}
+
+impl ClientTorrent {
+    pub fn finished(&self) -> bool {
+        self.progress >= 1.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DebridFile {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    pub link: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DebridTorrent {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub progress: f64,
+    pub speed: u64,
+    pub size: u64,
+    pub files: Vec<DebridFile>,
+    pub error: Option<String>,
+}
+
+impl DebridTorrent {
+    pub fn ready(&self) -> bool {
+        self.status == "ready"
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DebridAccount {
+    pub provider: String,
+    pub username: String,
+    pub premium: bool,
+    pub expires: Option<String>,
+}
+
+pub const VIDEO_EXT: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv"];
+
+pub fn is_video_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    VIDEO_EXT.iter().any(|e| n.ends_with(&format!(".{e}")))
 }
