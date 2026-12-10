@@ -1,0 +1,15 @@
+[package]
+name = "yomimi-debrid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yomimi-core = { workspace = true }
+anyhow = { workspace = true }
+reqwest = { workspace = true, features = ["multipart"] }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { workspace = true }
