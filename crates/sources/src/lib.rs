@@ -1,0 +1,181 @@
+//! Sandboxed Lua extension host. Each extension is one `.lua` file returning a table.
+
+mod helpers;
+mod registry;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use anyhow::{Context, anyhow, bail};
+use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value};
+use serde::de::DeserializeOwned;
+use yomimi_core::{
+    AnimeSource, Chapter, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate,
+};
+
+pub use registry::Registry;
+
+const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+const MEMORY_LIMIT: usize = 64 * 1024 * 1024;
+
+pub struct LuaExtension {
+    pub id: String,
+    pub name: String,
+    pub kind: MediaKind,
+    pub version: String,
+    pub path: PathBuf,
+    headers: BTreeMap<String, String>,
+    lua: Lua,
+    module: Table,
+    lock: tokio::sync::Mutex<()>,
+}
+
+impl LuaExtension {
+    pub fn load(path: &Path, http: reqwest::Client) -> anyhow::Result<Self> {
+        let src = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::from_source(&src, path.to_path_buf(), http)
+    }
+
+    pub fn from_source(src: &str, path: PathBuf, http: reqwest::Client) -> anyhow::Result<Self> {
+        // No io, os, package or debug: extensions can't touch files or run programs.
+        let lua = Lua::new_with(
+            StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE,
+            LuaOptions::default(),
+        )?;
+        lua.set_memory_limit(MEMORY_LIMIT)?;
+        let globals = lua.globals();
+        for name in ["dofile", "loadfile", "load", "require", "collectgarbage"] {
+            globals.raw_set(name, Value::Nil)?;
+        }
+        helpers::install(&lua, http)?;
+
+        let chunk_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let module: Table = lua
+            .load(src)
+            .set_name(format!("@{chunk_name}"))
+            .eval()
+            .map_err(|e| anyhow!("{e}"))
+            .context("extension must return a table")?;
+
+        let id: String = module.get("id").context("extension is missing `id`")?;
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            bail!("extension id must be non-empty and use only letters, digits, '-' or '_'");
+        }
+        let kind: String = module.get("kind").context("extension is missing `kind`")?;
+        let kind = MediaKind::parse(&kind).context("`kind` must be \"anime\" or \"manga\"")?;
+        let version: String = module.get("version").context("extension is missing `version`")?;
+        let name: Option<String> = module.get("name")?;
+        let headers: Option<BTreeMap<String, String>> = module.get("headers")?;
+
+        let required: &[&str] = match kind {
+            MediaKind::Manga => &["search", "chapters", "pages"],
+            MediaKind::Anime => &["episode"],
+        };
+        for f in required {
+            if !matches!(module.get::<Value>(*f)?, Value::Function(_)) {
+                bail!("{kind:?} extension must define function `{f}`");
+            }
+        }
+
+        Ok(Self {
+            name: name.unwrap_or_else(|| id.clone()),
+            id,
+            kind,
+            version,
+            path,
+            headers: headers.unwrap_or_default(),
+            lua,
+            module,
+            lock: tokio::sync::Mutex::new(()),
+        })
+    }
+
+    async fn call<T: DeserializeOwned>(&self, func: &str, arg: impl mlua::IntoLuaMulti) -> anyhow::Result<T> {
+        let _guard = self.lock.lock().await;
+        let f: Function = self.module.get(func)?;
+        let out: Value = tokio::time::timeout(CALL_TIMEOUT, f.call_async(arg))
+            .await
+            .map_err(|_| anyhow!("{}.{func} timed out", self.id))?
+            .map_err(|e| anyhow!("{}.{func} failed: {e}", self.id))?;
+        if out.is_nil() {
+            return serde_json::from_value(serde_json::Value::Array(vec![]))
+                .map_err(|_| anyhow!("{}.{func} returned nil", self.id));
+        }
+        // Empty Lua tables have no array/map marker; treat them as empty lists.
+        if let Value::Table(t) = &out
+            && t.is_empty()
+        {
+            return Ok(serde_json::from_value(serde_json::json!([]))?);
+        }
+        self.lua
+            .from_value(out)
+            .map_err(|e| anyhow!("{}.{func} returned an unexpected shape: {e}", self.id))
+    }
+
+    pub fn default_headers(&self) -> &BTreeMap<String, String> {
+        &self.headers
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum RawPage {
+    Url(String),
+    Full(PageUrl),
+}
+
+#[async_trait::async_trait]
+impl MangaSource for LuaExtension {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    async fn search(&self, query: &str) -> anyhow::Result<Vec<SourceEntry>> {
+        self.call("search", query.to_string()).await
+    }
+
+    async fn chapters(&self, entry_id: &str) -> anyhow::Result<Vec<Chapter>> {
+        let mut ch: Vec<Chapter> = self.call("chapters", entry_id.to_string()).await?;
+        ch.sort_by(|a, b| a.number.total_cmp(&b.number));
+        Ok(ch)
+    }
+
+    async fn pages(&self, chapter_id: &str) -> anyhow::Result<Vec<PageUrl>> {
+        let raw: Vec<RawPage> = self.call("pages", chapter_id.to_string()).await?;
+        Ok(raw
+            .into_iter()
+            .map(|p| {
+                let mut page = match p {
+                    RawPage::Url(url) => PageUrl { url, headers: BTreeMap::new() },
+                    RawPage::Full(p) => p,
+                };
+                for (k, v) in &self.headers {
+                    page.headers.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+                page
+            })
+            .collect())
+    }
+}
+
+#[async_trait::async_trait]
+impl AnimeSource for LuaExtension {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    async fn episode(&self, query: &EpisodeQuery) -> anyhow::Result<Vec<StreamCandidate>> {
+        let arg = self.lua.to_value(query)?;
+        let mut out: Vec<StreamCandidate> = self.call("episode", arg).await?;
+        for c in &mut out {
+            for (k, v) in &self.headers {
+                c.headers.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests;

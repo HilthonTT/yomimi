@@ -1,0 +1,142 @@
+use super::*;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+const MANGA: &str = r#"
+return {
+  id = "test-manga",
+  name = "Test Manga",
+  kind = "manga",
+  version = "1.0.0",
+  headers = { Referer = "https://example.com/" },
+
+  search = function(query)
+    local doc = html.parse([[<div class="r"><a href="/m/1">One &amp; Only</a></div><div class="r"><a href="/m/2">Two</a></div>]])
+    local results = {}
+    for _, el in ipairs(doc:select(".r a")) do
+      table.insert(results, { id = el:attr("href"), title = el:text() .. " " .. query })
+    end
+    return results
+  end,
+
+  chapters = function(id)
+    local data = json.decode('[{"id":"c2","n":2},{"id":"c1","n":1.5}]')
+    local out = {}
+    for _, c in ipairs(data) do table.insert(out, { id = c.id, number = c.n }) end
+    return out
+  end,
+
+  pages = function(chapter_id)
+    return { "https://img/" .. url.encode("a b") .. ".jpg", { url = "https://img/2.jpg", headers = { ["X-Test"] = "1" } } }
+  end,
+}
+"#;
+
+fn ext(src: &str) -> anyhow::Result<LuaExtension> {
+    LuaExtension::from_source(src, "t.lua".into(), reqwest::Client::new())
+}
+
+#[tokio::test]
+async fn manga_extension_works() {
+    let e = ext(MANGA).unwrap();
+    let r = MangaSource::search(&e, "q").await.unwrap();
+    assert_eq!(r.len(), 2);
+    assert_eq!(r[0].id, "/m/1");
+    assert_eq!(r[0].title, "One & Only q");
+
+    let ch = e.chapters("x").await.unwrap();
+    assert_eq!(ch.iter().map(|c| c.number).collect::<Vec<_>>(), vec![1.5, 2.0]);
+
+    let p = e.pages("c1").await.unwrap();
+    assert_eq!(p[0].url, "https://img/a%20b.jpg");
+    assert_eq!(p[0].headers.get("Referer").map(String::as_str), Some("https://example.com/"));
+    assert_eq!(p[1].headers.get("X-Test").map(String::as_str), Some("1"));
+}
+
+#[tokio::test]
+async fn sandbox_blocks_io() {
+    let bad = MANGA.replace("local results = {}", "local f = io.open('/etc/passwd') local results = {}");
+    let e = ext(&bad).unwrap();
+    let err = MangaSource::search(&e, "q").await.unwrap_err().to_string();
+    assert!(err.contains("io"), "{err}");
+
+    for src in ["return os.execute('ls')", "return require('x')", "return load('return 1')()"] {
+        assert!(ext(src).is_err(), "{src} should fail");
+    }
+}
+
+#[tokio::test]
+async fn rejects_incomplete_extensions() {
+    assert!(ext(r#"return { id = "x", kind = "manga", version = "1", search = function() end }"#).is_err());
+    assert!(ext(r#"return { id = "bad id", kind = "anime", version = "1", episode = function() end }"#).is_err());
+}
+
+#[tokio::test]
+async fn http_and_anime_episode() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf).await;
+            let body = r#"{"items":[{"name":"[Grp] Show - 05 [1080p].mkv","magnet":"magnet:?xt=urn:btih:abc","seeders":42}]}"#;
+            let res = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            s.write_all(res.as_bytes()).await.unwrap();
+        }
+    });
+
+    let src = format!(
+        r#"
+return {{
+  id = "test-anime", kind = "anime", version = "0.1.0",
+  episode = function(q)
+    local res = http.get("http://{addr}/search?q=" .. url.encode(q.titles[1]) .. "&ep=" .. q.episode)
+    assert(res.ok, "status " .. res.status)
+    local out = {{}}
+    for _, it in ipairs(res:json().items) do
+      table.insert(out, {{ title = it.name, url = it.magnet, kind = "magnet", seeders = it.seeders, resolution = "1080" }})
+    end
+    return out
+  end,
+}}"#
+    );
+    let e = ext(&src).unwrap();
+    let q = EpisodeQuery { anilist_id: 1, titles: vec!["Show".into()], episode: 5.0, ..Default::default() };
+    let c = AnimeSource::episode(&e, &q).await.unwrap();
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].seeders, Some(42));
+    assert_eq!(c[0].kind, yomimi_core::StreamKind::Magnet);
+}
+
+#[test]
+fn registry_install_and_uninstall() {
+    let dir = std::env::temp_dir().join(format!("yomimi-ext-{}", std::process::id()));
+    let reg = Registry::new(dir.clone(), reqwest::Client::new());
+    reg.reload().unwrap();
+    let info = reg.install_source(MANGA).unwrap();
+    assert_eq!(info.id, "test-manga");
+    assert_eq!(reg.enabled(MediaKind::Manga).len(), 1);
+    reg.set_enabled("test-manga", false);
+    assert!(reg.get("test-manga").is_err());
+    std::fs::write(dir.join("broken.lua"), "return 1").unwrap();
+    reg.reload().unwrap();
+    assert!(reg.list().iter().any(|e| e.error.is_some()));
+    reg.uninstall("test-manga").unwrap();
+    assert!(reg.list().iter().all(|e| e.id != "test-manga"));
+    assert!(reg.install_source(include_str!("../../../extensions/template-manga.lua")).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn bundled_templates_load() {
+    for src in [
+        include_str!("../../../extensions/template-manga.lua"),
+        include_str!("../../../extensions/template-anime.lua"),
+        include_str!("../../../scripts/demo-source/demo-manga.lua"),
+        include_str!("../../../scripts/demo-source/demo-anime.lua"),
+    ] {
+        ext(src).unwrap();
+    }
+    let index: Vec<yomimi_core::RepoExtension> = serde_json::from_str(include_str!("../../../extensions/index.example.json")).unwrap();
+    assert_eq!(index.len(), 2);
+}
