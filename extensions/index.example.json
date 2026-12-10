@@ -1,0 +1,17 @@
+[
+  {
+    "id": "template-manga",
+    "name": "Template (manga)",
+    "kind": "manga",
+    "version": "1.0.0",
+    "file": "template-manga.lua"
+  },
+  {
+    "id": "template-anime",
+    "name": "Template (anime)",
+    "kind": "anime",
+    "version": "1.0.0",
+    "file": "template-anime.lua",
+    "nsfw": false
+  }
+]
