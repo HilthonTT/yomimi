@@ -1,2 +1,117 @@
-# yomimi
-Read manga and stream anime in one app, with AniList sync.
+<p align="center"><img src="assets/brand/banner.png" alt="yomimi" width="820"></p>
+
+<p align="center">Read manga and stream anime in one app, with AniList sync.</p>
+
+<p align="center"><a href="https://hilthontt.github.io/yomimi/">Website</a> · <a href="https://github.com/HilthonTT/yomimi/releases/latest">Download</a> · <a href="DISCLAIMER.md">Disclaimer</a></p>
+
+yomimi is a desktop app for Windows, macOS and Linux, built with Rust, [Tauri 2](https://tauri.app)
+and [Leptos](https://leptos.dev). It keeps your AniList lists in sync, streams anime straight from
+torrents while they download, and reads manga with paged, double-page or long-strip layouts.
+
+> yomimi ships **without content sources**. You add sources yourself as Lua extensions.
+> Read the [disclaimer](DISCLAIMER.md).
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Home](docs/screenshots/home.png) | ![Browse anime](docs/screenshots/anime.png) |
+| ![Anime details](docs/screenshots/details.png) | ![Manga details](docs/screenshots/manga-details.png) |
+| ![Player with ASS subtitles](docs/screenshots/player.png) | ![Search](docs/screenshots/search.png) |
+| ![Library](docs/screenshots/library.png) | ![Settings](docs/screenshots/settings.png) |
+
+## Features
+
+- **AniList**
+  - Browse trending, popular, seasonal and top titles, and search with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>.
+  - Library with statuses, scores and progress. Changes work offline and sync in the background.
+- **Anime**
+  - Plays torrents while they download, or direct links and local files.
+  - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
+  - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
+  - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
+- **Manga**
+  - Paged, double-page (wide spreads are detected) and long-strip modes, with left-to-right or right-to-left reading.
+  - Progress syncs as you read. Pages are cached, and chapters download as CBZ with ComicInfo.xml.
+- **Extensions:** sandboxed Lua 5.4 scripts, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
+- **Other:** backup export and import, English, French and Japanese UI, and in-app updates.
+
+## Keyboard shortcuts
+
+| Player                          |                 | Reader                                                |                               |
+| ------------------------------- | --------------- | ----------------------------------------------------- | ----------------------------- |
+| <kbd>Space</kbd> / <kbd>K</kbd> | Play / pause    | <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> | Turn page (follows direction) |
+| <kbd>←</kbd> <kbd>→</kbd>       | Seek 5 s        | <kbd>Space</kbd>                                      | Next page                     |
+| <kbd>↑</kbd> <kbd>↓</kbd>       | Volume          | <kbd>M</kbd>                                          | Cycle layout                  |
+| <kbd>M</kbd>                    | Mute            | <kbd>F</kbd>                                          | Fullscreen                    |
+| <kbd>F</kbd>                    | Fullscreen      |                                                       |                               |
+| <kbd>S</kbd>                    | Cycle subtitles |                                                       |                               |
+| <kbd>N</kbd>                    | Next episode    |                                                       |                               |
+
+## Building
+
+### Prerequisites
+
+- Rust (stable) with the WebAssembly target, plus Trunk and the Tauri CLI:
+
+  ```bash
+  rustup target add wasm32-unknown-unknown
+  cargo install trunk tauri-cli --locked
+  ```
+
+- **Linux (Debian/Ubuntu):**
+
+  ```bash
+  sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+    libssl-dev libdbus-1-dev libxdo-dev build-essential \
+    gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+  ```
+
+  The GStreamer plugins are needed for H.264/AAC playback in WebKitGTK.
+
+- **macOS:** `xcode-select --install`
+- **Windows:** Visual Studio Build Tools with "Desktop development with C++". WebView2 is already present on Windows 10 and 11.
+
+### Run
+
+```bash
+./scripts/fetch-ffmpeg.sh   # downloads the ffmpeg/ffprobe sidecars for your platform (once)
+cargo tauri dev
+```
+
+`cargo tauri build` produces installers in `target/release/bundle/`.
+
+### AniList login
+
+Each build needs an AniList API client:
+
+1. Create one at [anilist.co/settings/developer](https://anilist.co/settings/developer) with the redirect URL `yomimi://auth`.
+2. Paste its ID in **Settings → AniList**, or bake in a default at build time with `YOMIMI_ANILIST_CLIENT_ID=<id>`.
+
+## Project layout
+
+| Path             | Contents                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/`           | Leptos frontend (compiled to WebAssembly with Trunk), styled with Tailwind                               |
+| `src-tauri/`     | Tauri app: commands, background sync and the download worker                                             |
+| `crates/core`    | Shared types                                                                                             |
+| `crates/store`   | SQLite storage and migrations                                                                            |
+| `crates/anilist` | AniList GraphQL client                                                                                   |
+| `crates/sources` | Lua extension runtime and registry                                                                       |
+| `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
+| `extensions/`    | Extension templates and the API guide                                                                    |
+| `assets/brand/`  | Logo, icon and banner, generated by `scripts/brand.py`                                                   |
+| `website/`       | GitHub Pages site, assembled by `scripts/build-site.sh` and deployed by `.github/workflows/pages.yml`     |
+| `scripts/demo-source/` | Local test server and extensions for trying the reader and player without real sources       |
+
+## Tests
+
+```bash
+cargo test --workspace --exclude yomimi-ui
+cargo test -p yomimi-media --test pipeline -- --ignored   # end-to-end with the real ffmpeg sidecar
+```
+
+## License
+
+[MIT](LICENSE). Release builds bundle a GPL build of ffmpeg as a separate program. Set
+`FFMPEG_VARIANT=lgpl` when fetching the sidecars for an LGPL build (this drops the libx264 software encoder).
