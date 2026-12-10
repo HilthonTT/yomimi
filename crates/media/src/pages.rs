@@ -13,6 +13,7 @@ use yomimi_core::PageUrl;
 pub enum PageSource {
     Remote(Arc<Vec<PageUrl>>),
     Cbz(PathBuf),
+    CbzFolder(PathBuf, String),
     Dir(Arc<Vec<PathBuf>>),
 }
 
@@ -63,6 +64,9 @@ impl PageCache {
             PageSource::Cbz(path) => {
                 tokio::task::spawn_blocking(move || crate::cbz::read_page(&path, index)).await?
             }
+            PageSource::CbzFolder(path, folder) => {
+                tokio::task::spawn_blocking(move || crate::cbz::read_folder_page(&path, &folder, index)).await?
+            }
             PageSource::Dir(pages) => Ok(tokio::fs::read(pages.get(index).context("page out of range")?).await?),
             PageSource::Remote(pages) => {
                 let page = pages.get(index).context("page out of range")?.clone();
@@ -86,7 +90,7 @@ impl PageCache {
         }
     }
 
-    pub async fn fetch(&self, page: &PageUrl) -> anyhow::Result<Vec<u8>> {
+    fn request(&self, page: &PageUrl) -> anyhow::Result<reqwest::RequestBuilder> {
         let url = url::Url::parse(&page.url).context("invalid page URL")?;
         if !matches!(url.scheme(), "http" | "https") {
             bail!("page URL must be http(s)");
@@ -95,6 +99,11 @@ impl PageCache {
         for (k, v) in &page.headers {
             req = req.header(k, v);
         }
+        Ok(req)
+    }
+
+    pub async fn fetch(&self, page: &PageUrl) -> anyhow::Result<Vec<u8>> {
+        let req = self.request(page)?;
         let mut last = None;
         for attempt in 0..3 {
             if attempt > 0 {
@@ -106,6 +115,11 @@ impl PageCache {
             }
         }
         Err(last.map(Into::into).unwrap_or_else(|| anyhow::anyhow!("fetch failed")))
+    }
+
+    pub async fn fetch_once(&self, page: &PageUrl) -> anyhow::Result<Vec<u8>> {
+        let res = self.request(page)?.send().await?.error_for_status()?;
+        Ok(res.bytes().await?.to_vec())
     }
 
     /// Deletes least-recently-used pages until the cache fits its limit.

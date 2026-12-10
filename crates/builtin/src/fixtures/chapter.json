@@ -1,0 +1,45 @@
+{
+  "result": "ok",
+  "response": "entity",
+  "data": {
+    "id": "93ea0d72-169d-4418-b48d-95091972a871",
+    "type": "chapter",
+    "attributes": {
+      "volume": "1",
+      "chapter": "1",
+      "title": "The day we met again",
+      "translatedLanguage": "en",
+      "externalUrl": null,
+      "isUnavailable": false,
+      "publishAt": "2024-12-15T19:29:07+00:00",
+      "readableAt": "2024-12-15T19:29:07+00:00",
+      "createdAt": "2024-12-15T13:23:35+00:00",
+      "updatedAt": "2025-06-29T19:11:59+00:00",
+      "version": 8,
+      "pages": 52
+    },
+    "relationships": [
+      {
+        "id": "0a580438-bc72-4503-940b-12a5da881b56",
+        "type": "manga",
+        "attributes": {
+          "title": {
+            "ja-ro": "Kimi wa Yotsuba no Clover"
+          },
+          "altTitles": [
+            {
+              "ja": "きみは四葉のクローバー"
+            },
+            {
+              "en": "You Are a Four-Leaf Clover"
+            }
+          ]
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "type": "user"
+      }
+    ]
+  }
+}

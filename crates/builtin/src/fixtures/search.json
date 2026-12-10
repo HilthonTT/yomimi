@@ -1,0 +1,71 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "data": [
+    {
+      "id": "0a580438-bc72-4503-940b-12a5da881b56",
+      "type": "manga",
+      "attributes": {
+        "title": {
+          "ja-ro": "Kimi wa Yotsuba no Clover"
+        },
+        "altTitles": [
+          {
+            "ja": "きみは四葉のクローバー"
+          },
+          {
+            "en": "You Are a Four-Leaf Clover"
+          }
+        ],
+        "description": [],
+        "status": "completed",
+        "year": 2024,
+        "contentRating": "suggestive"
+      },
+      "relationships": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "type": "author"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "type": "artist"
+        },
+        {
+          "id": "ed9517f2-41e2-4d8e-bb9b-3daebfcfeff6",
+          "type": "cover_art",
+          "attributes": {
+            "fileName": "212957c6-e35e-4746-9e89-0e22f451e77a.jpg",
+            "volume": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "type": "creator"
+        }
+      ]
+    },
+    {
+      "id": "3f1c6a2e-1b8d-4c50-9e57-1a2b3c4d5e6f",
+      "type": "manga",
+      "attributes": {
+        "title": {
+          "en": "Sample & Title"
+        },
+        "altTitles": [],
+        "description": {
+          "en": "x"
+        }
+      },
+      "relationships": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "type": "author"
+        }
+      ]
+    }
+  ],
+  "limit": 2,
+  "offset": 0,
+  "total": 27
+}

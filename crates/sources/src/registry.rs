@@ -82,6 +82,7 @@ impl Registry {
                 version: e.version.clone(),
                 enabled: !inner.disabled.contains(&e.id),
                 error: None,
+                builtin: false,
             })
             .collect();
         out.extend(inner.failed.iter().map(|(p, err)| {
@@ -93,6 +94,7 @@ impl Registry {
                 version: "?".into(),
                 enabled: false,
                 error: Some(err.clone()),
+                builtin: false,
             }
         }));
         out.sort_by_key(|e| e.name.to_lowercase());
@@ -127,6 +129,9 @@ impl Registry {
                 "This is one of the unmodified templates, which point at example.com. \
                  Copy it, change its id, name and URLs to a real site, then install your copy."
             );
+        }
+        if probe.id.starts_with("builtin:") {
+            anyhow::bail!("Extension ids can't start with builtin:, which is reserved for sources inside yomimi.");
         }
         std::fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(format!("{}.lua", probe.id));

@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
+pub use crate::book::{BookChapter, bundle_folder};
+
 pub struct ComicInfo<'a> {
     pub series: &'a str,
     pub number: f64,
@@ -13,6 +15,8 @@ pub struct ComicInfo<'a> {
     pub page_count: usize,
     pub web: Option<&'a str>,
     pub manga_rtl: bool,
+    pub translator: Option<&'a str>,
+    pub volume: Option<&'a str>,
 }
 
 fn esc(s: &str) -> String {
@@ -39,8 +43,15 @@ impl ComicInfo<'_> {
         if let Some(y) = self.year {
             tag("Year", &y.to_string());
         }
+        if let Some(v) = self.volume {
+            tag("Volume", v);
+        }
         if let Some(w) = self.web {
             tag("Web", w);
+        }
+        if let Some(t) = self.translator {
+            tag("Translator", t);
+            tag("ScanInformation", t);
         }
         tag("PageCount", &self.page_count.to_string());
         tag("Manga", if self.manga_rtl { "YesAndRightToLeft" } else { "Yes" });
@@ -76,14 +87,8 @@ pub fn mime_for(ext: &str) -> &'static str {
 
 /// Writes to a temp file first so a crash never leaves a half-written CBZ behind.
 pub fn write_cbz(path: &Path, pages: &[Vec<u8>], comic_info: &str) -> anyhow::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("cbz.part");
-    {
-        let file = std::fs::File::create(&tmp)?;
+    crate::book::write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
-        // Images are already compressed.
         let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         for (i, bytes) in pages.iter().enumerate() {
             zip.start_file(format!("{:04}.{}", i + 1, image_ext(bytes)), opts)?;
@@ -91,10 +96,52 @@ pub fn write_cbz(path: &Path, pages: &[Vec<u8>], comic_info: &str) -> anyhow::Re
         }
         zip.start_file("ComicInfo.xml", opts)?;
         zip.write_all(comic_info.as_bytes())?;
-        zip.finish()?;
+        zip.finish()?.flush()?;
+        Ok(())
+    })
+}
+
+pub fn write_cbz_bundle(path: &Path, chapters: &[BookChapter], comic_info: &str) -> anyhow::Result<()> {
+    crate::book::write_atomic(path, |file| {
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for (c, chapter) in chapters.iter().enumerate() {
+            let folder = bundle_folder(c, &chapter.title);
+            for (i, bytes) in chapter.pages.iter().enumerate() {
+                zip.start_file(format!("{folder}/{:04}.{}", i + 1, image_ext(bytes)), opts)?;
+                zip.write_all(bytes)?;
+            }
+        }
+        zip.start_file("ComicInfo.xml", opts)?;
+        zip.write_all(comic_info.as_bytes())?;
+        zip.finish()?.flush()?;
+        Ok(())
+    })
+}
+
+fn in_folder(name: &str, folder: Option<&str>) -> bool {
+    match folder {
+        None => true,
+        Some(f) => name.strip_prefix(f).is_some_and(|rest| rest.starts_with('/') && !rest[1..].contains('/')),
     }
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+}
+
+pub fn folder_page_count(path: &Path, folder: &str) -> anyhow::Result<usize> {
+    let zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+    Ok(sorted_images(&zip).iter().filter(|n| in_folder(n, Some(folder))).count())
+}
+
+pub fn read_folder_page(path: &Path, folder: &str, index: usize) -> anyhow::Result<Vec<u8>> {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+    let name = sorted_images(&zip)
+        .into_iter()
+        .filter(|n| in_folder(n, Some(folder)))
+        .nth(index)
+        .context("page out of range")?;
+    let mut f = zip.by_name(&name)?;
+    let mut v = Vec::with_capacity(f.size().min(64 * 1024 * 1024) as usize);
+    f.read_to_end(&mut v)?;
+    Ok(v)
 }
 
 fn is_image(name: &str) -> bool {
@@ -167,15 +214,40 @@ mod tests {
         let jpg = vec![0xFF, 0xD8, 1, 2];
         let info = ComicInfo {
             series: "A & B", number: 3.5, title: None, summary: Some("<x>"), genres: &["Action".into()],
-            year: Some(2020), page_count: 2, web: None, manga_rtl: true,
+            year: Some(2020), page_count: 2, web: None, manga_rtl: true, translator: Some("G & H"), volume: None,
         };
         let xml = info.to_xml();
         assert!(xml.contains("<Series>A &amp; B</Series>"));
         assert!(xml.contains("<Number>3.5</Number>"));
+        assert!(xml.contains("<Translator>G &amp; H</Translator>"));
         write_cbz(&path, &[jpg.clone(), png.clone()], &xml).unwrap();
         assert_eq!(page_count(&path).unwrap(), 2);
         assert_eq!(read_page(&path, 1).unwrap(), png);
         assert_eq!(read_page(&path, 0).unwrap(), jpg);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn bundle_has_one_folder_per_chapter() {
+        let dir = std::env::temp_dir().join(format!("yomimi-cbz-bundle-{}", std::process::id()));
+        let path = dir.join("bundle.cbz");
+        let jpg = vec![0xFF, 0xD8, 1, 2];
+        let png = b"\x89PNG\r\n\x1a\nxx".to_vec();
+        let chapters = vec![
+            BookChapter { title: "Chapter 1".into(), pages: vec![jpg.clone(), jpg.clone()] },
+            BookChapter { title: "Chapter 2: A/B".into(), pages: vec![png.clone()] },
+        ];
+        write_cbz_bundle(&path, &chapters, "<ComicInfo/>").unwrap();
+        let zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut names: Vec<&str> = zip.file_names().collect();
+        names.sort();
+        assert_eq!(names, ["001 - Chapter 1/0001.jpg", "001 - Chapter 1/0002.jpg", "002 - Chapter 2_ A_B/0001.png", "ComicInfo.xml"]);
+        assert_eq!(page_count(&path).unwrap(), 3);
+        let f2 = bundle_folder(1, "Chapter 2: A/B");
+        assert_eq!(folder_page_count(&path, &f2).unwrap(), 1);
+        assert_eq!(read_folder_page(&path, &f2, 0).unwrap(), png);
+        assert_eq!(folder_page_count(&path, &bundle_folder(0, "Chapter 1")).unwrap(), 2);
+        assert!(!dir.read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".part")));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

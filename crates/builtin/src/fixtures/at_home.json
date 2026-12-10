@@ -1,0 +1,17 @@
+{
+  "result": "ok",
+  "baseUrl": "https://cmdxd98sb0x3yprd.mangadex.network",
+  "chapter": {
+    "hash": "8a121aaf3466fa985cba9935d65ea1ed",
+    "data": [
+      "1-294aab7c782ae5ecd14a02e5e177b544e26a4749984615fb32808ad99e7badbb.png",
+      "2-231437f4b7f8089bd498777f0601d6cb16b532d542c1b1bdbcdb2cd1f7ca943d.png",
+      "3-b6d6a282ea5b07186897500e372b4d97dc11d1abb671a9ae899f74c468731123.png"
+    ],
+    "dataSaver": [
+      "1-3120f328305e93392622f7fb76541d65167846d79e8ff6d693d7d8847c5a8861.jpg",
+      "2-b10147b9328388568282bd46d98f4decf423bd4b0e822b5e209843da54fd2053.jpg",
+      "3-c14cf1f2573b778b9fb9b842595f8af7bb92bad48bb691b2f37d64c63bbfbfae.jpg"
+    ]
+  }
+}
