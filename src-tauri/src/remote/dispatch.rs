@@ -134,6 +134,24 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::manga::downloaded_chapters(app.state(), media_id).await)
         }
+        "resolve_url" => {
+            #[derive(Deserialize)]
+            struct A { url: String }
+            let A { url } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloader::resolve_url(app.state(), url).await)
+        }
+        "download_preview" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, entry_id: String }
+            let A { source_id, entry_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloader::download_preview(app.state(), source_id, entry_id).await)
+        }
+        "queue_batch" => {
+            #[derive(Deserialize)]
+            struct A { request: BatchRequest }
+            let A { request } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloader::queue_batch(app.clone(), app.state(), request).await)
+        }
         "get_library" => {
             #[derive(Deserialize)]
             struct A { kind: Option<MediaKind> }
@@ -358,6 +376,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             struct A { id: String }
             let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::downloads::retry_download(app.state(), id).await)
+        }
+        "pause_download" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloads::pause_download(app.state(), id).await)
         }
         "open_downloads_folder" => Err(HOST_ONLY.into()),
         "list_extensions" => to_json(crate::commands::extensions::list_extensions(app.state()).await),

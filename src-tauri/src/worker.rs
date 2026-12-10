@@ -1,32 +1,95 @@
-//! Manga download queue: one chapter at a time, written as CBZ.
-
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
+use anyhow::{Context, bail};
+use futures::{StreamExt, TryStreamExt};
 use tauri::{AppHandle, Emitter, Manager};
-use yomimi_core::MangaSource;
+use yomimi_core::{Grouping, JobItem, MangaSource, OutputFormat, PageUrl, num_str};
+use yomimi_media::book::{Book, BookChapter};
 use yomimi_media::cbz::{self, ComicInfo};
+use yomimi_store::DownloadJob;
 
 use crate::AppState;
+
+pub use yomimi_core::safe_name;
+
+#[derive(Default)]
+pub struct Jobs {
+    running: Mutex<HashMap<String, (u64, Arc<AtomicBool>)>>,
+    generation: AtomicU64,
+    last_emit: Mutex<Option<Instant>>,
+}
+
+impl Jobs {
+    fn start(&self, id: &str) -> (u64, Arc<AtomicBool>) {
+        let generation = self.generation.fetch_add(1, Ordering::Relaxed);
+        let flag = Arc::new(AtomicBool::new(false));
+        self.running.lock().unwrap().insert(id.to_string(), (generation, flag.clone()));
+        (generation, flag)
+    }
+
+    fn finish(&self, id: &str, generation: u64) {
+        let mut running = self.running.lock().unwrap();
+        if running.get(id).is_some_and(|(g, _)| *g == generation) {
+            running.remove(id);
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.running.lock().unwrap().len()
+    }
+
+    pub fn cancel(&self, id: &str) -> bool {
+        match self.running.lock().unwrap().get(id) {
+            Some((_, flag)) => {
+                flag.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn is_running(&self, id: &str) -> bool {
+        self.running.lock().unwrap().contains_key(id)
+    }
+
+    fn emit_throttled(&self, app: &AppHandle) {
+        let mut last = self.last_emit.lock().unwrap();
+        if last.is_none_or(|t| t.elapsed() >= Duration::from_millis(400)) {
+            *last = Some(Instant::now());
+            let _ = app.emit("downloads-changed", ());
+        }
+    }
+}
 
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let mut ticks = 0u32;
         loop {
-            match state.store.next_queued().await {
-                Ok(Some((d, source, chapter))) => {
-                    let _ = app.emit("downloads-changed", ());
-                    let res = download(&app, &state, &d.id, &d.path, d.media_id, &d.title, d.chapter, &source, &chapter).await;
-                    if let Err(e) = res {
-                        tracing::warn!("download {} failed: {e:#}", d.id);
-                        let _ = state.store.update_download(&d.id, "failed", 0, None, Some(&format!("{e:#}"))).await;
+            let limit = state.settings().await.downloads.clamped().chapter_concurrency as usize;
+            let mut started = false;
+            while state.jobs.count() < limit {
+                match state.store.next_queued().await {
+                    Ok(Some(job)) => {
+                        started = true;
+                        let (generation, cancel) = state.jobs.start(&job.download.id);
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move { run(app, job, generation, cancel).await });
                     }
-                    let _ = app.emit("downloads-changed", ());
-                    continue;
+                    Ok(None) => break,
+                    Err(e) => {
+                        tracing::error!("download queue error: {e:#}");
+                        break;
+                    }
                 }
-                Ok(None) => {}
-                Err(e) => tracing::error!("download queue error: {e:#}"),
+            }
+            if started {
+                let _ = app.emit("downloads-changed", ());
             }
             ticks += 1;
             if ticks.is_multiple_of(20) {
@@ -40,82 +103,188 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn download(
-    app: &AppHandle,
-    state: &AppState,
-    id: &str,
-    path: &str,
-    media_id: Option<i64>,
-    title: &str,
-    chapter: f64,
-    source: &str,
-    chapter_id: &str,
-) -> anyhow::Result<()> {
-    let ext = state.sources.get(source)?;
-    let pages = ext.pages(chapter_id).await?;
-    let total = pages.len() as i64;
-    let mut images = Vec::with_capacity(pages.len());
-    for (i, p) in pages.iter().enumerate() {
-        images.push(state.hub.pages.fetch(p).await?);
-        state.store.update_download(id, "active", i as i64 + 1, Some(total), None).await?;
-        if i % 5 == 4 {
-            let _ = app.emit("downloads-changed", ());
+async fn run(app: AppHandle, job: DownloadJob, generation: u64, cancel: Arc<AtomicBool>) {
+    let state = app.state::<AppState>();
+    let id = job.download.id.clone();
+    let res = download(&app, &state, &job, &cancel).await;
+    let outcome = match res {
+        Ok(()) => state.store.finish_job(&id, "done", None).await,
+        Err(_) if cancel.load(Ordering::Relaxed) => Ok(()),
+        Err(e) => {
+            tracing::warn!("download {id} failed: {e:#}");
+            state.store.finish_job(&id, "failed", Some(&format!("{e:#}"))).await
         }
+    };
+    if let Err(e) = outcome {
+        tracing::error!("download {id}: couldn't save its state: {e:#}");
     }
-    let details = match media_id {
-        Some(m) => state.store.cached_details(m).await?,
-        None => None,
-    };
-    let series = details.as_ref().map(|d| d.summary.title.display()).unwrap_or_else(|| title.to_string());
-    let info = ComicInfo {
-        series: &series,
-        number: chapter,
-        title: Some(title),
-        summary: details.as_ref().and_then(|d| d.description.as_deref()),
-        genres: details.as_ref().map(|d| d.genres.as_slice()).unwrap_or(&[]),
-        year: details.as_ref().and_then(|d| d.summary.year),
-        page_count: images.len(),
-        web: None,
-        manga_rtl: true,
-    };
-    let xml = info.to_xml();
-    let path = PathBuf::from(path);
-    tokio::task::spawn_blocking(move || cbz::write_cbz(&path, &images, &xml)).await??;
-    state.store.update_download(id, "done", total, Some(total), None).await?;
+    state.jobs.finish(&id, generation);
+    state.downloads_wake.notify_one();
+    let _ = app.emit("downloads-changed", ());
+}
+
+pub fn chapter_title(item: &JobItem) -> String {
+    let num = num_str(item.number);
+    match &item.title {
+        Some(t) if !t.trim().is_empty() => format!("Chapter {num}: {}", t.trim()),
+        _ => format!("Chapter {num}"),
+    }
+}
+
+fn stopped(cancel: &AtomicBool) -> anyhow::Result<()> {
+    if cancel.load(Ordering::Relaxed) {
+        bail!("stopped");
+    }
     Ok(())
 }
 
-/// Turns a title into something safe for every filesystem.
-pub fn safe_name(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c })
-        .collect();
-    let trimmed = cleaned.trim().trim_end_matches('.');
-    let ext = trimmed
-        .rsplit_once('.')
-        .map(|(_, e)| e)
-        .filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()));
-    let mut out = match ext {
-        Some(ext) if trimmed.chars().count() > 120 => {
-            let stem: String = trimmed.chars().take(120 - ext.len() - 1).collect();
-            format!("{}.{ext}", stem.trim_end().trim_end_matches('.').trim_end())
-        }
-        _ => {
-            let cut: String = trimmed.chars().take(120).collect();
-            cut.trim_end().trim_end_matches('.').trim_end().to_string()
-        }
-    };
-    if out.is_empty() {
-        out = "untitled".into();
+async fn still_wanted(state: &AppState, id: &str, cancel: &AtomicBool) -> anyhow::Result<()> {
+    let active = state.store.download(id).await?.is_some_and(|d| d.state == "active");
+    if !active {
+        cancel.store(true, Ordering::Relaxed);
     }
-    out
+    stopped(cancel)
+}
+
+async fn backoff(attempt: u32) {
+    tokio::time::sleep(Duration::from_millis(500u64 << attempt.min(6))).await;
+}
+
+async fn chapter_pages(source: &dyn MangaSource, item: &JobItem, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<PageUrl>> {
+    let mut attempt = 0;
+    loop {
+        stopped(cancel)?;
+        match source.pages(&item.chapter_id).await {
+            Ok(p) if p.is_empty() => bail!("the source returned no pages for chapter {}", num_str(item.number)),
+            Ok(p) => return Ok(p),
+            Err(e) if attempt >= retries as u32 => return Err(e.context(format!("chapter {}", num_str(item.number)))),
+            Err(e) => tracing::debug!("listing pages failed, retrying: {e:#}"),
+        }
+        backoff(attempt).await;
+        attempt += 1;
+    }
+}
+
+async fn fetch_page(state: &AppState, page: &PageUrl, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<u8>> {
+    let mut attempt = 0;
+    loop {
+        stopped(cancel)?;
+        match state.hub.pages.fetch_once(page).await {
+            Ok(bytes) if !bytes.is_empty() => return Ok(bytes),
+            Ok(_) if attempt >= retries as u32 => bail!("the page was empty"),
+            Err(e) if attempt >= retries as u32 => return Err(e),
+            _ => {}
+        }
+        backoff(attempt).await;
+        attempt += 1;
+    }
+}
+
+async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: &AtomicBool) -> anyhow::Result<()> {
+    let d = &job.download;
+    let path = PathBuf::from(&d.path);
+    if job.options.skip_existing && path.exists() {
+        return Ok(());
+    }
+    let source = state.manga_source(&job.source_id)?;
+    let options = job.options.clone().clamped();
+    let retries = options.retries;
+    let mut chapters = Vec::with_capacity(job.items.len());
+    for (i, item) in job.items.iter().enumerate() {
+        still_wanted(state, &d.id, cancel).await?;
+        state.store.set_job_progress(&d.id, i as i64, Some(item.number), 0, None).await?;
+        state.jobs.emit_throttled(app);
+        let pages = chapter_pages(source.as_ref(), item, retries, cancel).await?;
+        let total = pages.len() as i64;
+        state.store.set_job_progress(&d.id, i as i64, Some(item.number), 0, Some(total)).await?;
+        let done = AtomicI64::new(0);
+        let images: Vec<Vec<u8>> = futures::stream::iter(pages.into_iter().enumerate())
+            .map(|(n, p)| async move {
+                fetch_page(state, &p, retries, cancel)
+                    .await
+                    .with_context(|| format!("chapter {}, page {}", num_str(item.number), n + 1))
+            })
+            .buffered(options.page_concurrency as usize)
+            .and_then(|bytes| {
+                let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+                async move {
+                    if n == total || n % 3 == 0 {
+                        state.store.set_job_progress(&d.id, i as i64, Some(item.number), n, Some(total)).await?;
+                        state.jobs.emit_throttled(app);
+                    }
+                    Ok(bytes)
+                }
+            })
+            .try_collect()
+            .await?;
+        chapters.push(BookChapter { title: chapter_title(item), pages: images });
+    }
+    still_wanted(state, &d.id, cancel).await?;
+    write(state, job, chapters).await
+}
+
+async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter>) -> anyhow::Result<()> {
+    let d = &job.download;
+    let details = match d.media_id {
+        Some(m) => state.store.cached_details(m).await?,
+        None => None,
+    };
+    let series = d.series.clone().unwrap_or_else(|| d.title.clone());
+    let mut groups: Vec<&str> = job.items.iter().filter_map(|i| i.group.as_deref()).collect();
+    groups.sort();
+    groups.dedup();
+    let translator = (!groups.is_empty()).then(|| groups.join(", "));
+    let rtl = job.options.direction == yomimi_core::ReadingDirection::Rtl;
+    let single = job.items.len() == 1;
+    let first = &job.items[0];
+    let web = (single && job.source_id == yomimi_builtin::mangadex::ID)
+        .then(|| format!("https://mangadex.org/chapter/{}", first.chapter_id));
+    let page_count = chapters.iter().map(|c| c.pages.len()).sum();
+    let title = match d.kind {
+        Grouping::Chapter => first.title.clone(),
+        _ => None,
+    };
+    let info = ComicInfo {
+        series: &series,
+        number: first.number,
+        title: title.as_deref(),
+        summary: details.as_ref().and_then(|d| d.description.as_deref()),
+        genres: details.as_ref().map(|d| d.genres.as_slice()).unwrap_or(&[]),
+        year: details.as_ref().and_then(|d| d.summary.year),
+        page_count,
+        web: web.as_deref(),
+        manga_rtl: rtl,
+        translator: translator.as_deref(),
+        volume: job.volume.as_deref().or(first.volume.as_deref()).filter(|_| d.kind != Grouping::Bundle),
+    };
+    let xml = info.to_xml();
+    let path = PathBuf::from(&d.path);
+    let book_title = path
+        .file_stem()
+        .filter(|_| d.format != OutputFormat::Raw)
+        .or(path.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| series.clone());
+    let language = first.language.clone().unwrap_or_else(|| "en".into());
+    let format = d.format;
+    tokio::task::spawn_blocking(move || {
+        let book = Book { title: &book_title, language: &language, rtl, chapters: &chapters };
+        match format {
+            OutputFormat::Cbz if single => cbz::write_cbz(&path, &chapters[0].pages, &xml),
+            OutputFormat::Cbz => cbz::write_cbz_bundle(&path, &chapters, &xml),
+            OutputFormat::Epub => yomimi_media::epub::write_epub(&path, &book),
+            OutputFormat::Pdf => yomimi_media::pdf::write_pdf(&path, &book),
+            OutputFormat::Raw => yomimi_media::raw::write_raw(&path, &chapters, !single),
+        }
+    })
+    .await??;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::safe_name;
+    use super::{chapter_title, safe_name};
+    use yomimi_core::JobItem;
 
     #[test]
     fn long_names_keep_their_extension() {
@@ -139,5 +308,13 @@ mod tests {
         assert_eq!(safe_name("a/b:c"), "a_b_c");
         assert_eq!(safe_name(".."), "untitled");
         assert_eq!(safe_name("Dr. Stone"), "Dr. Stone");
+    }
+
+    #[test]
+    fn chapter_titles() {
+        let mut item = JobItem { chapter_id: "x".into(), number: 3.5, title: None, group: None, volume: None, language: None };
+        assert_eq!(chapter_title(&item), "Chapter 3.5");
+        item.title = Some(" Hi ".into());
+        assert_eq!(chapter_title(&item), "Chapter 3.5: Hi");
     }
 }

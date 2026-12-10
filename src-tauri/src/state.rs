@@ -5,7 +5,8 @@ use anyhow::Context;
 use tauri::{AppHandle, Manager};
 use tokio::sync::RwLock;
 use yomimi_anilist::AniList;
-use yomimi_core::{Settings, Viewer};
+use yomimi_builtin::Builtins;
+use yomimi_core::{MangaSource, Settings, Viewer};
 use yomimi_media::pages::PageCache;
 use yomimi_media::{MediaHub, Tools, TorrentEngine};
 use yomimi_sources::Registry;
@@ -30,6 +31,7 @@ pub struct AppState {
     pub http: reqwest::Client,
     pub anilist: AniList,
     pub sources: Registry,
+    pub builtins: Builtins,
     pub hub: Arc<MediaHub>,
     pub paths: Paths,
     pub settings: RwLock<Settings>,
@@ -37,6 +39,7 @@ pub struct AppState {
     pub login_started: std::sync::Mutex<Option<std::time::Instant>>,
     pub viewer: RwLock<Option<Viewer>>,
     pub downloads_wake: tokio::sync::Notify,
+    pub jobs: crate::worker::Jobs,
     pub scanning: std::sync::atomic::AtomicBool,
     pub airing: RwLock<std::collections::HashMap<i64, yomimi_core::AiringStatus>>,
     pub airing_wake: tokio::sync::Notify,
@@ -55,6 +58,20 @@ impl AppState {
 
     pub async fn settings(&self) -> Settings {
         self.settings.read().await.clone()
+    }
+
+    pub fn manga_source(&self, id: &str) -> anyhow::Result<Arc<dyn MangaSource>> {
+        if yomimi_builtin::is_builtin(id) {
+            return Ok(self.builtins.get(id)?);
+        }
+        Ok(self.sources.get(id)?)
+    }
+
+    pub fn source_name(&self, id: &str) -> String {
+        if yomimi_builtin::is_builtin(id) {
+            return self.builtins.get(id).map(|s| s.name().to_string()).unwrap_or_else(|_| id.to_string());
+        }
+        self.sources.list().into_iter().find(|e| e.id == id).map(|e| e.name).unwrap_or_else(|| id.to_string())
     }
 }
 
@@ -108,6 +125,17 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     };
     sources.set_disabled(disabled);
 
+    let builtins = Builtins::new(http.clone());
+    builtins.configure(&settings);
+    let mut builtin_off = vec![];
+    for e in builtins.list() {
+        if !store.extension_enabled(&e.id).await? {
+            builtin_off.push(e.id.clone());
+        }
+        store.upsert_extension(&e.id, e.kind, &e.version).await?;
+    }
+    builtins.set_disabled(builtin_off);
+
     let torrents = TorrentEngine::new(downloads.join("anime"), data.join("torrents")).await?;
     torrents.set_limits(
         settings.upload_limit_kbps,
@@ -127,6 +155,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         anilist: AniList::new(http.clone()),
         http,
         sources,
+        builtins,
         hub,
         paths: Paths { data, cache, downloads },
         settings: RwLock::new(settings),
@@ -134,6 +163,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         login_started: Default::default(),
         viewer: RwLock::new(None),
         downloads_wake: tokio::sync::Notify::new(),
+        jobs: Default::default(),
         scanning: Default::default(),
         airing: Default::default(),
         airing_wake: tokio::sync::Notify::new(),

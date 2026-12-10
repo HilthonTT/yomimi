@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use yomimi_core::{MangaDownload, TorrentStatus};
@@ -54,15 +56,28 @@ pub async fn torrent_action(state: State<'_, AppState>, id: usize, action: Strin
     Ok(())
 }
 
+fn removable(state: &AppState, path: &Path) -> Option<PathBuf> {
+    let target = path.canonicalize().ok()?;
+    let roots = [state.paths.downloads.clone(), state.paths.manga_dir()];
+    roots
+        .iter()
+        .filter_map(|r| r.canonicalize().ok())
+        .any(|root| target.starts_with(&root) && target != root)
+        .then_some(target)
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file: bool) -> Result<()> {
     if let Some(d) = state.store.download(&id).await? {
-        if d.state == "active" {
-            return err("This chapter is downloading right now; try again when it finishes.");
+        if d.state == "active" || state.jobs.is_running(&id) {
+            return err("This download is running; pause it first, then delete it.");
         }
-        let path = std::path::PathBuf::from(&d.path);
-        if delete_file && path.starts_with(&state.paths.downloads) && path.exists() {
-            std::fs::remove_file(&path)?;
+        if delete_file && let Some(path) = removable(&state, Path::new(&d.path)) {
+            if path.is_dir() {
+                tokio::fs::remove_dir_all(&path).await?;
+            } else {
+                tokio::fs::remove_file(&path).await?;
+            }
         }
     }
     state.store.delete_download(&id).await?;
@@ -71,8 +86,19 @@ pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn retry_download(state: State<'_, AppState>, id: String) -> Result<()> {
-    state.store.update_download(&id, "queued", 0, None, None).await?;
+    if state.jobs.is_running(&id) {
+        return err("This download is still stopping; try again in a moment.");
+    }
+    state.store.requeue_download(&id).await?;
     state.downloads_wake.notify_one();
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn pause_download(state: State<'_, AppState>, id: String) -> Result<()> {
+    if state.store.pause_download(&id).await? {
+        state.jobs.cancel(&id);
+    }
     Ok(())
 }
 

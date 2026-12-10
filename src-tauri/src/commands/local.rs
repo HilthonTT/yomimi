@@ -248,6 +248,7 @@ pub async fn local_chapters(state: State<'_, AppState>, media_id: i64) -> Result
                 volume: f.volume.map(yomimi_media::cbz::trim_num),
                 group: Some("Local".into()),
                 date: None,
+                language: None,
             })
         })
         .collect())

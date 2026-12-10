@@ -9,9 +9,15 @@ async fn record(state: &AppState, info: &ExtensionInfo) -> Result<()> {
     Ok(())
 }
 
+fn all(state: &AppState) -> Vec<ExtensionInfo> {
+    let mut list = state.builtins.list();
+    list.extend(state.sources.list());
+    list
+}
+
 #[tauri::command]
 pub async fn list_extensions(state: State<'_, AppState>) -> Result<Vec<ExtensionInfo>> {
-    Ok(state.sources.list())
+    Ok(all(&state))
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -32,6 +38,9 @@ pub async fn install_extension_file(app: AppHandle, state: State<'_, AppState>) 
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn uninstall_extension(state: State<'_, AppState>, id: String) -> Result<()> {
+    if yomimi_builtin::is_builtin(&id) {
+        return err("Built-in sources can't be uninstalled; turn them off instead.");
+    }
     state.sources.uninstall(&id)?;
     state.store.remove_extension(&id).await?;
     Ok(())
@@ -40,14 +49,18 @@ pub async fn uninstall_extension(state: State<'_, AppState>, id: String) -> Resu
 #[tauri::command(rename_all = "snake_case")]
 pub async fn toggle_extension(state: State<'_, AppState>, id: String, enabled: bool) -> Result<()> {
     state.store.set_extension_enabled(&id, enabled).await?;
-    state.sources.set_enabled(&id, enabled);
+    if state.builtins.contains(&id) {
+        state.builtins.set_enabled(&id, enabled);
+    } else {
+        state.sources.set_enabled(&id, enabled);
+    }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn reload_extensions(state: State<'_, AppState>) -> Result<Vec<ExtensionInfo>> {
     state.sources.reload()?;
-    Ok(state.sources.list())
+    Ok(all(&state))
 }
 
 #[tauri::command(rename_all = "snake_case")]

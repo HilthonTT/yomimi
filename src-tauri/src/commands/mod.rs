@@ -3,6 +3,7 @@ pub mod anime;
 pub mod auth;
 pub mod clients;
 pub mod debrid;
+pub mod downloader;
 pub mod downloads;
 pub mod extensions;
 pub mod history;

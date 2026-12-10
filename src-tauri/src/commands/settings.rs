@@ -16,7 +16,9 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, settings:
     state.hub.torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
     state.hub.pages.set_limit(settings.page_cache_mb * 1024 * 1024);
     state.hub.set_encoder(settings.hw_encoder.clone().filter(|e| !e.is_empty())).await;
+    state.builtins.configure(&settings);
     *state.settings.write().await = settings.clone();
+    state.downloads_wake.notify_one();
     crate::remote::apply(&app).await;
     Ok(settings)
 }
@@ -72,6 +74,7 @@ pub async fn import_data(app: AppHandle, state: State<'_, AppState>) -> Result<O
     state.hub.torrents.set_limits(s.upload_limit_kbps, s.download_limit_kbps);
     state.hub.pages.set_limit(s.page_cache_mb * 1024 * 1024);
     state.hub.set_encoder(s.hw_encoder.clone().filter(|e| !e.is_empty())).await;
+    state.builtins.configure(&s);
     *state.settings.write().await = s;
     crate::remote::apply(&app).await;
     let _ = app.emit("library-changed", ());

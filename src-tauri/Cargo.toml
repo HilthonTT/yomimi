@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 yomimi-core = { workspace = true }
 yomimi-anilist = { workspace = true }
 yomimi-sources = { workspace = true }
+yomimi-builtin = { workspace = true }
 yomimi-media = { workspace = true }
 yomimi-store = { workspace = true }
 yomimi-library = { workspace = true }
