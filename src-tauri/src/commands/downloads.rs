@@ -1,0 +1,83 @@
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+use yomimi_core::{MangaDownload, TorrentStatus};
+
+use crate::AppState;
+use crate::error::{Result, err};
+
+#[tauri::command]
+pub async fn list_downloads(state: State<'_, AppState>) -> Result<Vec<MangaDownload>> {
+    Ok(state.store.downloads().await?)
+}
+
+#[tauri::command]
+pub async fn list_torrents(state: State<'_, AppState>) -> Result<Vec<TorrentStatus>> {
+    let tags = state.store.torrent_tags().await?;
+    let mut list = state.hub.torrents.list();
+    for t in &mut list {
+        if let Some(tag) = tags.iter().find(|x| x.0 == t.info_hash) {
+            t.media_id = tag.1;
+            t.episode = tag.2;
+        }
+    }
+    list.sort_by_key(|t| std::cmp::Reverse(t.id));
+    Ok(list)
+}
+
+/// Downloads an episode without playing it.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn add_torrent(
+    state: State<'_, AppState>,
+    url: String,
+    file_hint: Option<String>,
+    media_id: Option<i64>,
+    episode: Option<f64>,
+) -> Result<usize> {
+    let added = state.hub.torrents.add(&url, file_hint.as_deref(), episode).await?;
+    state.store.tag_torrent(&added.handle.info_hash().as_string(), media_id, episode).await?;
+    Ok(added.handle.id())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn torrent_action(state: State<'_, AppState>, id: usize, action: String) -> Result<()> {
+    let t = &state.hub.torrents;
+    match action.as_str() {
+        "pause" => t.pause(id).await?,
+        "resume" => t.resume(id).await?,
+        "remove" | "delete" => {
+            let hash = t.get(id)?.info_hash().as_string();
+            t.remove(id, action == "delete").await?;
+            state.store.untag_torrent(&hash).await?;
+        }
+        other => return err(format!("unknown action {other}")),
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file: bool) -> Result<()> {
+    if let Some(d) = state.store.download(&id).await? {
+        if d.state == "active" {
+            return err("This chapter is downloading right now; try again when it finishes.");
+        }
+        let path = std::path::PathBuf::from(&d.path);
+        if delete_file && path.starts_with(&state.paths.downloads) && path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+    }
+    state.store.delete_download(&id).await?;
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn retry_download(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.store.update_download(&id, "queued", 0, None, None).await?;
+    state.downloads_wake.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_downloads_folder(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    app.opener().open_path(state.paths.downloads.to_string_lossy(), None::<&str>)?;
+    Ok(())
+}

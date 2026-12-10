@@ -1,0 +1,129 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::Context;
+use tauri::{AppHandle, Manager};
+use tokio::sync::RwLock;
+use yomimi_anilist::AniList;
+use yomimi_core::{Settings, Viewer};
+use yomimi_media::pages::PageCache;
+use yomimi_media::{MediaHub, Tools, TorrentEngine};
+use yomimi_sources::Registry;
+use yomimi_store::Store;
+
+use crate::token;
+
+pub struct Paths {
+    pub data: PathBuf,
+    pub cache: PathBuf,
+    pub downloads: PathBuf,
+}
+
+impl Paths {
+    pub fn manga_dir(&self) -> PathBuf {
+        self.downloads.join("manga")
+    }
+}
+
+pub struct AppState {
+    pub store: Store,
+    pub http: reqwest::Client,
+    pub anilist: AniList,
+    pub sources: Registry,
+    pub hub: Arc<MediaHub>,
+    pub paths: Paths,
+    pub settings: RwLock<Settings>,
+    pub token: RwLock<Option<String>>,
+    pub viewer: RwLock<Option<Viewer>>,
+    pub downloads_wake: tokio::sync::Notify,
+}
+
+impl AppState {
+    pub async fn token(&self) -> Option<String> {
+        self.token.read().await.clone()
+    }
+
+    pub async fn settings(&self) -> Settings {
+        self.settings.read().await.clone()
+    }
+}
+
+/// Sidecars sit next to the main executable in bundles and in `target/*` during dev.
+fn sidecar(name: &str) -> PathBuf {
+    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join(&file)))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| PathBuf::from(file))
+}
+
+pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
+    let data = app.path().app_data_dir()?;
+    let cache = app.path().app_cache_dir()?;
+    std::fs::create_dir_all(&data)?;
+    std::fs::create_dir_all(&cache)?;
+
+    let store = Store::open(&data.join("yomimi.db")).await.context("opening database")?;
+    store.requeue_interrupted().await?;
+    let mut settings = store.settings().await?;
+    if settings.anilist_client_id.is_empty()
+        && let Some(id) = option_env!("YOMIMI_ANILIST_CLIENT_ID")
+    {
+        settings.anilist_client_id = id.to_string();
+    }
+
+    let downloads = settings
+        .download_dir
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data.join("downloads"));
+    std::fs::create_dir_all(&downloads)?;
+
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("yomimi/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()?;
+
+    let sources = Registry::new(data.join("extensions"), http.clone());
+    sources.reload()?;
+    let disabled: Vec<String> = {
+        let mut v = vec![];
+        for e in sources.list() {
+            if !store.extension_enabled(&e.id).await? {
+                v.push(e.id.clone());
+            }
+            if e.error.is_none() {
+                store.upsert_extension(&e.id, e.kind, &e.version).await?;
+            }
+        }
+        v
+    };
+    sources.set_disabled(disabled);
+
+    let torrents = TorrentEngine::new(downloads.join("anime"), data.join("torrents")).await?;
+    torrents.set_limits(
+        settings.upload_limit_kbps,
+        settings.download_limit_kbps,
+    );
+    let pages = PageCache::new(cache.join("pages"), settings.page_cache_mb * 1024 * 1024, http.clone());
+    let tools = Tools { ffmpeg: sidecar("ffmpeg"), ffprobe: sidecar("ffprobe") };
+    tracing::info!("ffmpeg: {}", tools.ffmpeg.display());
+    let hub = Arc::new(MediaHub::new(tools, torrents, pages));
+    hub.set_encoder(settings.hw_encoder.clone()).await;
+    yomimi_media::server::start(hub.clone()).await?;
+
+    let token = token::load(&data).await;
+    Ok(AppState {
+        store,
+        anilist: AniList::new(http.clone()),
+        http,
+        sources,
+        hub,
+        paths: Paths { data, cache, downloads },
+        settings: RwLock::new(settings),
+        token: RwLock::new(token),
+        viewer: RwLock::new(None),
+        downloads_wake: tokio::sync::Notify::new(),
+    })
+}

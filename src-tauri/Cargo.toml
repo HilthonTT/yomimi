@@ -1,0 +1,38 @@
+[package]
+name = "yomimi"
+description = "Read manga and stream anime in one app, with AniList sync."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "yomimi_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+yomimi-core = { workspace = true }
+yomimi-anilist = { workspace = true }
+yomimi-sources = { workspace = true }
+yomimi-media = { workspace = true }
+yomimi-store = { workspace = true }
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+anyhow = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+uuid = { workspace = true }
+futures = "0.3"
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

@@ -1,0 +1,92 @@
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+use yomimi_core::AuthState;
+
+use crate::error::{Result, err};
+use crate::{AppState, sync, token};
+
+#[tauri::command]
+pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
+    if state.viewer.read().await.is_none() && state.token().await.is_some() {
+        let _ = sync::refresh_viewer(&state).await;
+    }
+    Ok(AuthState {
+        viewer: state.viewer.read().await.clone(),
+        client_id_set: !state.settings().await.anilist_client_id.trim().is_empty(),
+        pending_sync: state.store.unsynced_count().await?,
+    })
+}
+
+/// Opens AniList's authorize page; the token comes back via `yomimi://auth#access_token=…`.
+#[tauri::command]
+pub async fn anilist_login(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    let id = state.settings().await.anilist_client_id;
+    if id.trim().is_empty() {
+        return err("Set your AniList client ID in Settings first.");
+    }
+    app.opener().open_url(yomimi_anilist::authorize_url(id.trim()), None::<&str>)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn anilist_pin_url(state: State<'_, AppState>) -> Result<String> {
+    Ok(yomimi_anilist::authorize_url(state.settings().await.anilist_client_id.trim()))
+}
+
+pub async fn handle_redirect(app: &AppHandle, url: &str) -> anyhow::Result<()> {
+    let Some(t) = yomimi_anilist::token_from_redirect(url) else {
+        anyhow::bail!("the redirect had no access token");
+    };
+    set_token(app, &t).await
+}
+
+async fn set_token(app: &AppHandle, t: &str) -> anyhow::Result<()> {
+    let state = app.state::<AppState>();
+    let viewer = state.anilist.viewer(t).await?;
+    token::save(&state.paths.data, t).await?;
+    *state.token.write().await = Some(t.to_string());
+    *state.viewer.write().await = Some(viewer.clone());
+    let _ = app.emit("auth-changed", ());
+    let _ = app.emit("toast", format!("Logged in as {}", viewer.name));
+    if let Err(e) = sync::pull(&state).await {
+        tracing::warn!("initial AniList pull failed: {e:#}");
+    }
+    let _ = app.emit("library-changed", ());
+    Ok(())
+}
+
+/// PIN flow: the user pastes the token AniList showed them.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn anilist_set_token(app: AppHandle, token: String) -> Result<()> {
+    let t = token.trim();
+    let t = yomimi_anilist::token_from_redirect(t).unwrap_or_else(|| t.to_string());
+    // AniList access tokens are JWTs; anything else is usually the client secret pasted by mistake.
+    if t.split('.').count() != 3 {
+        return err(
+            "That isn't an AniList access token. yomimi doesn't use the client secret: click \"Log in with AniList\", \
+             approve, then paste the whole yomimi://auth#access_token=… address (or just the long token) here.",
+        );
+    }
+    set_token(&app, &t).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn anilist_logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    token::clear(&state.paths.data).await;
+    *state.token.write().await = None;
+    *state.viewer.write().await = None;
+    let _ = app.emit("auth-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<AuthState> {
+    if state.token().await.is_none() {
+        return err("Log in to AniList first.");
+    }
+    sync::push(&state).await?;
+    sync::pull(&state).await?;
+    let _ = app.emit("library-changed", ());
+    auth_state(state).await
+}

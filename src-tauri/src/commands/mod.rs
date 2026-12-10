@@ -1,0 +1,36 @@
+pub mod anime;
+pub mod auth;
+pub mod downloads;
+pub mod extensions;
+pub mod library;
+pub mod manga;
+pub mod player;
+pub mod settings;
+
+use tauri::{AppHandle, Runtime};
+use tauri_plugin_dialog::DialogExt;
+
+/// Opens a native file picker without blocking the async runtime.
+pub async fn pick_file<R: Runtime>(app: &AppHandle<R>, name: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().add_filter(name, exts).pick_file(move |p| {
+        let _ = tx.send(p.and_then(|p| p.into_path().ok()));
+    });
+    rx.await.ok().flatten()
+}
+
+pub async fn save_file<R: Runtime>(app: &AppHandle<R>, default_name: &str, name: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_file_name(default_name).add_filter(name, exts).save_file(move |p| {
+        let _ = tx.send(p.and_then(|p| p.into_path().ok()));
+    });
+    rx.await.ok().flatten()
+}
+
+pub async fn pick_folder<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |p| {
+        let _ = tx.send(p.and_then(|p| p.into_path().ok()));
+    });
+    rx.await.ok().flatten()
+}

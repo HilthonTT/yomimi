@@ -1,0 +1,64 @@
+use tauri::{AppHandle, State};
+use yomimi_core::{ExtensionInfo, RepoExtension};
+
+use crate::AppState;
+use crate::error::{Result, err};
+
+async fn record(state: &AppState, info: &ExtensionInfo) -> Result<()> {
+    state.store.upsert_extension(&info.id, info.kind, &info.version).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_extensions(state: State<'_, AppState>) -> Result<Vec<ExtensionInfo>> {
+    Ok(state.sources.list())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn install_extension_url(state: State<'_, AppState>, url: String) -> Result<ExtensionInfo> {
+    let info = state.sources.install_url(url.trim()).await?;
+    record(&state, &info).await?;
+    Ok(info)
+}
+
+#[tauri::command]
+pub async fn install_extension_file(app: AppHandle, state: State<'_, AppState>) -> Result<Option<ExtensionInfo>> {
+    let Some(path) = super::pick_file(&app, "Lua extension", &["lua"]).await else { return Ok(None) };
+    let src = tokio::fs::read_to_string(path).await?;
+    let info = state.sources.install_source(&src)?;
+    record(&state, &info).await?;
+    Ok(Some(info))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn uninstall_extension(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.sources.uninstall(&id)?;
+    state.store.remove_extension(&id).await?;
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn toggle_extension(state: State<'_, AppState>, id: String, enabled: bool) -> Result<()> {
+    state.store.set_extension_enabled(&id, enabled).await?;
+    state.sources.set_enabled(&id, enabled);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reload_extensions(state: State<'_, AppState>) -> Result<Vec<ExtensionInfo>> {
+    state.sources.reload()?;
+    Ok(state.sources.list())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn repo_index(state: State<'_, AppState>, url: Option<String>) -> Result<Vec<RepoExtension>> {
+    let url = url.filter(|u| !u.trim().is_empty()).unwrap_or(state.settings().await.extension_repo);
+    if url.trim().is_empty() {
+        return err("Add an extension repository URL in Settings.");
+    }
+    let mut list = state.sources.fetch_index(url.trim()).await?;
+    if !state.settings().await.show_adult {
+        list.retain(|e| !e.nsfw);
+    }
+    Ok(list)
+}
