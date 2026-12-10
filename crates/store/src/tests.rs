@@ -84,3 +84,69 @@ async fn settings_and_export() {
     assert_eq!(t.settings().await.unwrap().language, "fr");
     assert_eq!(t.entry(3).await.unwrap().unwrap().progress, 1.0);
 }
+
+#[tokio::test]
+async fn local_library_rows_and_matches() {
+    use yomimi_core::MediaKind;
+    let s = Store::in_memory().await.unwrap();
+    let row = |path: &str, key: &str, unit: f64| crate::ScannedRow {
+        path: path.into(),
+        series_key: key.into(),
+        title: key.into(),
+        season: None,
+        unit: Some(unit),
+        volume: None,
+        size: 10,
+        mtime: 1,
+    };
+    s.replace_local_files(MediaKind::Anime, &[row("/a/1.mkv", "show", 1.0), row("/a/2.mkv", "show", 2.0)]).await.unwrap();
+    assert_eq!(s.unmatched_series(MediaKind::Anime).await.unwrap().len(), 1);
+    s.set_local_match(MediaKind::Anime, "show", Some(42), false).await.unwrap();
+    assert_eq!(s.local_files_for(42).await.unwrap().len(), 2);
+    let removed = s.replace_local_files(MediaKind::Anime, &[row("/a/2.mkv", "show", 2.0), row("/a/3.mkv", "show", 3.0)]).await.unwrap();
+    assert_eq!(removed, 1);
+    let files = s.local_files_for(42).await.unwrap();
+    assert_eq!(files.iter().map(|f| f.unit.unwrap()).collect::<Vec<_>>(), vec![2.0, 3.0]);
+    assert_eq!(s.local_episode(42, 3.0).await.unwrap().unwrap().path, "/a/3.mkv");
+    assert!(s.unmatched_series(MediaKind::Anime).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn auto_rules_and_history() {
+    let s = Store::in_memory().await.unwrap();
+    let rule = yomimi_core::AutoRule { media_id: 7, include: vec!["SubsPlease".into()], ..Default::default() };
+    let id = s.save_auto_rule(&rule).await.unwrap();
+    let again = s.save_auto_rule(&yomimi_core::AutoRule { delay_minutes: 30, ..rule }).await.unwrap();
+    assert_eq!(id, again);
+    let rules = s.auto_rules().await.unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!((rules[0].id, rules[0].delay_minutes), (id, 30));
+    s.record_auto(7, 3.0, "x", Some("no results")).await.unwrap();
+    assert!(!s.auto_done(7, 3.0).await.unwrap());
+    s.record_auto(7, 3.0, "x", None).await.unwrap();
+    assert!(s.auto_done(7, 3.0).await.unwrap());
+    assert_eq!(s.last_auto_episode(7).await.unwrap(), Some(3.0));
+    s.delete_auto_rule(id).await.unwrap();
+    assert!(s.auto_rules().await.unwrap().is_empty());
+    assert_eq!(s.airing_seen(7).await.unwrap(), None);
+    s.set_airing_seen(7, 4).await.unwrap();
+    assert_eq!(s.airing_seen(7).await.unwrap(), Some(4));
+}
+
+#[tokio::test]
+async fn playlists_round_trip() {
+    use yomimi_core::{Playlist, PlaylistItem};
+    let s = Store::in_memory().await.unwrap();
+    let item = |m: i64, e: f64| PlaylistItem { media_id: m, episode: e, media: None, available: false };
+    let mut p = Playlist { id: 0, name: "Weekend".into(), items: vec![item(1, 1.0), item(2, 5.0)] };
+    p.id = s.save_playlist(&p).await.unwrap();
+    p.items.push(item(1, 2.0));
+    p.name = "Weekend marathon".into();
+    assert_eq!(s.save_playlist(&p).await.unwrap(), p.id);
+    let got = s.playlist(p.id).await.unwrap().unwrap();
+    assert_eq!(got.name, "Weekend marathon");
+    assert_eq!(got.items.iter().map(|i| (i.media_id, i.episode)).collect::<Vec<_>>(), vec![(1, 1.0), (2, 5.0), (1, 2.0)]);
+    assert_eq!(s.playlists().await.unwrap().len(), 1);
+    s.delete_playlist(p.id).await.unwrap();
+    assert!(s.playlists().await.unwrap().is_empty());
+}
