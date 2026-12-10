@@ -861,7 +861,10 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 _ => ().into_any(),
             }}
 
-            {move || link.get().filter(|l| l.source_id != "local").map(|l| view! { <p class="mb-3 text-xs text-faint">{format!("Matched: {}", l.entry_title)}</p> })}
+            {move || link.get().filter(|l| l.source_id != "local").map(|l| {
+                let credit = if l.source_id == "builtin:mangadex" { " · Chapters from MangaDex, credited to their scanlation groups" } else { "" };
+                view! { <p class="mb-3 text-xs text-faint">{format!("Matched: {}{credit}", l.entry_title)}</p> }
+            })}
 
             {move || match chapters.get() {
                 Some(Ok(Some(all))) => {

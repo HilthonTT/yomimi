@@ -248,6 +248,18 @@ pub async fn downloaded_chapters(media_id: i64) -> Result<Vec<f64>, String> {
     call("downloaded_chapters", &json!({ "media_id": media_id })).await
 }
 
+pub async fn resolve_url(url: &str) -> Result<ResolvedUrl, String> {
+    call("resolve_url", &json!({ "url": url })).await
+}
+
+pub async fn download_preview(source_id: &str, entry_id: &str) -> Result<DownloadPreview, String> {
+    call("download_preview", &json!({ "source_id": source_id, "entry_id": entry_id })).await
+}
+
+pub async fn queue_batch(request: &BatchRequest) -> Result<usize, String> {
+    call("queue_batch", &json!({ "request": request })).await
+}
+
 // ---- downloads -------------------------------------------------------------------
 
 pub async fn list_downloads() -> Result<Vec<MangaDownload>, String> {
@@ -272,6 +284,10 @@ pub async fn delete_download(id: &str, delete_file: bool) -> Result<(), String> 
 
 pub async fn retry_download(id: &str) -> Result<(), String> {
     call("retry_download", &json!({ "id": id })).await
+}
+
+pub async fn pause_download(id: &str) -> Result<(), String> {
+    call("pause_download", &json!({ "id": id })).await
 }
 
 pub async fn open_downloads_folder() -> Result<(), String> {

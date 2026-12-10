@@ -1,5 +1,6 @@
 pub mod browse;
 pub mod details;
+pub mod downloader;
 pub mod downloads;
 pub mod history;
 pub mod home;

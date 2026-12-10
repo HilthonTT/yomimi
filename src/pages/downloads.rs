@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{ClientTorrent, DebridTorrent, MangaDownload, TorrentStatus};
+use yomimi_core::{ClientTorrent, DebridTorrent, Grouping, MangaDownload, TorrentStatus};
 
 use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
@@ -79,6 +79,7 @@ pub fn Downloads() -> impl IntoView {
         });
     };
     refresh();
+    ipc::on_event_scoped("downloads-changed", move |_| refresh());
     let timer = set_interval_with_handle(refresh, Duration::from_secs(2)).ok();
     on_cleanup(move || {
         if let Some(h) = timer {
@@ -414,7 +415,7 @@ fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, refresh: Callback<()>) 
                         <p class="mb-3 text-xs text-muted">{format!("{active} in queue")}</p>
                     </Show>
                     <div class="flex flex-col divide-y divide-border overflow-hidden rounded-2xl bg-surface ring-1 ring-border">
-                        <For each=move || l.clone() key=|d| (d.id.clone(), d.state.clone(), d.pages_done) let:d>
+                        <For each=move || l.clone() key=|d| (d.id.clone(), d.state.clone(), d.pages_done, d.items_done, d.error.clone()) let:d>
                             <MangaRow d=d refresh=refresh/>
                         </For>
                     </div>
@@ -429,28 +430,41 @@ fn MangaRow(d: MangaDownload, refresh: Callback<()>) -> impl IntoView {
     let toast = toasts();
     let id = StoredValue::new(d.id.clone());
     let total = d.pages_total.unwrap_or(0);
-    let pct = if total > 0 { d.pages_done as f64 / total as f64 * 100.0 } else { 0.0 };
+    let items = d.items.max(1);
+    let page_part = if total > 0 { d.pages_done as f64 / total as f64 } else { 0.0 };
+    let pct = ((d.items_done as f64 + page_part) / items as f64 * 100.0).clamp(0.0, 100.0);
     let (status, class) = match d.state.as_str() {
         "done" => ("Downloaded".to_string(), "text-success"),
         "failed" => (d.error.clone().unwrap_or_else(|| "Failed".into()), "text-danger"),
+        "active" if items > 1 => {
+            let current = d.current.map(|c| format!("Ch {} · ", fmt_num(c))).unwrap_or_default();
+            (format!("{current}{} of {items} chapters · {} / {total} pages", (d.items_done + 1).min(items), d.pages_done), "text-accent-fg")
+        }
         "active" => (format!("{} / {} pages", d.pages_done, total), "text-accent-fg"),
+        "paused" => ("Paused".to_string(), "text-muted"),
         _ => ("Queued".to_string(), "text-muted"),
     };
+    let kind = match d.kind {
+        Grouping::Chapter => "Chapter".to_string(),
+        Grouping::Bundle => format!("Bundle · {items} chapters"),
+        Grouping::Volume => format!("Volume · {items} chapters"),
+    };
+    let heading = d.series.clone().unwrap_or_else(|| d.title.clone());
     let failed = d.state == "failed";
     let active = d.state == "active";
     let done = d.state == "done";
+    let paused = d.state == "paused";
+    let can_pause = active || d.state == "queued";
 
-    let retry = move |_| {
+    let act = move |action: &'static str| {
         leptos::task::spawn_local(async move {
-            match ipc::retry_download(&id.get_value()).await {
-                Ok(()) => refresh.run(()),
-                Err(e) => toast.error(e),
-            }
-        });
-    };
-    let delete = move |_| {
-        leptos::task::spawn_local(async move {
-            match ipc::delete_download(&id.get_value(), done).await {
+            let id = id.get_value();
+            let res = match action {
+                "pause" => ipc::pause_download(&id).await,
+                "retry" => ipc::retry_download(&id).await,
+                _ => ipc::delete_download(&id, done).await,
+            };
+            match res {
                 Ok(()) => refresh.run(()),
                 Err(e) => toast.error(e),
             }
@@ -460,19 +474,22 @@ fn MangaRow(d: MangaDownload, refresh: Callback<()>) -> impl IntoView {
     view! {
         <div class="flex items-center gap-4 px-4 py-3">
             <div class="min-w-0 flex-1">
-                <p class="truncate text-sm">
-                    <span class="font-medium">{d.title.clone()}</span>
-                    <span class="text-muted">{format!(" · Ch {}", fmt_num(d.chapter))}</span>
+                <p class="flex items-center gap-2 truncate text-sm">
+                    <span class="truncate font-medium" title=heading.clone()>{heading.clone()}</span>
+                    <span class="shrink-0 text-muted">{format!("· {}", d.label)}</span>
+                    <span class="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted">{d.format.label()}</span>
                 </p>
-                <p class=format!("mt-0.5 truncate text-xs {class}") title=status.clone()>{status.clone()}</p>
-                {active.then(|| view! {
+                <p class=format!("mt-0.5 truncate text-xs {class}") title=status.clone()>{format!("{kind} · {status}")}</p>
+                {(active || (paused && pct > 0.0)).then(|| view! {
                     <div class="mt-2 h-1 overflow-hidden rounded-full bg-raised">
-                        <div class="h-full rounded-full bg-accent" style=format!("width:{pct:.1}%")></div>
+                        <div class=if paused { "h-full rounded-full bg-active" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
                     </div>
                 })}
             </div>
-            {failed.then(|| view! { <button class=BTN_GHOST title="Retry" on:click=retry><Icon name="refresh" class="h-4 w-4"/></button> })}
-            {(!active).then(|| view! { <button class=BTN_GHOST title=if done { "Delete file" } else { "Remove" } on:click=delete><Icon name="trash" class="h-4 w-4"/></button> })}
+            {can_pause.then(|| view! { <button class=BTN_GHOST title=t("action.pause") on:click=move |_| act("pause")><Icon name="pause" class="h-4 w-4"/></button> })}
+            {paused.then(|| view! { <button class=BTN_GHOST title=t("action.resume") on:click=move |_| act("retry")><Icon name="play" class="h-4 w-4"/></button> })}
+            {failed.then(|| view! { <button class=BTN_GHOST title="Retry" on:click=move |_| act("retry")><Icon name="refresh" class="h-4 w-4"/></button> })}
+            {(!active).then(|| view! { <button class=BTN_GHOST title=if done { "Delete file" } else { "Remove" } on:click=move |_| act("delete")><Icon name="trash" class="h-4 w-4"/></button> })}
         </div>
     }
 }

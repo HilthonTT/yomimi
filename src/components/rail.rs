@@ -12,7 +12,7 @@ pub fn Rail() -> impl IntoView {
     let palette = expect_context::<PaletteOpen>();
     let auth = expect_context::<Auth>();
     let location = use_location();
-    let items: [(&str, &str, &str); 9] = [
+    let items: [(&str, &str, &str); 10] = [
         ("/", "home", "nav.home"),
         ("/anime", "tv", "nav.anime"),
         ("/manga", "book", "nav.manga"),
@@ -20,6 +20,7 @@ pub fn Rail() -> impl IntoView {
         ("/schedule", "calendar", "nav.schedule"),
         ("/history", "history", "nav.history"),
         ("/local", "folder", "nav.local"),
+        ("/download", "link", "nav.download"),
         ("/downloads", "download", "nav.downloads"),
         ("/settings", "settings", "nav.settings"),
     ];
@@ -47,7 +48,7 @@ pub fn Rail() -> impl IntoView {
                     .map(|(href, icon, label)| {
                         let active = move || {
                             let p = location.pathname.get();
-                            if href == "/" { p == "/" } else { p.starts_with(href) }
+                            if href == "/" { p == "/" } else { p == href || p.strip_prefix(href).is_some_and(|rest| rest.starts_with('/')) }
                         };
                         view! {
                             <A href=href attr:class=move || {

@@ -7,7 +7,7 @@ use yomimi_core::{ACCENTS, Appearance, AuthState, Chapter, PartyState, PlaybackS
 use crate::components::palette::Palette;
 use crate::components::rail::Rail;
 use crate::components::toasts::{Toasts, ToastHost};
-use crate::pages::{browse::Browse, details::Details, downloads::Downloads, home::Home, library::Library, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History};
+use crate::pages::{browse::Browse, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::Library, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History};
 use crate::{i18n, ipc};
 
 /// Bumped whenever the backend says the library changed, so views refetch.
@@ -252,6 +252,7 @@ pub fn App() -> impl IntoView {
                             <Route path=path!("/library") view=Library/>
                             <Route path=path!("/local") view=Local/>
                             <Route path=path!("/schedule") view=Schedule/>
+                            <Route path=path!("/download") view=Downloader/>
                             <Route path=path!("/downloads") view=Downloads/>
                             <Route path=path!("/history") view=History/>
                             <Route path=path!("/settings") view=SettingsPage/>

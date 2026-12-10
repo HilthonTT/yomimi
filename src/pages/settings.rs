@@ -1,5 +1,8 @@
 use leptos::prelude::*;
-use yomimi_core::{ACCENTS, ExtensionInfo, MediaKind, ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings};
+use yomimi_core::{
+    ACCENTS, ExtensionInfo, Grouping, MAX_CHAPTER_CONCURRENCY, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
+    ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings,
+};
 
 use crate::app::{AppSettings, Auth, refresh_auth};
 use crate::components::icons::Icon;
@@ -15,6 +18,7 @@ enum Section {
     Appearance,
     Playback,
     Reader,
+    Downloads,
     Extensions,
     Remote,
     Data,
@@ -52,6 +56,7 @@ pub fn SettingsPage() -> impl IntoView {
         (Section::Appearance, t("settings.appearance").to_string()),
         (Section::Playback, t("settings.playback").to_string()),
         (Section::Reader, t("settings.reader").to_string()),
+        (Section::Downloads, t("settings.downloads").to_string()),
         (Section::Extensions, t("settings.extensions").to_string()),
         (Section::Remote, t("settings.remote").to_string()),
         (Section::Data, t("settings.data").to_string()),
@@ -70,6 +75,7 @@ pub fn SettingsPage() -> impl IntoView {
                     Section::Appearance => view! { <AppearanceSection/> }.into_any(),
                     Section::Playback => view! { <PlaybackSection/> }.into_any(),
                     Section::Reader => view! { <ReaderSection/> }.into_any(),
+                    Section::Downloads => view! { <DownloadsSection/> }.into_any(),
                     Section::Extensions => view! { <ExtensionsSection/> }.into_any(),
                     Section::Remote => view! { <RemoteSection/> }.into_any(),
                     Section::Data => view! { <DataSection/> }.into_any(),
@@ -634,6 +640,104 @@ fn ReaderSection() -> impl IntoView {
 }
 
 #[component]
+fn DownloadsSection() -> impl IntoView {
+    let toast = toasts();
+    let builtins = LocalResource::new(|| async { ipc::list_extensions().await.map(|v| v.into_iter().filter(|e| e.builtin).collect::<Vec<_>>()) });
+    let d = setting(|s| s.downloads.clone());
+    let toggle = move |id: String, v: bool| {
+        leptos::task::spawn_local(async move {
+            match ipc::toggle_extension(&id, v).await {
+                Ok(()) => builtins.refetch(),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let number = move |value: Signal<u8>, min: u8, max: u8, set: fn(&mut Settings, u8)| {
+        view! {
+            <input type="number" min=min.to_string() max=max.to_string() class=format!("{INPUT} w-20")
+                prop:value=move || value.get().to_string()
+                on:change=move |e| {
+                    let v = event_target_value(&e).parse::<u8>().unwrap_or(min).clamp(min, max);
+                    update_settings(move |s| set(s, v))
+                }/>
+        }
+    };
+    view! {
+        <Card title="Built-in sources" hint="Sources that come with yomimi. Other sites come through extensions.">
+            {move || match builtins.get() {
+                None => view! { <Spinner/> }.into_any(),
+                Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
+                Some(Ok(list)) => list.into_iter().map(|e| {
+                    let id = e.id.clone();
+                    view! {
+                        <Row label=e.name.clone() hint="Uses the official MangaDex API. Chapters are credited to their scanlation groups.">
+                            <Toggle value=Signal::derive(move || e.enabled) on_change=Callback::new(move |v| toggle(id.clone(), v))/>
+                        </Row>
+                    }
+                }).collect_view().into_any(),
+            }}
+            <Row label="MangaDex languages" hint="Language codes, comma separated, like en or en, es-la. Leave empty for every language.">
+                <input class=format!("{INPUT} w-40") prop:value=move || setting(|s| s.mangadex.languages.clone()).get()
+                    on:change=move |e| {
+                        let v = event_target_value(&e).trim().to_string();
+                        update_settings(move |s| s.mangadex.languages = v)
+                    }/>
+            </Row>
+            <SwitchRow label="MangaDex data saver" hint="Smaller, compressed pages." value=setting(|s| s.mangadex.data_saver) set=|s, v| s.mangadex.data_saver = v/>
+        </Card>
+        <Card title="Defaults" hint="Used by Download on a title's page and as the starting point on the Downloader page.">
+            <Row label="Format">
+                <select class=SELECT on:change=move |e| {
+                    let f = OutputFormat::parse(&event_target_value(&e));
+                    update_settings(move |s| s.downloads.format = f)
+                }>
+                    {OutputFormat::ALL.into_iter().map(|f| view! { <option value=f.as_str() selected=move || d.get().format == f>{f.label()}</option> }).collect_view()}
+                </select>
+            </Row>
+            <Row label="Files">
+                <select class=SELECT on:change=move |e| {
+                    let g = Grouping::parse(&event_target_value(&e));
+                    update_settings(move |s| s.downloads.grouping = g)
+                }>
+                    <option value="chapter" selected=move || d.get().grouping == Grouping::Chapter>"One per chapter"</option>
+                    <option value="bundle" selected=move || d.get().grouping == Grouping::Bundle>"One bundle"</option>
+                    <option value="volume" selected=move || d.get().grouping == Grouping::Volume>"One per volume"</option>
+                </select>
+            </Row>
+            <Row label="Reading direction" hint="Page order in EPUB and PDF files, and the Manga field in ComicInfo.">
+                <select class=SELECT on:change=move |e| {
+                    let v = if event_target_value(&e) == "ltr" { ReadingDirection::Ltr } else { ReadingDirection::Rtl };
+                    update_settings(move |s| s.downloads.direction = v)
+                }>
+                    <option value="rtl" selected=move || d.get().direction == ReadingDirection::Rtl>{t("reader.rtl")}</option>
+                    <option value="ltr" selected=move || d.get().direction == ReadingDirection::Ltr>{t("reader.ltr")}</option>
+                </select>
+            </Row>
+            <Row label="Chapter file name">
+                <input class=format!("{INPUT} w-64 font-mono") prop:value=move || d.get().chapter_template
+                    on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.downloads.chapter_template = v) }/>
+            </Row>
+            <Row label="Bundle file name">
+                <input class=format!("{INPUT} w-64 font-mono") prop:value=move || d.get().bundle_template
+                    on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.downloads.bundle_template = v) }/>
+            </Row>
+            <Row label="Volume file name">
+                <input class=format!("{INPUT} w-64 font-mono") prop:value=move || d.get().volume_template
+                    on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.downloads.volume_template = v) }/>
+            </Row>
+            <p class="text-xs text-faint">"Placeholders: {series} {number} {title} {group} {volume} {range}"</p>
+            <SwitchRow label="Skip files that already exist" value=setting(|s| s.downloads.skip_existing) set=|s, v| s.downloads.skip_existing = v/>
+            <SwitchRow label="Folder per series" hint="Save into manga/<series>/ instead of straight into manga/." value=setting(|s| s.downloads.series_folder) set=|s, v| s.downloads.series_folder = v/>
+        </Card>
+        <Card title="Speed" hint="Higher numbers finish sooner but put more load on the site. MangaDex requests are always kept under its rate limits.">
+            <Row label="Files at once" hint="1 to 5">{number(Signal::derive(move || d.get().chapter_concurrency), 1, MAX_CHAPTER_CONCURRENCY, |s, v| s.downloads.chapter_concurrency = v)}</Row>
+            <Row label="Pages at once" hint="Per file, 1 to 10">{number(Signal::derive(move || d.get().page_concurrency), 1, MAX_PAGE_CONCURRENCY, |s, v| s.downloads.page_concurrency = v)}</Row>
+            <Row label="Retries per page" hint="With a growing pause between tries">{number(Signal::derive(move || d.get().retries), 0, MAX_RETRIES, |s, v| s.downloads.retries = v)}</Row>
+        </Card>
+    }
+}
+
+#[component]
 fn AppearanceSection() -> impl IntoView {
     let toast = toasts();
     let ctx = expect_context::<AppSettings>().0;
@@ -764,7 +868,7 @@ fn ExtensionsSection() -> impl IntoView {
 
     view! {
         <div class="mb-5 rounded-xl bg-accent-bg px-4 py-3 text-xs leading-relaxed text-accent-fg">
-            "yomimi ships without any sources. Extensions are Lua scripts you install yourself; only install ones you trust, and respect the terms and laws that apply to the sites they use."
+            "yomimi includes a built-in MangaDex source that uses its official API. Other sites come through extensions: Lua scripts you install yourself. Only install ones you trust, and respect the terms and laws that apply to the sites they use."
         </div>
         <Card title="Installed">
             {move || match installed.get() {
@@ -856,6 +960,7 @@ fn KindBadge(kind: MediaKind) -> impl IntoView {
 #[component]
 fn ExtensionRow(e: ExtensionInfo, on_change: Callback<()>) -> impl IntoView {
     let toast = toasts();
+    let builtin = e.builtin;
     let id = StoredValue::new(e.id.clone());
     let enabled = RwSignal::new(e.enabled);
     let confirm = RwSignal::new(false);
@@ -886,9 +991,12 @@ fn ExtensionRow(e: ExtensionInfo, on_change: Callback<()>) -> impl IntoView {
                     <p class="truncate text-sm">{e.name.clone()}</p>
                     <p class="text-xs text-faint">{format!("{} · v{}", e.id, e.version)}</p>
                 </div>
-                <Show when=move || confirm.get() fallback=move || view! {
+                <Show when=move || builtin fallback=move || ()>
+                    <span class="rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted">"Built in"</span>
+                </Show>
+                <Show when=move || confirm.get() fallback=move || (!builtin).then(|| view! {
                     <button class=BTN_GHOST title="Uninstall" on:click=move |_| confirm.set(true)><Icon name="trash" class="h-4 w-4"/></button>
-                }>
+                })>
                     <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
                     <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm text-danger hover:bg-danger/25" on:click=uninstall>"Uninstall"</button>
                 </Show>
