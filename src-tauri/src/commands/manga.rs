@@ -92,12 +92,15 @@ pub async fn reader_progress(
     state: State<'_, AppState>,
     media_id: i64,
     chapter: f64,
-    page: usize,
+    page: f64,
     pages: usize,
 ) -> Result<Option<LibraryEntry>> {
+    let page = page.max(0.0);
+    super::history::record(&state, media_id, chapter, Some(page), Some(pages as f64)).await;
+    let whole = page.floor() as usize;
     let entry = state.store.entry(media_id).await?;
     let progress = entry.as_ref().map(|e| e.progress).unwrap_or(0.0);
-    if pages > 0 && page + 1 >= pages {
+    if pages > 0 && whole + 1 >= pages {
         if chapter > progress {
             let media = super::anime::summary(&state, media_id).await?;
             let e = state.store.set_progress(&media, chapter, None).await?;
@@ -108,10 +111,10 @@ pub async fn reader_progress(
     }
     if chapter > progress {
         match entry {
-            Some(_) => state.store.set_position(media_id, Some(page as f64)).await?,
+            Some(_) => state.store.set_position(media_id, Some(page)).await?,
             None => {
                 let media = super::anime::summary(&state, media_id).await?;
-                state.store.set_progress(&media, progress, Some(page as f64)).await?;
+                state.store.set_progress(&media, progress, Some(page)).await?;
                 let _ = app.emit("library-changed", ());
             }
         }

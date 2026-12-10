@@ -1,9 +1,9 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::UpdaterExt;
-use yomimi_core::{AppInfo, Settings};
+use yomimi_core::{AppInfo, Dns, DnsTest, SeriesUsage, Settings, StorageUsage};
 
 use crate::AppState;
-use crate::error::Result;
+use crate::error::{Result, err};
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
@@ -115,4 +115,106 @@ pub async fn choose_folder(app: AppHandle) -> Result<Option<String>> {
 #[tauri::command]
 pub async fn page_cache_size(state: State<'_, AppState>) -> Result<u64> {
     Ok(tokio::task::block_in_place(|| state.hub.pages.size()))
+}
+
+fn dir_size(path: &std::path::Path) -> (u64, usize) {
+    let Ok(entries) = std::fs::read_dir(path) else { return (0, 0) };
+    let mut total = (0, 0);
+    for e in entries.flatten() {
+        let Ok(meta) = e.metadata() else { continue };
+        if meta.is_dir() {
+            let (b, n) = dir_size(&e.path());
+            total.0 += b;
+            total.1 += n;
+        } else {
+            total.0 += meta.len();
+            total.1 += 1;
+        }
+    }
+    total
+}
+
+#[tauri::command]
+pub async fn storage_usage(state: State<'_, AppState>) -> Result<StorageUsage> {
+    let manga_dir = state.paths.manga_dir();
+    let downloads = state.paths.downloads.clone();
+    let db = state.paths.data.join("yomimi.db");
+    let page_cache = tokio::task::block_in_place(|| state.hub.pages.size());
+    let (manga, other_downloads, database) = tokio::task::spawn_blocking(move || {
+        let mut manga: Vec<SeriesUsage> = std::fs::read_dir(&manga_dir)
+            .map(|d| {
+                d.flatten()
+                    .filter(|e| e.path().is_dir())
+                    .map(|e| {
+                        let (bytes, files) = dir_size(&e.path());
+                        SeriesUsage { name: e.file_name().to_string_lossy().into_owned(), bytes, files }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        manga.sort_by_key(|m| std::cmp::Reverse(m.bytes));
+        let manga_total: u64 = manga.iter().map(|m| m.bytes).sum();
+        let other = dir_size(&downloads).0.saturating_sub(manga_total);
+        let database = ["", "-wal", "-shm"]
+            .iter()
+            .filter_map(|suffix| std::fs::metadata(format!("{}{suffix}", db.display())).ok())
+            .map(|m| m.len())
+            .sum();
+        (manga, other, database)
+    })
+    .await?;
+    Ok(StorageUsage { page_cache, manga, other_downloads, database })
+}
+
+#[tauri::command]
+pub async fn delete_manga_series(state: State<'_, AppState>, name: String) -> Result<usize> {
+    if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
+        return err("Invalid series folder.");
+    }
+    let dir = state.paths.manga_dir().join(&name);
+    let downloads = state.store.downloads().await?;
+    if downloads.iter().any(|d| d.state == "active" && std::path::Path::new(&d.path).starts_with(&dir)) {
+        return err("A chapter of this series is downloading right now; try again when it finishes.");
+    }
+    let mut removed = 0;
+    for d in downloads.iter().filter(|d| std::path::Path::new(&d.path).starts_with(&dir)) {
+        state.store.delete_download(&d.id).await?;
+        removed += 1;
+    }
+    if dir.is_dir() {
+        tokio::fs::remove_dir_all(&dir).await?;
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
+pub async fn prune_downloads(state: State<'_, AppState>) -> Result<usize> {
+    let mut removed = 0;
+    for d in state.store.downloads().await? {
+        if d.state == "done" && !std::path::Path::new(&d.path).exists() {
+            state.store.delete_download(&d.id).await?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn test_dns(dns: Dns, host: Option<String>) -> Result<DnsTest> {
+    let host = host.filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "graphql.anilist.co".into());
+    let start = std::time::Instant::now();
+    let (addresses, via_doh) = match crate::dns::endpoint(&dns) {
+        Some(url) => {
+            let ips = crate::dns::DohResolver::new(url)?.lookup(host.trim()).await?;
+            (ips.into_iter().map(|ip| ip.to_string()).collect(), true)
+        }
+        None => {
+            if dns.provider == "custom" {
+                return err("The custom address must start with https://");
+            }
+            let addrs = tokio::net::lookup_host((host.trim(), 0)).await?;
+            (addrs.map(|a| a.ip().to_string()).collect(), false)
+        }
+    };
+    Ok(DnsTest { addresses, millis: start.elapsed().as_millis() as u64, via_doh })
 }

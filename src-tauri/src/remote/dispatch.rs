@@ -106,7 +106,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "reader_progress" => {
             #[derive(Deserialize)]
-            struct A { media_id: i64, chapter: f64, page: usize, pages: usize }
+            struct A { media_id: i64, chapter: f64, page: f64, pages: usize }
             let A { media_id, chapter, page, pages } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::manga::reader_progress(app.clone(), app.state(), media_id, chapter, page, pages).await)
         }
@@ -403,6 +403,32 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "app_info" => to_json(crate::commands::settings::app_info(app.clone(), app.state()).await),
         "choose_folder" => Err(HOST_ONLY.into()),
         "page_cache_size" => to_json(crate::commands::settings::page_cache_size(app.state()).await),
+        "storage_usage" => to_json(crate::commands::settings::storage_usage(app.state()).await),
+        "delete_manga_series" => {
+            #[derive(Deserialize)]
+            struct A { name: String }
+            let A { name } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::settings::delete_manga_series(app.state(), name).await)
+        }
+        "prune_downloads" => to_json(crate::commands::settings::prune_downloads(app.state()).await),
+        "test_dns" => {
+            #[derive(Deserialize)]
+            struct A { dns: Dns, host: Option<String> }
+            let A { dns, host } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::settings::test_dns(dns, host).await)
+        }
+        "history" => {
+            #[derive(Deserialize)]
+            struct A { kind: Option<MediaKind>, limit: Option<i64> }
+            let A { kind, limit } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::history::history(app.state(), kind, limit).await)
+        }
+        "delete_history" => {
+            #[derive(Deserialize)]
+            struct A { media_id: Option<i64> }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::history::delete_history(app.state(), media_id).await)
+        }
         "choose_background" => Err(HOST_ONLY.into()),
         "clear_background" => to_json(crate::commands::settings::clear_background(app.state()).await),
         other => Err(format!("Unknown command: {other}")),

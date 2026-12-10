@@ -2,6 +2,7 @@ mod airing;
 mod commands;
 mod clients;
 mod debrid;
+mod dns;
 mod error;
 mod external;
 mod presence;
@@ -189,6 +190,12 @@ pub fn run() {
             commands::settings::app_info,
             commands::settings::choose_folder,
             commands::settings::page_cache_size,
+            commands::settings::storage_usage,
+            commands::settings::delete_manga_series,
+            commands::settings::prune_downloads,
+            commands::settings::test_dns,
+            commands::history::history,
+            commands::history::delete_history,
             commands::settings::choose_background,
             commands::settings::clear_background,
         ])

@@ -89,10 +89,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         .unwrap_or_else(|| data.join("downloads"));
     std::fs::create_dir_all(&downloads)?;
 
-    let http = reqwest::Client::builder()
-        .user_agent(concat!("yomimi/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .build()?;
+    let http = crate::dns::client(&settings.dns)?;
 
     let sources = Registry::new(data.join("extensions"), http.clone());
     sources.reload()?;
