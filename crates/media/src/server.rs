@@ -46,23 +46,25 @@ pub async fn start(hub: Arc<MediaHub>) -> anyhow::Result<String> {
     let base = format!("http://127.0.0.1:{port}/{}", hub.token);
     hub.set_base(base.clone());
 
-    let routes = Router::new()
-        .route("/raw/{torrent}/{file}", get(raw))
-        .route("/play/{session}", get(play))
-        .route("/seek/{session}", get(seek))
-        .route("/subs/{session}", get(subtitles))
-        .route("/fonts/{session}/{name}", get(font))
-        .route("/page/{key}/{index}", get(page));
-    let app = Router::new()
-        .nest(&format!("/{}", hub.token), routes)
-        .layer(CorsLayer::permissive())
-        .with_state(hub);
+    let app = router(hub).layer(CorsLayer::permissive());
     tokio::spawn(async move {
         if let Err(e) = axum::serve(listener, app).await {
             tracing::error!("media server stopped: {e}");
         }
     });
     Ok(base)
+}
+
+pub fn router(hub: Arc<MediaHub>) -> Router {
+    let routes = Router::new()
+        .route("/raw/{torrent}/{file}", get(raw))
+        .route("/play/{session}", get(play))
+        .route("/seek/{session}", get(seek))
+        .route("/subs/{session}", get(subtitles))
+        .route("/fonts/{session}/{name}", get(font))
+        .route("/page/{key}/{index}", get(page))
+        .route("/background", get(background));
+    Router::new().nest(&format!("/{}", hub.token), routes).with_state(hub)
 }
 
 fn parse_range(h: &HeaderMap, len: u64) -> Option<(u64, u64)> {
@@ -159,6 +161,13 @@ async fn page(State(hub): State<Arc<MediaHub>>, Path((key, index)): Path<(String
     let bytes = hub.pages.get(&key, index).await?;
     let mime = crate::cbz::mime_for(crate::cbz::image_ext(&bytes));
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "max-age=3600")], bytes).into_response())
+}
+
+async fn background(State(hub): State<Arc<MediaHub>>) -> Res {
+    let path = hub.background.read().unwrap().clone().ok_or_else(|| anyhow::anyhow!("background not found"))?;
+    let bytes = tokio::fs::read(&path).await?;
+    let mime = crate::cbz::mime_for(crate::cbz::image_ext(&bytes));
+    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], bytes).into_response())
 }
 
 #[cfg(test)]

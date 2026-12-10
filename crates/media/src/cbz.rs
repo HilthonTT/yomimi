@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
@@ -106,6 +106,16 @@ fn sorted_images<R: Read + std::io::Seek>(zip: &zip::ZipArchive<R>) -> Vec<Strin
     let mut names: Vec<String> = zip.file_names().filter(|n| is_image(n)).map(String::from).collect();
     names.sort_by(|a, b| natural_cmp(a, b));
     names
+}
+
+pub fn dir_pages(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut pages: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.file_name().and_then(|n| n.to_str()).is_some_and(is_image))
+        .collect();
+    pages.sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
+    Ok(pages)
 }
 
 pub fn page_count(path: &Path) -> anyhow::Result<usize> {

@@ -44,6 +44,7 @@ pub struct MediaHub {
     sessions: RwLock<HashMap<String, Arc<PlaySession>>>,
     encoder: tokio::sync::RwLock<Option<String>>,
     base: OnceLock<String>,
+    pub background: RwLock<Option<PathBuf>>,
 }
 
 impl MediaHub {
@@ -56,6 +57,7 @@ impl MediaHub {
             sessions: Default::default(),
             encoder: Default::default(),
             base: OnceLock::new(),
+            background: Default::default(),
         }
     }
 
@@ -129,6 +131,9 @@ impl MediaHub {
             probe,
             resume_at,
             encoder,
+            external: None,
+            playlist: None,
+            party: false,
         };
         let session = Arc::new(PlaySession {
             info: info.clone(),

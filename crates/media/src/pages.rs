@@ -13,6 +13,7 @@ use yomimi_core::PageUrl;
 pub enum PageSource {
     Remote(Arc<Vec<PageUrl>>),
     Cbz(PathBuf),
+    Dir(Arc<Vec<PathBuf>>),
 }
 
 pub struct PageCache {
@@ -62,6 +63,7 @@ impl PageCache {
             PageSource::Cbz(path) => {
                 tokio::task::spawn_blocking(move || crate::cbz::read_page(&path, index)).await?
             }
+            PageSource::Dir(pages) => Ok(tokio::fs::read(pages.get(index).context("page out of range")?).await?),
             PageSource::Remote(pages) => {
                 let page = pages.get(index).context("page out of range")?.clone();
                 let path = self.cache_path(key, index);

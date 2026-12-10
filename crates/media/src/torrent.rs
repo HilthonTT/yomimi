@@ -11,12 +11,10 @@ use yomimi_core::{TorrentFile, TorrentStatus};
 
 pub type Handle = Arc<ManagedTorrent>;
 
-const VIDEO_EXT: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv"];
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(90);
 
 pub fn is_video(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    VIDEO_EXT.iter().any(|e| n.ends_with(&format!(".{e}")))
+    yomimi_core::is_video_name(name)
 }
 
 #[derive(Clone)]
