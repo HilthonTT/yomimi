@@ -21,7 +21,7 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, Listener, Manager};
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, watch};
 use yomimi_core::RemoteStatus;
 
 pub use party::Party;
@@ -55,7 +55,7 @@ pub fn is_remote_call() -> bool {
 
 struct Running {
     port: u16,
-    stop: oneshot::Sender<()>,
+    stop: watch::Sender<bool>,
 }
 
 pub struct Remote {
@@ -136,7 +136,7 @@ pub async fn apply(app: &AppHandle) {
         return;
     }
     if let Some(r) = state.remote.running.lock().unwrap().take() {
-        let _ = r.stop.send(());
+        let _ = r.stop.send(true);
     }
     *state.remote.error.lock().unwrap() = None;
     let Some(port) = want else { return };
@@ -147,12 +147,12 @@ pub async fn apply(app: &AppHandle) {
             return;
         }
     };
-    let (tx, rx) = oneshot::channel();
+    let (tx, mut rx) = watch::channel(false);
     *state.remote.running.lock().unwrap() = Some(Running { port, stop: tx });
     let router = router(app.clone());
     tauri::async_runtime::spawn(async move {
-        let serve = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(async {
-            let _ = rx.await;
+        let serve = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(async move {
+            let _ = rx.wait_for(|stop| *stop).await;
         });
         if let Err(e) = serve.await {
             tracing::error!("remote server stopped: {e}");
@@ -260,12 +260,18 @@ async fn rpc(State(app): State<AppHandle>, Path(cmd): Path<String>, body: Option
 
 async fn events(State(app): State<AppHandle>) -> Sse<impl futures::Stream<Item = Result<Event, Infallible>>> {
     let rx = app.state::<AppState>().remote.events.subscribe();
-    let stream = futures::stream::unfold((rx, app), |(mut rx, app)| async move {
+    let stop = app.state::<AppState>().remote.running.lock().unwrap().as_ref().map(|r| r.stop.subscribe());
+    let stream = futures::stream::unfold((rx, stop, app), |(mut rx, mut stop, app)| async move {
+        let stop_rx = stop.as_mut()?;
         loop {
-            match rx.recv().await {
+            let next = tokio::select! {
+                next = rx.recv() => next,
+                _ = stop_rx.wait_for(|stop| *stop) => return None,
+            };
+            match next {
                 Ok((name, payload)) => {
                     let data = format!("{{\"event\":{},\"payload\":{}}}", serde_json::to_string(&name).unwrap_or_default(), rewrite(&app, payload));
-                    return Some((Ok(Event::default().data(data)), (rx, app)));
+                    return Some((Ok(Event::default().data(data)), (rx, stop, app)));
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => return None,

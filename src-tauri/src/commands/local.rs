@@ -53,8 +53,15 @@ pub async fn scan(app: &AppHandle) -> anyhow::Result<ScanSummary> {
     if state.scanning.swap(true, Ordering::SeqCst) {
         anyhow::bail!("A scan is already running.");
     }
+    struct Reset<'a>(&'a std::sync::atomic::AtomicBool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
+    let reset = Reset(&state.scanning);
     let res = scan_inner(app, &state).await;
-    state.scanning.store(false, Ordering::SeqCst);
+    drop(reset);
     progress(app, "done", 0, 0);
     let _ = app.emit("local-changed", ());
     res

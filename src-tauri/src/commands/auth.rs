@@ -1,9 +1,13 @@
+use std::time::{Duration, Instant};
+
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use yomimi_core::AuthState;
 
 use crate::error::{Result, err};
 use crate::{AppState, sync, token};
+
+const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 #[tauri::command]
 pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
@@ -24,20 +28,32 @@ pub async fn anilist_login(app: AppHandle, state: State<'_, AppState>) -> Result
     if id.trim().is_empty() {
         return err("Set your AniList client ID in Settings first.");
     }
+    *state.login_started.lock().unwrap() = Some(Instant::now());
     app.opener().open_url(yomimi_anilist::authorize_url(id.trim()), None::<&str>)?;
     Ok(())
 }
 
 #[tauri::command]
 pub async fn anilist_pin_url(state: State<'_, AppState>) -> Result<String> {
+    *state.login_started.lock().unwrap() = Some(Instant::now());
     Ok(yomimi_anilist::authorize_url(state.settings().await.anilist_client_id.trim()))
+}
+
+fn login_expected(started: Option<Instant>) -> bool {
+    started.is_some_and(|t| t.elapsed() < LOGIN_WINDOW)
 }
 
 pub async fn handle_redirect(app: &AppHandle, url: &str) -> anyhow::Result<()> {
     let Some(t) = yomimi_anilist::token_from_redirect(url) else {
         anyhow::bail!("the redirect had no access token");
     };
-    set_token(app, &t).await
+    let started = *app.state::<AppState>().login_started.lock().unwrap();
+    if !login_expected(started) {
+        anyhow::bail!("ignored a login link yomimi didn't ask for; use \"Log in with AniList\" in Settings");
+    }
+    set_token(app, &t).await?;
+    *app.state::<AppState>().login_started.lock().unwrap() = None;
+    Ok(())
 }
 
 async fn set_token(app: &AppHandle, t: &str) -> anyhow::Result<()> {
@@ -89,4 +105,18 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Auth
     sync::pull(&state).await?;
     let _ = app.emit("library-changed", ());
     auth_state(state).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_accepts_redirects_after_a_login_started() {
+        assert!(!login_expected(None));
+        assert!(login_expected(Some(Instant::now())));
+        if let Some(old) = Instant::now().checked_sub(LOGIN_WINDOW + Duration::from_secs(1)) {
+            assert!(!login_expected(Some(old)));
+        }
+    }
 }

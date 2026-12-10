@@ -92,10 +92,52 @@ pub fn safe_name(s: &str) -> String {
         .chars()
         .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c })
         .collect();
-    let trimmed = cleaned.trim().trim_end_matches('.').to_string();
-    let mut out: String = trimmed.chars().take(120).collect();
+    let trimmed = cleaned.trim().trim_end_matches('.');
+    let ext = trimmed
+        .rsplit_once('.')
+        .map(|(_, e)| e)
+        .filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()));
+    let mut out = match ext {
+        Some(ext) if trimmed.chars().count() > 120 => {
+            let stem: String = trimmed.chars().take(120 - ext.len() - 1).collect();
+            format!("{}.{ext}", stem.trim_end().trim_end_matches('.').trim_end())
+        }
+        _ => {
+            let cut: String = trimmed.chars().take(120).collect();
+            cut.trim_end().trim_end_matches('.').trim_end().to_string()
+        }
+    };
     if out.is_empty() {
         out = "untitled".into();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_name;
+
+    #[test]
+    fn long_names_keep_their_extension() {
+        let name = format!("{} - 01 (1080p).mkv", "A".repeat(150));
+        let out = safe_name(&name);
+        assert!(out.ends_with(".mkv"), "{out}");
+        assert!(out.chars().count() <= 120);
+    }
+
+    #[test]
+    fn truncated_names_do_not_end_in_space_or_dot() {
+        let name = format!("{} tail", "a".repeat(119));
+        let out = safe_name(&name);
+        assert_eq!(out, "a".repeat(119));
+        let out = safe_name(&format!("{}. tail", "b".repeat(118)));
+        assert!(!out.ends_with('.') && !out.ends_with(' '), "{out:?}");
+    }
+
+    #[test]
+    fn cleans_separators_and_dots() {
+        assert_eq!(safe_name("a/b:c"), "a_b_c");
+        assert_eq!(safe_name(".."), "untitled");
+        assert_eq!(safe_name("Dr. Stone"), "Dr. Stone");
+    }
 }

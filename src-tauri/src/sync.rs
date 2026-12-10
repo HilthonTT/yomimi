@@ -52,12 +52,23 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
         return Ok(0);
     }
     let mut n = 0;
+    let mut first_error = None;
     for e in state.store.unsynced().await? {
-        state.anilist.save_entry(e.media.id, e.status, e.progress, e.score, &token).await?;
-        state.store.mark_synced(e.media.id, e.updated_at).await?;
-        n += 1;
+        match state.anilist.save_entry(e.media.id, e.status, e.progress, e.score, &token).await {
+            Ok(()) => {
+                state.store.mark_synced(e.media.id, e.updated_at).await?;
+                n += 1;
+            }
+            Err(err) => {
+                tracing::warn!("AniList push of {} failed: {err:#}", e.media.id);
+                first_error.get_or_insert(err);
+            }
+        }
     }
-    Ok(n)
+    match first_error {
+        Some(e) => Err(e),
+        None => Ok(n),
+    }
 }
 
 pub async fn pull(state: &AppState) -> anyhow::Result<usize> {

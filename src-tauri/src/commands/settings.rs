@@ -69,7 +69,11 @@ pub async fn import_data(app: AppHandle, state: State<'_, AppState>) -> Result<O
     let v: serde_json::Value = serde_json::from_slice(&tokio::fs::read(path).await?)?;
     let n = state.store.import_json(&v).await?;
     let s = state.store.settings().await?;
+    state.hub.torrents.set_limits(s.upload_limit_kbps, s.download_limit_kbps);
+    state.hub.pages.set_limit(s.page_cache_mb * 1024 * 1024);
+    state.hub.set_encoder(s.hw_encoder.clone().filter(|e| !e.is_empty())).await;
     *state.settings.write().await = s;
+    crate::remote::apply(&app).await;
     let _ = app.emit("library-changed", ());
     Ok(Some(n))
 }
@@ -166,12 +170,19 @@ pub async fn storage_usage(state: State<'_, AppState>) -> Result<StorageUsage> {
     Ok(StorageUsage { page_cache, manga, other_downloads, database })
 }
 
+fn series_dir(manga_dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    let mut parts = std::path::Path::new(name).components();
+    let valid = !name.contains(['/', '\\', ':'])
+        && matches!(parts.next(), Some(std::path::Component::Normal(_)))
+        && parts.next().is_none();
+    valid.then(|| manga_dir.join(name))
+}
+
 #[tauri::command]
 pub async fn delete_manga_series(state: State<'_, AppState>, name: String) -> Result<usize> {
-    if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
+    let Some(dir) = series_dir(&state.paths.manga_dir(), &name) else {
         return err("Invalid series folder.");
-    }
-    let dir = state.paths.manga_dir().join(&name);
+    };
     let downloads = state.store.downloads().await?;
     if downloads.iter().any(|d| d.state == "active" && std::path::Path::new(&d.path).starts_with(&dir)) {
         return err("A chapter of this series is downloading right now; try again when it finishes.");
@@ -217,4 +228,20 @@ pub async fn test_dns(dns: Dns, host: Option<String>) -> Result<DnsTest> {
         }
     };
     Ok(DnsTest { addresses, millis: start.elapsed().as_millis() as u64, via_doh })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::series_dir;
+
+    #[test]
+    fn series_dir_stays_inside_the_manga_folder() {
+        let base = Path::new("/data/downloads/manga");
+        assert_eq!(series_dir(base, "One Piece"), Some(base.join("One Piece")));
+        for bad in ["", ".", "..", "a/b", "a\\b", "C:", "C:x", "/etc"] {
+            assert_eq!(series_dir(base, bad), None, "{bad:?}");
+        }
+    }
 }
