@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "app.yomimi.desktop",
   "build": {
-    "beforeDevCommand": "trunk serve",
+    "beforeDevCommand": { "script": "trunk serve", "cwd": ".." },
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "trunk build --release",
+    "beforeBuildCommand": { "script": "trunk build --release", "cwd": ".." },
     "frontendDist": "../dist"
   },
   "app": {
