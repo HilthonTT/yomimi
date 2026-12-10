@@ -1,0 +1,12 @@
+[build]
+target = "./index.html"
+
+[watch]
+ignore = ["./src-tauri", "./crates/media", "./crates/sources", "./crates/store", "./crates/anilist"]
+
+[serve]
+port = 1420
+open = false
+
+[tools]
+tailwindcss = "4.3.5"
