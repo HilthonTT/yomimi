@@ -1,0 +1,12 @@
+//! Types shared by the backend and the WASM frontend. Keep this crate free of
+//! native-only dependencies so the IPC stays type-checked on both sides.
+
+pub mod media;
+pub mod player;
+pub mod settings;
+pub mod source;
+
+pub use media::*;
+pub use player::*;
+pub use settings::*;
+pub use source::*;

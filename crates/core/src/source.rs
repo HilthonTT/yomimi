@@ -1,0 +1,116 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceEntry {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub cover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Chapter {
+    pub id: String,
+    pub number: f64,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub volume: Option<String>,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub date: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageUrl {
+    pub url: String,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EpisodeQuery {
+    pub anilist_id: i64,
+    pub mal_id: Option<i64>,
+    pub titles: Vec<String>,
+    pub episode: f64,
+    pub absolute_episode: Option<f64>,
+    pub total_episodes: Option<i64>,
+    pub resolution: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StreamKind {
+    Magnet,
+    Torrent,
+    Direct,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamCandidate {
+    pub title: String,
+    pub url: String,
+    pub kind: StreamKind,
+    #[serde(default)]
+    pub seeders: Option<i64>,
+    #[serde(default)]
+    pub size: Option<u64>,
+    #[serde(default)]
+    pub resolution: Option<String>,
+    /// For batch torrents: a hint about which file holds the episode.
+    #[serde(default)]
+    pub file_hint: Option<String>,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtensionInfo {
+    pub id: String,
+    pub name: String,
+    pub kind: crate::MediaKind,
+    pub version: String,
+    pub enabled: bool,
+    pub error: Option<String>,
+}
+
+/// One entry in an extension repository's `index.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepoExtension {
+    pub id: String,
+    pub name: String,
+    pub kind: crate::MediaKind,
+    pub version: String,
+    /// Relative to the index URL, or absolute.
+    pub file: String,
+    #[serde(default)]
+    pub nsfw: bool,
+}
+
+#[async_trait::async_trait]
+pub trait MangaSource: Send + Sync {
+    fn id(&self) -> &str;
+    async fn search(&self, query: &str) -> anyhow::Result<Vec<SourceEntry>>;
+    async fn chapters(&self, entry_id: &str) -> anyhow::Result<Vec<Chapter>>;
+    async fn pages(&self, chapter_id: &str) -> anyhow::Result<Vec<PageUrl>>;
+}
+
+#[async_trait::async_trait]
+pub trait AnimeSource: Send + Sync {
+    fn id(&self) -> &str;
+    /// Returns magnet links or direct URLs for one episode.
+    async fn episode(&self, query: &EpisodeQuery) -> anyhow::Result<Vec<StreamCandidate>>;
+}
+
+/// Results from one anime source for one episode.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamResults {
+    pub source_id: String,
+    pub source_name: String,
+    pub candidates: Vec<StreamCandidate>,
+    pub error: Option<String>,
+}
