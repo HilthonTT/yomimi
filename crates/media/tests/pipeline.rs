@@ -53,7 +53,7 @@ fn make_video(dir: &Path, vcodec: &[&str], name: &str) -> PathBuf {
 }
 
 async fn hub(dir: &Path) -> Arc<MediaHub> {
-    let torrents = TorrentEngine::new(dir.join("dl"), dir.join("state")).await.unwrap();
+    let torrents = TorrentEngine::new(dir.join("dl"), dir.join("state"), reqwest::Client::new()).await.unwrap();
     let pages = PageCache::new(dir.join("pages"), 1 << 20, reqwest::Client::new());
     let hub = Arc::new(MediaHub::new(tools(), torrents, pages));
     hub.set_encoder(Some("libx264".into())).await;

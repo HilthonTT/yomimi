@@ -150,7 +150,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     }
     builtins.set_disabled(builtin_off);
 
-    let torrents = TorrentEngine::new(downloads.join("anime"), data.join("torrents")).await?;
+    let torrents = TorrentEngine::new(downloads.join("anime"), data.join("torrents"), http.clone()).await?;
     torrents.set_limits(
         settings.upload_limit_kbps,
         settings.download_limit_kbps,

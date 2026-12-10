@@ -21,6 +21,7 @@ pub fn is_video(name: &str) -> bool {
 pub struct TorrentEngine {
     pub session: Arc<Session>,
     pub dir: PathBuf,
+    http: reqwest::Client,
 }
 
 pub struct Added {
@@ -30,7 +31,7 @@ pub struct Added {
 }
 
 impl TorrentEngine {
-    pub async fn new(dir: PathBuf, state_dir: PathBuf) -> anyhow::Result<Self> {
+    pub async fn new(dir: PathBuf, state_dir: PathBuf, http: reqwest::Client) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)?;
         std::fs::create_dir_all(&state_dir)?;
         let session = Session::new_with_opts(
@@ -45,7 +46,7 @@ impl TorrentEngine {
         )
         .await
         .context("starting torrent session")?;
-        Ok(Self { session, dir })
+        Ok(Self { session, dir, http })
     }
 
     pub fn set_limits(&self, upload_kbps: Option<u32>, download_kbps: Option<u32>) {
@@ -56,10 +57,14 @@ impl TorrentEngine {
 
     /// Adds a torrent but only downloads the one file we want to play.
     pub async fn add(&self, url: &str, file_hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<Added> {
-        let add = |u: &str| AddTorrent::from_url(u.to_string());
+        let source = if is_http(url) {
+            AddTorrent::from_bytes(self.fetch_torrent(url).await?)
+        } else {
+            AddTorrent::from_url(url.to_string())
+        };
         let listed = tokio::time::timeout(
             RESOLVE_TIMEOUT,
-            self.session.add_torrent(add(url), Some(AddTorrentOptions { list_only: true, ..Default::default() })),
+            self.session.add_torrent(source, Some(AddTorrentOptions { list_only: true, ..Default::default() })),
         )
         .await
         .context("timed out fetching torrent metadata (no peers?)")??;
@@ -98,6 +103,25 @@ impl TorrentEngine {
         let handle = res.into_handle().context("torrent was not added")?;
         handle.wait_until_initialized().await?;
         Ok(Added { file_name: files[file].0.clone(), handle, file })
+    }
+
+    async fn fetch_torrent(&self, url: &str) -> anyhow::Result<Vec<u8>> {
+        let res = self
+            .http
+            .get(url)
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .context("couldn't download the .torrent file")?;
+        let status = res.status();
+        if !status.is_success() {
+            bail!("downloading the .torrent file failed: {status}");
+        }
+        let bytes = res.bytes().await.context("couldn't download the .torrent file")?;
+        if !looks_like_torrent(&bytes) {
+            bail!("the link didn't return a .torrent file (the site may have shown a web page instead)");
+        }
+        Ok(bytes.to_vec())
     }
 
     pub fn get(&self, id: usize) -> anyhow::Result<Handle> {
@@ -152,6 +176,15 @@ impl TorrentEngine {
             }
         }
     }
+}
+
+fn is_http(url: &str) -> bool {
+    let u = url.trim_start().to_ascii_lowercase();
+    u.starts_with("http://") || u.starts_with("https://")
+}
+
+fn looks_like_torrent(bytes: &[u8]) -> bool {
+    bytes.first() == Some(&b'd') && bytes.windows(6).any(|w| w == b"4:info")
 }
 
 fn managed_files(h: &Handle) -> anyhow::Result<Vec<(String, u64, bool)>> {
@@ -262,6 +295,15 @@ mod tests {
         assert_eq!(episode_in_name("[Grp] Show 2024 - 13.5.mkv"), Some(13.5));
         assert_eq!(episode_in_name("Show.mkv"), None);
         assert_eq!(episode_in_name("The Eminence in Shadow S02E07 1080p.mkv"), Some(7.0));
+    }
+
+    #[test]
+    fn spots_torrent_files() {
+        assert!(is_http("https://feed.example/download/1234567.torrent"));
+        assert!(!is_http("magnet:?xt=urn:btih:abc"));
+        assert!(!is_http("0123456789abcdef0123456789abcdef01234567"));
+        assert!(looks_like_torrent(b"d8:announce3:url4:infod4:name1:xee"));
+        assert!(!looks_like_torrent(b"<!DOCTYPE html><html>"));
     }
 
     #[test]
