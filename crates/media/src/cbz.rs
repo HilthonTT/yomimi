@@ -127,7 +127,7 @@ pub fn read_page(path: &Path, index: usize) -> anyhow::Result<Vec<u8>> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
     let name = sorted_images(&zip).into_iter().nth(index).context("page out of range")?;
     let mut f = zip.by_name(&name)?;
-    let mut v = Vec::with_capacity(f.size() as usize);
+    let mut v = Vec::with_capacity(f.size().min(64 * 1024 * 1024) as usize);
     f.read_to_end(&mut v)?;
     Ok(v)
 }

@@ -211,6 +211,9 @@ impl<R: Read + Seek> Reader<R> {
                 Err(e) => return Err(e.into()),
             };
             let body = self.pos()?;
+            if size == UNKNOWN && id != id::CLUSTER {
+                bail!("unknown-size element {id:#x}");
+            }
             match id {
                 id::SEEK_HEAD => self.seek_head(body + size)?,
                 id::INFO => self.info(body + size)?,
@@ -228,7 +231,6 @@ impl<R: Read + Seek> Reader<R> {
                     self.cluster(size, cancel, store)?;
                     continue;
                 }
-                _ if size == UNKNOWN => bail!("unknown-size element {id:#x}"),
                 _ => {}
             }
             let end = body + size;

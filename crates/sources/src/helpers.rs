@@ -123,7 +123,7 @@ async fn request(
         Some(Body::Json(v)) => req.json(&v),
         None => req,
     };
-    let res = req.send().await.map_err(mlua::Error::external)?;
+    let mut res = req.send().await.map_err(mlua::Error::external)?;
     let status = res.status().as_u16();
     let headers = res
         .headers()
@@ -131,9 +131,16 @@ async fn request(
         .filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string())))
         .collect();
     let final_url = res.url().to_string();
-    let bytes = res.bytes().await.map_err(mlua::Error::external)?;
-    if bytes.len() > MAX_BODY {
-        return Err(mlua::Error::runtime("response body too large"));
+    let too_large = || mlua::Error::runtime("response body too large");
+    if res.content_length().is_some_and(|n| n > MAX_BODY as u64) {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(mlua::Error::external)? {
+        if bytes.len() + chunk.len() > MAX_BODY {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&chunk);
     }
     Ok(Response { status, url: final_url, headers, body: String::from_utf8_lossy(&bytes).into_owned() })
 }

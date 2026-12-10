@@ -191,7 +191,7 @@ fn parse_srt_time(s: &str) -> Option<i64> {
     let sec: i64 = it.next()?.parse().ok()?;
     let min: i64 = it.next().unwrap_or("0").parse().ok()?;
     let hour: i64 = it.next().unwrap_or("0").parse().ok()?;
-    let frac = format!("{:0<3}", &frac[..frac.len().min(3)]);
+    let frac = format!("{:0<3}", frac.chars().take(3).collect::<String>());
     Some(((hour * 60 + min) * 60 + sec) * 1000 + frac.parse::<i64>().ok()?)
 }
 
@@ -231,6 +231,7 @@ mod tests {
         assert_eq!(ass_time(3_723_450), "1:02:03.45");
         assert_eq!(parse_srt_time("00:01:02,500"), Some(62_500));
         assert_eq!(parse_srt_time("01:02.5"), Some(62_500));
+        assert_eq!(parse_srt_time("00:00:01,12é"), None);
     }
 
     #[test]

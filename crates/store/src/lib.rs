@@ -167,7 +167,9 @@ impl Store {
             "INSERT INTO library (media_id, status, progress, position_s, synced, updated_at)
              VALUES (?1, ?2, ?3, ?4, 0, ?5)
              ON CONFLICT(media_id) DO UPDATE SET
-               progress = ?3, position_s = ?4, updated_at = ?5,
+               progress = ?3, position_s = ?4,
+               updated_at = CASE WHEN library.progress = ?3 AND library.status = ?2
+                                 THEN MAX(?5, library.updated_at) ELSE MAX(?5, library.updated_at + 1) END,
                synced = CASE WHEN library.progress = ?3 AND library.status = ?2 THEN library.synced ELSE 0 END,
                status = CASE WHEN ?2 = 'COMPLETED' THEN 'COMPLETED'
                              WHEN library.status IN ('PLANNING','PAUSED','DROPPED') THEN 'CURRENT'
@@ -185,7 +187,7 @@ impl Store {
 
     /// Saves the resume position without touching sync state.
     pub async fn set_position(&self, media_id: i64, position: Option<f64>) -> anyhow::Result<()> {
-        sqlx::query("UPDATE library SET position_s = ?, updated_at = ? WHERE media_id = ?")
+        sqlx::query("UPDATE library SET position_s = ?, updated_at = MAX(?, updated_at) WHERE media_id = ?")
             .bind(position)
             .bind(now())
             .bind(media_id)
@@ -205,7 +207,7 @@ impl Store {
             "INSERT INTO library (media_id, status, progress, score, synced, updated_at)
              VALUES (?1, ?2, 0, ?3, 0, ?4)
              ON CONFLICT(media_id) DO UPDATE SET status = ?2, score = COALESCE(?3, library.score),
-               synced = 0, updated_at = ?4",
+               synced = 0, updated_at = MAX(?4, library.updated_at + 1)",
         )
         .bind(media.id)
         .bind(status.as_str())

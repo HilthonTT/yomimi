@@ -148,7 +148,12 @@ impl Registry {
             let inner = self.inner.read().unwrap();
             match inner.loaded.get(id) {
                 Some(e) => e.path.clone(),
-                None => self.dir.join(format!("{id}.lua")),
+                None => {
+                    if Path::new(id).file_name() != Some(std::ffi::OsStr::new(id)) {
+                        bail!("invalid extension id {id:?}");
+                    }
+                    self.dir.join(format!("{id}.lua"))
+                }
             }
         };
         if path.starts_with(&self.dir) && path.exists() {

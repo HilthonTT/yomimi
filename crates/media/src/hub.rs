@@ -158,7 +158,10 @@ impl MediaHub {
         };
         match input {
             Input::Torrent { id, file } => {
-                let Ok(stream) = self.torrents.stream(*id, *file) else { return };
+                let Ok(stream) = self.torrents.stream(*id, *file) else {
+                    store.set_complete();
+                    return;
+                };
                 let bridge = tokio_util::io::SyncIoBridge::new(stream);
                 tokio::task::spawn_blocking(move || run(mkv::extract(bridge, &store, &cancel)));
             }

@@ -75,7 +75,12 @@ impl PageCache {
                 if let Some(dir) = path.parent() {
                     tokio::fs::create_dir_all(dir).await?;
                 }
-                tokio::fs::write(&path, &bytes).await?;
+                let tmp = path.with_extension(format!("{}.part", uuid::Uuid::new_v4().simple()));
+                tokio::fs::write(&tmp, &bytes).await?;
+                if let Err(e) = tokio::fs::rename(&tmp, &path).await {
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                    return Err(e.into());
+                }
                 Ok(bytes)
             }
         }

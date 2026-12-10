@@ -39,6 +39,21 @@ async fn progress_creates_entry_and_completes() {
 }
 
 #[tokio::test]
+async fn edit_during_push_in_same_second_stays_unsynced() {
+    let s = Store::in_memory().await.unwrap();
+    let m = manga(4, Some(10));
+    let pushed = s.set_progress(&m, 1.0, None).await.unwrap();
+    s.set_progress(&m, 2.0, None).await.unwrap();
+    s.mark_synced(4, pushed.updated_at).await.unwrap();
+    assert_eq!(s.unsynced_count().await.unwrap(), 1);
+
+    let pushed = s.unsynced().await.unwrap().remove(0);
+    s.set_status(&m, ListStatus::Paused, None).await.unwrap();
+    s.mark_synced(4, pushed.updated_at).await.unwrap();
+    assert_eq!(s.unsynced_count().await.unwrap(), 1);
+}
+
+#[tokio::test]
 async fn remote_import_keeps_unsynced_local_changes() {
     let s = Store::in_memory().await.unwrap();
     let m = manga(2, None);

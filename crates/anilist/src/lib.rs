@@ -168,7 +168,7 @@ impl AniList {
                 }
             }
         }
-        out.sort_by_key(|e| std::cmp::Reverse(e.updated_at));
+        out.sort_by_key(|e| (std::cmp::Reverse(e.updated_at), e.media.id));
         out.dedup_by_key(|e| e.media.id);
         Ok(out)
     }

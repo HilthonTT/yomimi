@@ -99,3 +99,11 @@ fn rejects_non_matroska() {
     let store = SubtitleStore::default();
     assert!(extract(Cursor::new(b"not a video file".to_vec()), &store, &AtomicBool::new(false)).is_err());
 }
+
+#[test]
+fn rejects_unknown_size_tracks() {
+    let store = SubtitleStore::default();
+    let file = [el(id::EBML, &el(0x4282, b"matroska")), unknown(id::SEGMENT, &unknown(id::TRACKS, &[0u8; 16]))].concat();
+    assert!(extract(Cursor::new(file), &store, &AtomicBool::new(false)).is_err());
+    assert!(store.snapshot(None, 0).complete);
+}

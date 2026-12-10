@@ -123,6 +123,12 @@ fn registry_install_and_uninstall() {
     assert!(reg.list().iter().any(|e| e.error.is_some()));
     reg.uninstall("test-manga").unwrap();
     assert!(reg.list().iter().all(|e| e.id != "test-manga"));
+    let outside = dir.with_extension("victim.lua");
+    std::fs::write(&outside, "x").unwrap();
+    let escape = format!("../{}", outside.file_stem().unwrap().to_string_lossy());
+    assert!(reg.uninstall(&escape).is_err());
+    assert!(outside.exists());
+    std::fs::remove_file(&outside).unwrap();
     assert!(reg.install_source(include_str!("../../../extensions/template-manga.lua")).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -139,4 +145,25 @@ fn bundled_templates_load() {
     }
     let index: Vec<yomimi_core::RepoExtension> = serde_json::from_str(include_str!("../../../extensions/index.example.json")).unwrap();
     assert_eq!(index.len(), 2);
+}
+
+#[tokio::test]
+async fn runaway_scripts_are_stopped() {
+    assert!(ext("while true do end").is_err());
+    assert!(ext("while true do pcall(function() while true do end end) end").is_err());
+    assert!(ext("while true do pcall(function() while true do pcall(function() while true do end end) end end) end").is_err());
+    assert!(ext("while true do coroutine.resume(coroutine.create(function() while true do pcall(function() while true do end end) end end)) end").is_err());
+
+    let looping = MANGA.replace("local results = {}", "while true do end local results = {}");
+    let e = ext(&looping).unwrap();
+    let err = MangaSource::search(&e, "q").await.unwrap_err().to_string();
+    assert!(err.contains("too long"), "{err}");
+
+    let in_coroutine =
+        MANGA.replace("local results = {}", "coroutine.wrap(function() while true do end end)() local results = {}");
+    let e = ext(&in_coroutine).unwrap();
+    let err = MangaSource::search(&e, "q").await.unwrap_err().to_string();
+    assert!(err.contains("too long"), "{err}");
+
+    assert_eq!(MangaSource::search(&ext(MANGA).unwrap(), "q").await.unwrap().len(), 2);
 }

@@ -231,7 +231,7 @@ pub fn episode_in_name(name: &str) -> Option<f64> {
         }
     }
     let lower = clean.to_lowercase();
-    if let Some(i) = lower.find('e').filter(|&i| i > 0 && lower.as_bytes()[i - 1].is_ascii_digit()) {
+    for (i, _) in lower.match_indices('e').filter(|&(i, _)| i > 0 && lower.as_bytes()[i - 1].is_ascii_digit()) {
         let digits: String = lower[i + 1..].chars().take_while(|c| c.is_ascii_digit()).collect();
         if !digits.is_empty() {
             return digits.parse().ok();
@@ -261,6 +261,7 @@ mod tests {
         assert_eq!(episode_in_name("[Grp] Show - 07v2 [720p].mkv"), Some(7.0));
         assert_eq!(episode_in_name("[Grp] Show 2024 - 13.5.mkv"), Some(13.5));
         assert_eq!(episode_in_name("Show.mkv"), None);
+        assert_eq!(episode_in_name("The Eminence in Shadow S02E07 1080p.mkv"), Some(7.0));
     }
 
     #[test]

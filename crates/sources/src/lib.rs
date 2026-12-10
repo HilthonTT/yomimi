@@ -5,10 +5,12 @@ mod registry;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow, bail};
-use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value};
+use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value, ffi};
 use serde::de::DeserializeOwned;
 use yomimi_core::{
     AnimeSource, Chapter, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate,
@@ -16,8 +18,33 @@ use yomimi_core::{
 
 pub use registry::Registry;
 
-const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+const CALL_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 });
 const MEMORY_LIMIT: usize = 64 * 1024 * 1024;
+const HOOK_INSTRUCTIONS: i32 = 1000;
+
+fn now_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+fn deadline_after(timeout: Duration) -> u64 {
+    now_ms().saturating_add(timeout.as_millis() as u64)
+}
+
+unsafe extern "C-unwind" fn deadline_hook(state: *mut ffi::lua_State, _ar: *mut ffi::lua_Debug) {
+    let expired = unsafe {
+        let deadline = *(ffi::lua_getextraspace(state) as *const *const AtomicU64);
+        !deadline.is_null() && now_ms() >= (*deadline).load(Ordering::Relaxed)
+    };
+    unsafe {
+        if expired {
+            ffi::lua_sethook(state, Some(deadline_hook), ffi::LUA_MASKCOUNT, 1);
+            ffi::luaL_error(state, c"extension ran for too long".as_ptr());
+        } else if ffi::lua_gethookcount(state) != HOOK_INSTRUCTIONS {
+            ffi::lua_sethook(state, Some(deadline_hook), ffi::LUA_MASKCOUNT, HOOK_INSTRUCTIONS);
+        }
+    }
+}
 
 pub struct LuaExtension {
     pub id: String,
@@ -29,6 +56,7 @@ pub struct LuaExtension {
     lua: Lua,
     module: Table,
     lock: tokio::sync::Mutex<()>,
+    deadline: Box<AtomicU64>,
 }
 
 impl LuaExtension {
@@ -38,11 +66,19 @@ impl LuaExtension {
     }
 
     pub fn from_source(src: &str, path: PathBuf, http: reqwest::Client) -> anyhow::Result<Self> {
+        let deadline = Box::new(AtomicU64::new(deadline_after(CALL_TIMEOUT)));
         // No io, os, package or debug: extensions can't touch files or run programs.
         let lua = Lua::new_with(
             StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE,
             LuaOptions::default(),
         )?;
+        let deadline_ptr: *const AtomicU64 = &*deadline;
+        unsafe {
+            lua.exec_raw::<()>((), |state| {
+                *(ffi::lua_getextraspace(state) as *mut *const AtomicU64) = deadline_ptr;
+                ffi::lua_sethook(state, Some(deadline_hook), ffi::LUA_MASKCOUNT, HOOK_INSTRUCTIONS);
+            })?;
+        }
         lua.set_memory_limit(MEMORY_LIMIT)?;
         let globals = lua.globals();
         for name in ["dofile", "loadfile", "load", "require", "collectgarbage"] {
@@ -88,12 +124,14 @@ impl LuaExtension {
             lua,
             module,
             lock: tokio::sync::Mutex::new(()),
+            deadline,
         })
     }
 
     async fn call<T: DeserializeOwned>(&self, func: &str, arg: impl mlua::IntoLuaMulti) -> anyhow::Result<T> {
         let _guard = self.lock.lock().await;
         let f: Function = self.module.get(func)?;
+        self.deadline.store(deadline_after(CALL_TIMEOUT), Ordering::Relaxed);
         let out: Value = tokio::time::timeout(CALL_TIMEOUT, f.call_async(arg))
             .await
             .map_err(|_| anyhow!("{}.{func} timed out", self.id))?
