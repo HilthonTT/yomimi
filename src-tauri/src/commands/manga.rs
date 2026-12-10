@@ -41,6 +41,26 @@ pub async fn open_chapter(
     chapter: f64,
 ) -> Result<ReaderChapter> {
     let key = chapter_key(&source_id, &chapter_id);
+    if source_id == "local" {
+        let path = std::path::PathBuf::from(&chapter_id);
+        if !path.exists() {
+            return err("The file was moved or deleted. Rescan your library.");
+        }
+        let (source, pages) = if path.is_dir() {
+            let list = tokio::task::spawn_blocking(move || yomimi_media::cbz::dir_pages(&path)).await??;
+            let n = list.len();
+            (PageSource::Dir(Arc::new(list)), n)
+        } else {
+            let p = path.clone();
+            let n = tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p)).await??;
+            (PageSource::Cbz(path), n)
+        };
+        if pages == 0 {
+            return err("No images found in this chapter.");
+        }
+        state.hub.pages.register(&key, source, pages);
+        return Ok(ReaderChapter { key, base: state.hub.base().into(), pages, offline: true });
+    }
     if let Some(m) = media_id
         && let Some(d) = state.store.downloaded_chapter(m, chapter).await?
     {

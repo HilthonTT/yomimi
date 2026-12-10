@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 use yomimi_core::{
     AnimeSource, Browse, EpisodeQuery, MediaDetails, MediaKind, MediaSummary, PlaybackSession, SkipTimes,
     StreamCandidate, StreamKind, StreamResults,
@@ -71,8 +71,7 @@ pub(crate) async fn summary(state: &AppState, id: i64) -> Result<MediaSummary> {
     Ok(d.summary)
 }
 
-#[tauri::command(rename_all = "snake_case")]
-pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f64) -> Result<Vec<StreamResults>> {
+pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64) -> Result<EpisodeQuery> {
     let details = match state.store.cached_details(media_id).await? {
         Some(d) => d,
         None => state.anilist.details(media_id, None).await?,
@@ -90,6 +89,12 @@ pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f6
         total_episodes: s.episodes,
         resolution: Some(state.settings().await.preferred_resolution),
     };
+    Ok(query)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f64) -> Result<Vec<StreamResults>> {
+    let query = episode_query(&state, media_id, episode).await?;
     let sources = state.sources.enabled(MediaKind::Anime);
     if sources.is_empty() {
         return err("No anime extensions are installed. Add one in Settings → Extensions.");
@@ -109,7 +114,7 @@ pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f6
     Ok(futures::future::join_all(futures).await)
 }
 
-async fn resume_point(state: &AppState, media_id: i64, episode: f64) -> Result<Option<f64>> {
+pub(crate) async fn resume_point(state: &AppState, media_id: i64, episode: f64) -> anyhow::Result<Option<f64>> {
     Ok(state
         .store
         .entry(media_id)
@@ -121,6 +126,7 @@ async fn resume_point(state: &AppState, media_id: i64, episode: f64) -> Result<O
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn play_episode(
+    app: AppHandle,
     state: State<'_, AppState>,
     media_id: i64,
     episode: f64,
@@ -132,6 +138,10 @@ pub async fn play_episode(
         .await?
         .map(|m| format!("{} · Episode {}", m.title.display(), yomimi_media::cbz::trim_num(episode)))
         .unwrap_or_else(|| candidate.title.clone());
+    let debrid = state.settings().await.debrid;
+    if candidate.kind == StreamKind::Magnet && debrid.enabled() && debrid.stream {
+        return Ok(super::debrid::play(&app, &state, media_id, episode, &candidate).await?);
+    }
     let input = match candidate.kind {
         StreamKind::Magnet | StreamKind::Torrent => {
             let added = state.hub.torrents.add(&candidate.url, candidate.file_hint.as_deref(), Some(episode)).await?;
@@ -141,11 +151,11 @@ pub async fn play_episode(
         StreamKind::Direct => Input::Url { url: candidate.url.clone(), headers: candidate.headers.clone() },
     };
     let resume = resume_point(&state, media_id, episode).await?;
-    Ok(state.hub.open(input, title, Some(media_id), Some(episode), resume).await?)
+    Ok(crate::external::start(&app, input, title, Some(media_id), Some(episode), resume, None).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn play_torrent_file(state: State<'_, AppState>, torrent_id: usize, file: usize) -> Result<PlaybackSession> {
+pub async fn play_torrent_file(app: AppHandle, state: State<'_, AppState>, torrent_id: usize, file: usize) -> Result<PlaybackSession> {
     let tags = state.store.torrent_tags().await?;
     let h = state.hub.torrents.get(torrent_id)?;
     let hash = h.info_hash().as_string();
@@ -160,7 +170,7 @@ pub async fn play_torrent_file(state: State<'_, AppState>, torrent_id: usize, fi
         (Some(m), Some(e)) => resume_point(&state, m, e).await?,
         _ => None,
     };
-    Ok(state.hub.open(Input::Torrent { id: torrent_id, file }, name, media_id, episode, resume).await?)
+    Ok(crate::external::start(&app, Input::Torrent { id: torrent_id, file }, name, media_id, episode, resume, None).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

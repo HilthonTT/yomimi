@@ -1,10 +1,16 @@
+pub mod airing;
 pub mod anime;
 pub mod auth;
+pub mod clients;
+pub mod debrid;
 pub mod downloads;
 pub mod extensions;
 pub mod library;
+pub mod local;
 pub mod manga;
 pub mod player;
+pub mod playlists;
+pub mod remote;
 pub mod settings;
 
 use tauri::{AppHandle, Runtime};

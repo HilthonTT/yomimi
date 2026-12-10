@@ -6,40 +6,52 @@ use std::path::Path;
 const SERVICE: &str = "yomimi";
 const USER: &str = "anilist";
 
-fn entry() -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, USER)
+fn entry(user: &str) -> keyring::Result<keyring::Entry> {
+    keyring::Entry::new(SERVICE, user)
 }
 
-fn fallback(dir: &Path) -> std::path::PathBuf {
-    dir.join(".anilist-token")
+fn fallback(dir: &Path, user: &str) -> std::path::PathBuf {
+    if user == USER { dir.join(".anilist-token") } else { dir.join(format!(".{user}-secret")) }
 }
 
 pub async fn load(dir: &Path) -> Option<String> {
-    let from_keyring = tokio::task::spawn_blocking(|| entry().and_then(|e| e.get_password())).await.ok();
-    match from_keyring {
-        Some(Ok(t)) if !t.is_empty() => Some(t),
-        _ => std::fs::read_to_string(fallback(dir)).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
-    }
+    load_secret(dir, USER).await
 }
 
 pub async fn save(dir: &Path, token: &str) -> anyhow::Result<()> {
-    let t = token.to_string();
-    let res = tokio::task::spawn_blocking(move || entry().and_then(|e| e.set_password(&t))).await?;
+    save_secret(dir, USER, token).await
+}
+
+pub async fn clear(dir: &Path) {
+    clear_secret(dir, USER).await
+}
+
+pub async fn load_secret(dir: &Path, user: &'static str) -> Option<String> {
+    let from_keyring = tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.get_password())).await.ok();
+    match from_keyring {
+        Some(Ok(t)) if !t.is_empty() => Some(t),
+        _ => std::fs::read_to_string(fallback(dir, user)).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+    }
+}
+
+pub async fn save_secret(dir: &Path, user: &'static str, secret: &str) -> anyhow::Result<()> {
+    let t = secret.to_string();
+    let res = tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.set_password(&t))).await?;
     match res {
         Ok(()) => {
-            let _ = std::fs::remove_file(fallback(dir));
+            let _ = std::fs::remove_file(fallback(dir, user));
             Ok(())
         }
         Err(e) => {
-            tracing::warn!("keychain unavailable ({e}); storing token in a private file");
-            write_private(&fallback(dir), token)
+            tracing::warn!("keychain unavailable ({e}); storing {user} secret in a private file");
+            write_private(&fallback(dir, user), secret)
         }
     }
 }
 
-pub async fn clear(dir: &Path) {
-    let _ = tokio::task::spawn_blocking(|| entry().and_then(|e| e.delete_credential())).await;
-    let _ = std::fs::remove_file(fallback(dir));
+pub async fn clear_secret(dir: &Path, user: &'static str) {
+    let _ = tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.delete_credential())).await;
+    let _ = std::fs::remove_file(fallback(dir, user));
 }
 
 fn write_private(path: &Path, contents: &str) -> anyhow::Result<()> {

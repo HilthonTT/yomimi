@@ -11,13 +11,46 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
+pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
     state.store.save_settings(&settings).await?;
     state.hub.torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
     state.hub.pages.set_limit(settings.page_cache_mb * 1024 * 1024);
     state.hub.set_encoder(settings.hw_encoder.clone().filter(|e| !e.is_empty())).await;
     *state.settings.write().await = settings.clone();
+    crate::remote::apply(&app).await;
     Ok(settings)
+}
+
+#[tauri::command]
+pub async fn choose_background(app: AppHandle, state: State<'_, AppState>) -> Result<Option<Settings>> {
+    let Some(path) = super::pick_file(&app, "Image", &["png", "jpg", "jpeg", "webp", "gif", "avif"]).await else {
+        return Ok(None);
+    };
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("img").to_ascii_lowercase();
+    let name = format!("background-{}.{ext}", unix_now());
+    tokio::fs::copy(&path, state.paths.data.join(&name)).await?;
+    Ok(Some(set_background(&state, Some(name)).await?))
+}
+
+#[tauri::command]
+pub async fn clear_background(state: State<'_, AppState>) -> Result<Settings> {
+    set_background(&state, None).await
+}
+
+async fn set_background(state: &AppState, name: Option<String>) -> Result<Settings> {
+    let mut settings = state.settings().await;
+    if let Some(old) = settings.appearance.background.take() {
+        let _ = tokio::fs::remove_file(state.paths.data.join(old)).await;
+    }
+    *state.hub.background.write().unwrap() = name.as_ref().map(|n| state.paths.data.join(n));
+    settings.appearance.background = name;
+    state.store.save_settings(&settings).await?;
+    *state.settings.write().await = settings.clone();
+    Ok(settings)
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 #[tauri::command]

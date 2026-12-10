@@ -1,0 +1,410 @@
+use serde::Deserialize;
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+#[allow(unused_imports)]
+use yomimi_core::*;
+
+const HOST_ONLY: &str = "This only works in the desktop app.";
+
+fn to_json<T: serde::Serialize>(r: crate::error::Result<T>) -> Result<Value, String> {
+    match r {
+        Ok(v) => serde_json::to_value(v).map_err(|e| e.to_string()),
+        Err(e) => Err(e.0),
+    }
+}
+
+pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value, String> {
+    match name {
+        "browse" => {
+            #[derive(Deserialize)]
+            struct A { kind: MediaKind, browse: Browse, page: Option<u32> }
+            let A { kind, browse, page } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::browse(app.state(), kind, browse, page).await)
+        }
+        "search_media" => {
+            #[derive(Deserialize)]
+            struct A { kind: MediaKind, query: String }
+            let A { kind, query } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::search_media(app.state(), kind, query).await)
+        }
+        "media_details" => {
+            #[derive(Deserialize)]
+            struct A { id: i64 }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::media_details(app.state(), id).await)
+        }
+        "find_streams" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64 }
+            let A { media_id, episode } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::find_streams(app.state(), media_id, episode).await)
+        }
+        "play_episode" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64, candidate: StreamCandidate }
+            let A { media_id, episode, candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::play_episode(app.clone(), app.state(), media_id, episode, candidate).await)
+        }
+        "play_torrent_file" => {
+            #[derive(Deserialize)]
+            struct A { torrent_id: usize, file: usize }
+            let A { torrent_id, file } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::play_torrent_file(app.clone(), app.state(), torrent_id, file).await)
+        }
+        "play_local_file" => Err(HOST_ONLY.into()),
+        "skip_times" => {
+            #[derive(Deserialize)]
+            struct A { mal_id: i64, episode: f64, duration: f64 }
+            let A { mal_id, episode, duration } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::skip_times(app.state(), mal_id, episode, duration).await)
+        }
+        "close_session" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::player::close_session(app.state(), id).await)
+        }
+        "save_position" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64, position: f64, duration: f64 }
+            let A { media_id, episode, position, duration } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::player::save_position(app.clone(), media_id, episode, position, duration).await)
+        }
+        "load_subtitle_file" => Err(HOST_ONLY.into()),
+        "set_fullscreen" => Err(HOST_ONLY.into()),
+        "is_fullscreen" => Err(HOST_ONLY.into()),
+        "media_server" => to_json(crate::commands::player::media_server(app.state()).await),
+        "source_search" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, query: String }
+            let A { source_id, query } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::source_search(app.state(), source_id, query).await)
+        }
+        "source_chapters" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, entry_id: String }
+            let A { source_id, entry_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::source_chapters(app.state(), source_id, entry_id).await)
+        }
+        "source_links" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::source_links(app.state(), media_id).await)
+        }
+        "link_source" => {
+            #[derive(Deserialize)]
+            struct A { link: SourceLink }
+            let A { link } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::link_source(app.state(), link).await)
+        }
+        "open_chapter" => {
+            #[derive(Deserialize)]
+            struct A { media_id: Option<i64>, source_id: String, chapter_id: String, chapter: f64 }
+            let A { media_id, source_id, chapter_id, chapter } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::open_chapter(app.state(), media_id, source_id, chapter_id, chapter).await)
+        }
+        "reader_progress" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, chapter: f64, page: usize, pages: usize }
+            let A { media_id, chapter, page, pages } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::reader_progress(app.clone(), app.state(), media_id, chapter, page, pages).await)
+        }
+        "reader_prefs" => {
+            #[derive(Deserialize)]
+            struct A { media_id: Option<i64> }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::reader_prefs(app.state(), media_id).await)
+        }
+        "set_reader_prefs" => {
+            #[derive(Deserialize)]
+            struct A { media_id: Option<i64>, prefs: ReaderPrefs }
+            let A { media_id, prefs } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::set_reader_prefs(app.state(), media_id, prefs).await)
+        }
+        "download_chapters" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, source_id: String, chapters: Vec<Chapter> }
+            let A { media_id, source_id, chapters } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::download_chapters(app.state(), media_id, source_id, chapters).await)
+        }
+        "downloaded_chapters" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::downloaded_chapters(app.state(), media_id).await)
+        }
+        "get_library" => {
+            #[derive(Deserialize)]
+            struct A { kind: Option<MediaKind> }
+            let A { kind } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::get_library(app.state(), kind).await)
+        }
+        "library_entry" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::library_entry(app.state(), media_id).await)
+        }
+        "set_status" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, status: ListStatus, score: Option<f64> }
+            let A { media_id, status, score } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::set_status(app.clone(), app.state(), media_id, status, score).await)
+        }
+        "set_progress" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, progress: f64 }
+            let A { media_id, progress } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::set_progress(app.clone(), app.state(), media_id, progress).await)
+        }
+        "remove_entry" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::remove_entry(app.clone(), app.state(), media_id).await)
+        }
+        "palette_search" => {
+            #[derive(Deserialize)]
+            struct A { query: String }
+            let A { query } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::palette_search(app.state(), query).await)
+        }
+        "presence_watching" => Err(HOST_ONLY.into()),
+        "presence_reading" => Err(HOST_ONLY.into()),
+        "presence_clear" => Err(HOST_ONLY.into()),
+        "stop_external" => Err(HOST_ONLY.into()),
+        "choose_program" => Err(HOST_ONLY.into()),
+        "playlists" => to_json(crate::commands::playlists::playlists(app.state()).await),
+        "save_playlist" => {
+            #[derive(Deserialize)]
+            struct A { playlist: Playlist }
+            let A { playlist } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::playlists::save_playlist(app.state(), playlist).await)
+        }
+        "delete_playlist" => {
+            #[derive(Deserialize)]
+            struct A { id: i64 }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::playlists::delete_playlist(app.state(), id).await)
+        }
+        "play_playlist" => {
+            #[derive(Deserialize)]
+            struct A { id: i64, index: Option<usize> }
+            let A { id, index } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::playlists::play_playlist(app.clone(), app.state(), id, index).await)
+        }
+        "playlist_next" => to_json(crate::commands::playlists::playlist_next(app.clone()).await),
+        "remote_status" => Err(HOST_ONLY.into()),
+        "remote_set_password" => Err(HOST_ONLY.into()),
+        "party_state" => to_json(crate::commands::remote::party_state(app.state()).await),
+        "party_start" => {
+            #[derive(Deserialize)]
+            struct A { host: String, session: PlaybackSession, position: f64 }
+            let A { host, session, position } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::remote::party_start(app.clone(), app.state(), host, session, position).await)
+        }
+        "party_sync" => {
+            #[derive(Deserialize)]
+            struct A { host: String, playing: bool, position: f64 }
+            let A { host, playing, position } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::remote::party_sync(app.clone(), app.state(), host, playing, position).await)
+        }
+        "party_stop" => {
+            #[derive(Deserialize)]
+            struct A { host: String }
+            let A { host } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::remote::party_stop(app.clone(), app.state(), host).await)
+        }
+        "debrid_set_key" => {
+            #[derive(Deserialize)]
+            struct A { provider: String, key: String }
+            let A { provider, key } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_set_key(app.state(), provider, key).await)
+        }
+        "debrid_clear_key" => {
+            #[derive(Deserialize)]
+            struct A { provider: String }
+            let A { provider } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_clear_key(app.state(), provider).await)
+        }
+        "debrid_account" => to_json(crate::commands::debrid::debrid_account(app.state()).await),
+        "debrid_list" => to_json(crate::commands::debrid::debrid_list(app.state()).await),
+        "debrid_delete" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_delete(app.state(), id).await)
+        }
+        "debrid_fetch" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_fetch(app.clone(), id).await)
+        }
+        "debrid_play" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64, candidate: StreamCandidate }
+            let A { media_id, episode, candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_play(app.clone(), app.state(), media_id, episode, candidate).await)
+        }
+        "debrid_download" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64, candidate: StreamCandidate }
+            let A { media_id, episode, candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_download(app.clone(), app.state(), media_id, episode, candidate).await)
+        }
+        "test_torrent_client" => {
+            #[derive(Deserialize)]
+            struct A { client: TorrentClient }
+            let A { client } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::clients::test_torrent_client(client).await)
+        }
+        "client_torrents" => to_json(crate::commands::clients::client_torrents(app.state()).await),
+        "send_to_client" => {
+            #[derive(Deserialize)]
+            struct A { media_id: Option<i64>, episode: Option<f64>, candidate: StreamCandidate }
+            let A { media_id, episode, candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::clients::send_to_client(app.clone(), app.state(), media_id, episode, candidate).await)
+        }
+        "client_action" => {
+            #[derive(Deserialize)]
+            struct A { hash: String, action: String }
+            let A { hash, action } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::clients::client_action(app.clone(), app.state(), hash, action).await)
+        }
+        "airing_schedule" => {
+            #[derive(Deserialize)]
+            struct A { from: i64, to: i64 }
+            let A { from, to } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::airing::airing_schedule(app.state(), from, to).await)
+        }
+        "behind_list" => to_json(crate::commands::airing::behind_list(app.state()).await),
+        "auto_rules" => to_json(crate::commands::airing::auto_rules(app.state()).await),
+        "save_auto_rule" => {
+            #[derive(Deserialize)]
+            struct A { rule: AutoRule }
+            let A { rule } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::airing::save_auto_rule(app.state(), rule).await)
+        }
+        "delete_auto_rule" => {
+            #[derive(Deserialize)]
+            struct A { id: i64 }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::airing::delete_auto_rule(app.state(), id).await)
+        }
+        "auto_history" => to_json(crate::commands::airing::auto_history(app.state()).await),
+        "check_airing_now" => to_json(crate::commands::airing::check_airing_now(app.state()).await),
+        "scan_local_library" => to_json(crate::commands::local::scan_local_library(app.clone()).await),
+        "is_scanning" => to_json(crate::commands::local::is_scanning(app.state()).await),
+        "local_library" => to_json(crate::commands::local::local_library(app.state()).await),
+        "local_files_for" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::local::local_files_for(app.state(), media_id).await)
+        }
+        "match_local_series" => {
+            #[derive(Deserialize)]
+            struct A { kind: MediaKind, series_key: String, media_id: Option<i64> }
+            let A { kind, series_key, media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::local::match_local_series(app.clone(), app.state(), kind, series_key, media_id).await)
+        }
+        "play_local_episode" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64 }
+            let A { media_id, episode } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::local::play_local_episode(app.clone(), media_id, episode).await)
+        }
+        "local_chapters" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::local::local_chapters(app.state(), media_id).await)
+        }
+        "auth_state" => to_json(crate::commands::auth::auth_state(app.state()).await),
+        "anilist_login" => Err(HOST_ONLY.into()),
+        "anilist_pin_url" => to_json(crate::commands::auth::anilist_pin_url(app.state()).await),
+        "anilist_set_token" => {
+            #[derive(Deserialize)]
+            struct A { token: String }
+            let A { token } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::auth::anilist_set_token(app.clone(), token).await)
+        }
+        "anilist_logout" => to_json(crate::commands::auth::anilist_logout(app.clone(), app.state()).await),
+        "sync_now" => to_json(crate::commands::auth::sync_now(app.clone(), app.state()).await),
+        "list_downloads" => to_json(crate::commands::downloads::list_downloads(app.state()).await),
+        "list_torrents" => to_json(crate::commands::downloads::list_torrents(app.state()).await),
+        "add_torrent" => {
+            #[derive(Deserialize)]
+            struct A { url: String, file_hint: Option<String>, media_id: Option<i64>, episode: Option<f64> }
+            let A { url, file_hint, media_id, episode } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloads::add_torrent(app.state(), url, file_hint, media_id, episode).await)
+        }
+        "torrent_action" => {
+            #[derive(Deserialize)]
+            struct A { id: usize, action: String }
+            let A { id, action } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloads::torrent_action(app.state(), id, action).await)
+        }
+        "delete_download" => {
+            #[derive(Deserialize)]
+            struct A { id: String, delete_file: bool }
+            let A { id, delete_file } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloads::delete_download(app.state(), id, delete_file).await)
+        }
+        "retry_download" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloads::retry_download(app.state(), id).await)
+        }
+        "open_downloads_folder" => Err(HOST_ONLY.into()),
+        "list_extensions" => to_json(crate::commands::extensions::list_extensions(app.state()).await),
+        "install_extension_url" => {
+            #[derive(Deserialize)]
+            struct A { url: String }
+            let A { url } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::extensions::install_extension_url(app.state(), url).await)
+        }
+        "install_extension_file" => Err(HOST_ONLY.into()),
+        "uninstall_extension" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::extensions::uninstall_extension(app.state(), id).await)
+        }
+        "toggle_extension" => {
+            #[derive(Deserialize)]
+            struct A { id: String, enabled: bool }
+            let A { id, enabled } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::extensions::toggle_extension(app.state(), id, enabled).await)
+        }
+        "reload_extensions" => to_json(crate::commands::extensions::reload_extensions(app.state()).await),
+        "repo_index" => {
+            #[derive(Deserialize)]
+            struct A { url: Option<String> }
+            let A { url } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::extensions::repo_index(app.state(), url).await)
+        }
+        "get_settings" => to_json(crate::commands::settings::get_settings(app.state()).await),
+        "save_settings" => {
+            #[derive(Deserialize)]
+            struct A { settings: Settings }
+            let A { settings } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::settings::save_settings(app.clone(), app.state(), settings).await)
+        }
+        "export_data" => Err(HOST_ONLY.into()),
+        "import_data" => Err(HOST_ONLY.into()),
+        "clear_page_cache" => to_json(crate::commands::settings::clear_page_cache(app.state()).await),
+        "detect_encoder" => to_json(crate::commands::settings::detect_encoder(app.state()).await),
+        "check_update" => to_json(crate::commands::settings::check_update(app.clone()).await),
+        "install_update" => to_json(crate::commands::settings::install_update(app.clone()).await),
+        "app_info" => to_json(crate::commands::settings::app_info(app.clone(), app.state()).await),
+        "choose_folder" => Err(HOST_ONLY.into()),
+        "page_cache_size" => to_json(crate::commands::settings::page_cache_size(app.state()).await),
+        "choose_background" => Err(HOST_ONLY.into()),
+        "clear_background" => to_json(crate::commands::settings::clear_background(app.state()).await),
+        other => Err(format!("Unknown command: {other}")),
+    }
+}

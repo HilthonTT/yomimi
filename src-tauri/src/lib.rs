@@ -1,5 +1,11 @@
+mod airing;
 mod commands;
+mod clients;
+mod debrid;
 mod error;
+mod external;
+mod presence;
+mod remote;
 mod state;
 mod sync;
 mod token;
@@ -37,6 +43,7 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
@@ -62,6 +69,20 @@ pub fn run() {
 
             sync::spawn(handle.clone());
             worker::spawn(handle.clone());
+            airing::spawn(handle.clone());
+            remote::forward_events(&handle);
+            let h = handle.clone();
+            tauri::async_runtime::spawn(async move { remote::apply(&h).await });
+            clients::spawn(handle.clone());
+            let h = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let local = h.state::<AppState>().settings().await.local;
+                if local.scan_on_startup && !(local.anime_dirs.is_empty() && local.manga_dirs.is_empty())
+                    && let Err(e) = commands::local::scan(&h).await
+                {
+                    tracing::warn!("library scan failed: {e:#}");
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -95,6 +116,48 @@ pub fn run() {
             commands::library::set_progress,
             commands::library::remove_entry,
             commands::library::palette_search,
+            commands::player::presence_watching,
+            commands::player::presence_reading,
+            commands::player::presence_clear,
+            commands::player::stop_external,
+            commands::player::choose_program,
+            commands::playlists::playlists,
+            commands::playlists::save_playlist,
+            commands::playlists::delete_playlist,
+            commands::playlists::play_playlist,
+            commands::playlists::playlist_next,
+            commands::remote::remote_status,
+            commands::remote::remote_set_password,
+            commands::remote::party_state,
+            commands::remote::party_start,
+            commands::remote::party_sync,
+            commands::remote::party_stop,
+            commands::debrid::debrid_set_key,
+            commands::debrid::debrid_clear_key,
+            commands::debrid::debrid_account,
+            commands::debrid::debrid_list,
+            commands::debrid::debrid_delete,
+            commands::debrid::debrid_fetch,
+            commands::debrid::debrid_play,
+            commands::debrid::debrid_download,
+            commands::clients::test_torrent_client,
+            commands::clients::client_torrents,
+            commands::clients::send_to_client,
+            commands::clients::client_action,
+            commands::airing::airing_schedule,
+            commands::airing::behind_list,
+            commands::airing::auto_rules,
+            commands::airing::save_auto_rule,
+            commands::airing::delete_auto_rule,
+            commands::airing::auto_history,
+            commands::airing::check_airing_now,
+            commands::local::scan_local_library,
+            commands::local::is_scanning,
+            commands::local::local_library,
+            commands::local::local_files_for,
+            commands::local::match_local_series,
+            commands::local::play_local_episode,
+            commands::local::local_chapters,
             commands::auth::auth_state,
             commands::auth::anilist_login,
             commands::auth::anilist_pin_url,
@@ -126,6 +189,8 @@ pub fn run() {
             commands::settings::app_info,
             commands::settings::choose_folder,
             commands::settings::page_cache_size,
+            commands::settings::choose_background,
+            commands::settings::clear_background,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build yomimi");

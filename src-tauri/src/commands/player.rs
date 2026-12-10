@@ -18,19 +18,17 @@ pub async fn close_session(state: State<'_, AppState>, id: String) -> Result<()>
 
 /// Saves where the user is. Past 85% the episode counts as watched.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn save_position(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    media_id: i64,
-    episode: f64,
-    position: f64,
-    duration: f64,
-) -> Result<Option<LibraryEntry>> {
+pub async fn save_position(app: AppHandle, media_id: i64, episode: f64, position: f64, duration: f64) -> Result<Option<LibraryEntry>> {
+    Ok(record_position(&app, media_id, episode, position, duration).await?)
+}
+
+pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, position: f64, duration: f64) -> anyhow::Result<Option<LibraryEntry>> {
+    let state = app.state::<AppState>();
     let entry = state.store.entry(media_id).await?;
     let progress = entry.as_ref().map(|e| e.progress).unwrap_or(0.0);
     if duration > 0.0 && position / duration >= 0.85 {
         if episode > progress {
-            let media = super::anime::summary(&state, media_id).await?;
+            let media = super::anime::summary(&state, media_id).await.map_err(|e| anyhow::anyhow!(e.0))?;
             let e = state.store.set_progress(&media, episode, None).await?;
             let _ = app.emit("library-changed", ());
             return Ok(Some(e));
@@ -41,12 +39,12 @@ pub async fn save_position(
         if entry.is_some() {
             state.store.set_position(media_id, Some(position)).await?;
         } else {
-            let media = super::anime::summary(&state, media_id).await?;
+            let media = super::anime::summary(&state, media_id).await.map_err(|e| anyhow::anyhow!(e.0))?;
             state.store.set_progress(&media, progress, Some(position)).await?;
             let _ = app.emit("library-changed", ());
         }
     }
-    Ok(state.store.entry(media_id).await?)
+    state.store.entry(media_id).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -74,4 +72,46 @@ pub async fn is_fullscreen(app: AppHandle) -> Result<bool> {
 #[tauri::command]
 pub async fn media_server(state: State<'_, AppState>) -> Result<MediaServer> {
     Ok(MediaServer { base: state.hub.base().to_string() })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn presence_watching(state: State<'_, AppState>, media_id: i64, episode: f64, position: f64, duration: f64, paused: bool) -> Result<()> {
+    if let Some(m) = state.store.cached_media(media_id).await? {
+        state.presence.watching(&state.settings().await, &m, episode, position, duration, paused);
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn presence_reading(state: State<'_, AppState>, media_id: i64, chapter: f64, page: usize, pages: usize) -> Result<()> {
+    if let Some(m) = state.store.cached_media(media_id).await? {
+        state.presence.reading(&state.settings().await, &m, chapter, page, pages);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn presence_clear(state: State<'_, AppState>) -> Result<()> {
+    state.presence.clear();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn stop_external(state: State<'_, AppState>) -> Result<()> {
+    crate::external::stop(&state);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn choose_program(app: AppHandle) -> Result<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file();
+    if cfg!(windows) {
+        dialog = dialog.add_filter("Program", &["exe"]);
+    }
+    dialog.pick_file(move |p| {
+        let _ = tx.send(p.and_then(|p| p.into_path().ok()));
+    });
+    Ok(rx.await.ok().flatten().map(|p| p.to_string_lossy().into_owned()))
 }

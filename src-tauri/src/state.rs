@@ -36,6 +36,15 @@ pub struct AppState {
     pub token: RwLock<Option<String>>,
     pub viewer: RwLock<Option<Viewer>>,
     pub downloads_wake: tokio::sync::Notify,
+    pub scanning: std::sync::atomic::AtomicBool,
+    pub airing: RwLock<std::collections::HashMap<i64, yomimi_core::AiringStatus>>,
+    pub airing_wake: tokio::sync::Notify,
+    pub first_seen: std::sync::Mutex<std::collections::HashMap<(i64, i64), i64>>,
+    pub presence: crate::presence::Presence,
+    pub external: std::sync::Mutex<Option<crate::external::Running>>,
+    pub queue: std::sync::Mutex<Option<crate::external::Queue>>,
+    pub client: tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
+    pub remote: crate::remote::Remote,
 }
 
 impl AppState {
@@ -110,6 +119,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let tools = Tools { ffmpeg: sidecar("ffmpeg"), ffprobe: sidecar("ffprobe") };
     tracing::info!("ffmpeg: {}", tools.ffmpeg.display());
     let hub = Arc::new(MediaHub::new(tools, torrents, pages));
+    *hub.background.write().unwrap() = settings.appearance.background.as_ref().map(|n| data.join(n));
     hub.set_encoder(settings.hw_encoder.clone()).await;
     yomimi_media::server::start(hub.clone()).await?;
 
@@ -125,5 +135,14 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         token: RwLock::new(token),
         viewer: RwLock::new(None),
         downloads_wake: tokio::sync::Notify::new(),
+        scanning: Default::default(),
+        airing: Default::default(),
+        airing_wake: tokio::sync::Notify::new(),
+        first_seen: Default::default(),
+        presence: crate::presence::Presence::new(),
+        external: Default::default(),
+        queue: Default::default(),
+        client: Default::default(),
+        remote: Default::default(),
     })
 }
