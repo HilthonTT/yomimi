@@ -252,6 +252,8 @@ pub struct Settings {
     pub debrid: DebridSettings,
     pub remote: RemoteAccess,
     pub dns: Dns,
+    pub downloads: crate::DownloadSettings,
+    pub mangadex: crate::MangaDexSettings,
 }
 
 impl Default for Settings {
@@ -284,6 +286,8 @@ impl Default for Settings {
             debrid: DebridSettings::default(),
             remote: RemoteAccess::default(),
             dns: Dns::default(),
+            downloads: crate::DownloadSettings::default(),
+            mangadex: crate::MangaDexSettings::default(),
         }
     }
 }

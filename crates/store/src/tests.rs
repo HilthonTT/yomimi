@@ -1,5 +1,5 @@
 use super::*;
-use yomimi_core::Title;
+use yomimi_core::{DownloadSettings, Grouping, JobItem, OutputFormat, Title};
 
 fn manga(id: i64, chapters: Option<i64>) -> MediaSummary {
     MediaSummary {
@@ -74,15 +74,89 @@ async fn remote_import_keeps_unsynced_local_changes() {
     assert_eq!(s.search_library("Manga 2").await.unwrap().len(), 1);
 }
 
+fn item(id: &str, n: f64) -> JobItem {
+    JobItem { chapter_id: id.into(), number: n, title: None, group: Some("G".into()), volume: Some("1".into()), language: None }
+}
+
 #[tokio::test]
 async fn download_queue_round_trip() {
     let s = Store::in_memory().await.unwrap();
-    s.queue_download("a", Some(1), "Ch 1", 1.0, "src", "c1", "/tmp/a.cbz").await.unwrap();
-    let (d, src, ch) = s.next_queued().await.unwrap().unwrap();
-    assert_eq!((d.state.as_str(), src.as_str(), ch.as_str()), ("active", "src", "c1"));
+    let opts = DownloadSettings { format: OutputFormat::Epub, ..Default::default() };
+    let items = [item("c1", 1.0), item("c2", 2.0), item("c3", 2.5)];
+    s.queue_job(&NewJob {
+        id: "a", media_id: Some(1), title: "Series", series: "Series", source_id: "builtin:mangadex",
+        path: "/tmp/a.epub", kind: Grouping::Bundle, volume: None, items: &items, options: &opts,
+    })
+    .await
+    .unwrap();
+    let single = [item("c9", 9.0)];
+    s.queue_job(&NewJob {
+        id: "b", media_id: Some(1), title: "Series", series: "Series", source_id: "src",
+        path: "/tmp/b.cbz", kind: Grouping::Chapter, volume: None, items: &single, options: &DownloadSettings::default(),
+    })
+    .await
+    .unwrap();
+
+    let job = s.next_queued().await.unwrap().unwrap();
+    assert_eq!(job.download.id, "a");
+    assert_eq!(job.download.state, "active");
+    assert_eq!(job.source_id, "builtin:mangadex");
+    assert_eq!(job.items, items);
+    assert_eq!(job.options.format, OutputFormat::Epub);
+    assert_eq!((job.download.kind, job.download.format, job.download.items), (Grouping::Bundle, OutputFormat::Epub, 3));
+    assert_eq!(job.download.label, "Ch 1-2.5");
+
+    s.set_job_progress("a", 1, Some(2.0), 4, Some(10)).await.unwrap();
+    let d = s.download("a").await.unwrap().unwrap();
+    assert_eq!((d.items_done, d.current, d.pages_done, d.pages_total), (1, Some(2.0), 4, Some(10)));
+
+    assert!(s.pause_download("b").await.unwrap());
     assert!(s.next_queued().await.unwrap().is_none());
-    s.update_download("a", "done", 20, Some(20), None).await.unwrap();
-    assert!(s.downloaded_chapter(1, 1.0).await.unwrap().is_some());
+    s.requeue_download("b").await.unwrap();
+    assert_eq!(s.next_queued().await.unwrap().unwrap().download.id, "b");
+
+    s.finish_job("a", "done", None).await.unwrap();
+    let d = s.download("a").await.unwrap().unwrap();
+    assert_eq!((d.state.as_str(), d.items_done, d.current), ("done", 3, None));
+    assert_eq!(s.downloaded_numbers(1).await.unwrap(), [1.0, 2.0, 2.5]);
+    let (job, index) = s.downloaded_item(1, 2.5).await.unwrap().unwrap();
+    assert_eq!((job.download.id.as_str(), index), ("a", 2));
+
+    assert!(s.pause_download("b").await.unwrap());
+    s.finish_job("b", "done", None).await.unwrap();
+    assert_eq!(s.download("b").await.unwrap().unwrap().state, "paused");
+}
+
+#[tokio::test]
+async fn old_download_rows_still_work() {
+    let s = Store::in_memory().await.unwrap();
+    sqlx::query(
+        "INSERT INTO downloads (id, media_id, title, unit, source_id, chapter_id, path, state, bytes_done, bytes_total, created_at)
+         VALUES ('old', 7, 'Chapter 3: Hi', 3, 'ext', 'c3', '/tmp/old.cbz', 'done', 20, 20, 1)",
+    )
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    let d = s.download("old").await.unwrap().unwrap();
+    assert_eq!((d.format, d.kind, d.items, d.chapter), (OutputFormat::Cbz, Grouping::Chapter, 1, 3.0));
+    assert_eq!(d.label, "Ch 3");
+    assert_eq!(d.series, None);
+    let job = s.job("old").await.unwrap().unwrap();
+    assert_eq!(job.items[0].chapter_id, "c3");
+    assert_eq!(job.options, DownloadSettings::default());
+    assert_eq!(s.downloaded_numbers(7).await.unwrap(), [3.0]);
+    assert_eq!(s.downloaded_item(7, 3.0).await.unwrap().unwrap().1, 0);
+    assert!(s.downloaded_item(7, 4.0).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn settings_without_download_options_load() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_value("settings", r#"{"language":"fr"}"#).await.unwrap();
+    let st = s.settings().await.unwrap();
+    assert_eq!(st.language, "fr");
+    assert_eq!(st.downloads, DownloadSettings::default());
+    assert_eq!(st.mangadex.languages, "en");
 }
 
 #[tokio::test]

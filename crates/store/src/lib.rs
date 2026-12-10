@@ -11,8 +11,8 @@ use anyhow::Context;
 use sqlx::Row;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteRow};
 use yomimi_core::{
-    LibraryEntry, ListStatus, MangaDownload, MediaDetails, MediaKind, MediaSummary, ReaderPrefs,
-    Settings, SourceLink,
+    DownloadSettings, Grouping, JobItem, LibraryEntry, ListStatus, MangaDownload, MediaDetails, MediaKind,
+    MediaSummary, OutputFormat, ReaderPrefs, Settings, SourceLink, num_str, range_label,
 };
 
 pub use local::ScannedRow;
@@ -22,6 +22,28 @@ pub fn now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DownloadJob {
+    pub download: MangaDownload,
+    pub source_id: String,
+    pub volume: Option<String>,
+    pub items: Vec<JobItem>,
+    pub options: DownloadSettings,
+}
+
+pub struct NewJob<'a> {
+    pub id: &'a str,
+    pub media_id: Option<i64>,
+    pub title: &'a str,
+    pub series: &'a str,
+    pub source_id: &'a str,
+    pub path: &'a str,
+    pub kind: Grouping,
+    pub volume: Option<&'a str>,
+    pub items: &'a [JobItem],
+    pub options: &'a DownloadSettings,
 }
 
 #[derive(Clone)]
@@ -393,84 +415,144 @@ impl Store {
 
     // ---- manga downloads ---------------------------------------------------
 
-    const DOWNLOAD_SELECT: &'static str =
-        "SELECT id, media_id, title, unit, path, state, bytes_done, bytes_total, error FROM downloads";
+    const DOWNLOAD_SELECT: &'static str = "SELECT id, media_id, title, unit, path, state, bytes_done, bytes_total, error,
+         format, kind, series, volume, items, options, items_done, current, source_id, chapter_id FROM downloads";
 
-    fn download_row(r: &SqliteRow) -> anyhow::Result<MangaDownload> {
-        Ok(MangaDownload {
+    fn job_row(r: &SqliteRow) -> anyhow::Result<DownloadJob> {
+        let unit: f64 = r.try_get(3)?;
+        let title: String = r.try_get(2)?;
+        let kind = Grouping::parse(&r.try_get::<String, _>(10)?);
+        let volume: Option<String> = r.try_get(12)?;
+        let source_id: Option<String> = r.try_get(17)?;
+        let items: Vec<JobItem> = match r.try_get::<Option<String>, _>(13)? {
+            Some(json) => serde_json::from_str(&json)?,
+            None => vec![JobItem {
+                chapter_id: r.try_get::<Option<String>, _>(18)?.unwrap_or_default(),
+                number: unit,
+                title: title.split_once(": ").map(|(_, t)| t.to_string()),
+                group: None,
+                volume: None,
+                language: None,
+            }],
+        };
+        let options: DownloadSettings = match r.try_get::<Option<String>, _>(14)? {
+            Some(json) => serde_json::from_str(&json)?,
+            None => DownloadSettings::default(),
+        };
+        let chapters: Vec<f64> = items.iter().map(|i| i.number).collect();
+        let label = match kind {
+            Grouping::Chapter => format!("Ch {}", num_str(unit)),
+            Grouping::Bundle => format!("Ch {}", range_label(&chapters)),
+            Grouping::Volume => format!("Vol. {}", volume.as_deref().unwrap_or("?")),
+        };
+        let download = MangaDownload {
             id: r.try_get(0)?,
             media_id: r.try_get(1)?,
-            title: r.try_get(2)?,
-            chapter: r.try_get(3)?,
+            title,
+            chapter: unit,
             path: r.try_get(4)?,
             state: r.try_get(5)?,
             pages_done: r.try_get::<Option<i64>, _>(6)?.unwrap_or(0),
             pages_total: r.try_get(7)?,
             error: r.try_get(8)?,
-        })
+            format: OutputFormat::parse(&r.try_get::<String, _>(9)?),
+            kind,
+            items: items.len() as i64,
+            items_done: r.try_get(15)?,
+            current: r.try_get(16)?,
+            chapters,
+            source_id: source_id.clone(),
+            series: r.try_get(11)?,
+            label,
+        };
+        Ok(DownloadJob { download, source_id: source_id.unwrap_or_default(), volume, items, options })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub async fn queue_download(
-        &self,
-        id: &str,
-        media_id: Option<i64>,
-        title: &str,
-        chapter: f64,
-        source_id: &str,
-        chapter_id: &str,
-        path: &str,
-    ) -> anyhow::Result<()> {
+    fn download_row(r: &SqliteRow) -> anyhow::Result<MangaDownload> {
+        Ok(Self::job_row(r)?.download)
+    }
+
+    pub async fn queue_job(&self, job: &NewJob<'_>) -> anyhow::Result<()> {
+        let first = job.items.first().context("a download needs at least one chapter")?;
         sqlx::query(
-            "INSERT INTO downloads (id, media_id, title, unit, source_id, chapter_id, path, state, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?)",
+            "INSERT INTO downloads (id, media_id, title, unit, source_id, chapter_id, path, state, created_at,
+               kind, format, series, volume, items, options)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(id)
-        .bind(media_id)
-        .bind(title)
-        .bind(chapter)
-        .bind(source_id)
-        .bind(chapter_id)
-        .bind(path)
+        .bind(job.id)
+        .bind(job.media_id)
+        .bind(job.title)
+        .bind(first.number)
+        .bind(job.source_id)
+        .bind(&first.chapter_id)
+        .bind(job.path)
         .bind(now())
+        .bind(job.kind.as_str())
+        .bind(job.options.format.as_str())
+        .bind(job.series)
+        .bind(job.volume)
+        .bind(serde_json::to_string(job.items)?)
+        .bind(serde_json::to_string(job.options)?)
         .execute(&self.pool)
         .await?;
         Ok(())
     }
 
     pub async fn downloads(&self) -> anyhow::Result<Vec<MangaDownload>> {
-        let sql = format!("{} ORDER BY created_at DESC", Self::DOWNLOAD_SELECT);
+        let sql = format!("{} ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
         let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
         rows.iter().map(Self::download_row).collect()
     }
 
     pub async fn download(&self, id: &str) -> anyhow::Result<Option<MangaDownload>> {
+        Ok(self.job(id).await?.map(|j| j.download))
+    }
+
+    pub async fn job(&self, id: &str) -> anyhow::Result<Option<DownloadJob>> {
         let sql = format!("{} WHERE id = ?", Self::DOWNLOAD_SELECT);
         let row = sqlx::query(&sql).bind(id).fetch_optional(&self.pool).await?;
-        row.as_ref().map(Self::download_row).transpose()
+        row.as_ref().map(Self::job_row).transpose()
     }
 
-    /// The finished download for a chapter, used to read offline.
-    pub async fn downloaded_chapter(&self, media_id: i64, chapter: f64) -> anyhow::Result<Option<MangaDownload>> {
-        let sql = format!(
-            "{} WHERE media_id = ? AND unit = ? AND state = 'done' LIMIT 1",
-            Self::DOWNLOAD_SELECT
-        );
-        let row = sqlx::query(&sql).bind(media_id).bind(chapter).fetch_optional(&self.pool).await?;
-        row.as_ref().map(Self::download_row).transpose()
+    pub async fn downloaded_numbers(&self, media_id: i64) -> anyhow::Result<Vec<f64>> {
+        let sql = format!("{} WHERE media_id = ? AND state = 'done'", Self::DOWNLOAD_SELECT);
+        let rows = sqlx::query(&sql).bind(media_id).fetch_all(&self.pool).await?;
+        let mut out = vec![];
+        for r in &rows {
+            out.extend(Self::job_row(r)?.download.chapters);
+        }
+        out.sort_by(f64::total_cmp);
+        out.dedup();
+        Ok(out)
     }
 
-    /// Claims the oldest queued download and returns (download, source_id, chapter_id).
-    pub async fn next_queued(&self) -> anyhow::Result<Option<(MangaDownload, String, String)>> {
-        let row: Option<(String, String, String)> = sqlx::query_as(
-            "UPDATE downloads SET state = 'active'
-             WHERE id = (SELECT id FROM downloads WHERE state = 'queued' ORDER BY created_at LIMIT 1)
-             RETURNING id, source_id, chapter_id",
+    pub async fn downloaded_item(&self, media_id: i64, chapter: f64) -> anyhow::Result<Option<(DownloadJob, usize)>> {
+        let sql = format!("{} WHERE media_id = ? AND state = 'done' ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
+        let rows = sqlx::query(&sql).bind(media_id).fetch_all(&self.pool).await?;
+        let mut found = None;
+        for r in &rows {
+            let job = Self::job_row(r)?;
+            if let Some(i) = job.items.iter().position(|it| it.number == chapter) {
+                let single = job.items.len() == 1;
+                found = Some((job, i));
+                if single {
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    pub async fn next_queued(&self) -> anyhow::Result<Option<DownloadJob>> {
+        let row: Option<(String,)> = sqlx::query_as(
+            "UPDATE downloads SET state = 'active', error = NULL
+             WHERE id = (SELECT id FROM downloads WHERE state = 'queued' ORDER BY created_at, rowid LIMIT 1)
+             RETURNING id",
         )
         .fetch_optional(&self.pool)
         .await?;
-        let Some((id, source, chapter)) = row else { return Ok(None) };
-        Ok(self.download(&id).await?.map(|d| (d, source, chapter)))
+        let Some((id,)) = row else { return Ok(None) };
+        self.job(&id).await
     }
 
     pub async fn update_download(
@@ -490,6 +572,63 @@ impl Store {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    pub async fn set_job_progress(
+        &self,
+        id: &str,
+        items_done: i64,
+        current: Option<f64>,
+        pages_done: i64,
+        pages_total: Option<i64>,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE downloads SET items_done = ?, current = ?, bytes_done = ?, bytes_total = ? WHERE id = ? AND state = 'active'",
+        )
+        .bind(items_done)
+        .bind(current)
+        .bind(pages_done)
+        .bind(pages_total)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn finish_job(&self, id: &str, state: &str, error: Option<&str>) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE downloads SET state = ?, error = ?, current = NULL,
+               items_done = CASE WHEN ? = 'done' THEN COALESCE(json_array_length(items), 1) ELSE items_done END,
+               bytes_done = CASE WHEN ? = 'done' THEN COALESCE(bytes_total, bytes_done) ELSE bytes_done END
+             WHERE id = ? AND state = 'active'",
+        )
+        .bind(state)
+        .bind(error)
+        .bind(state)
+        .bind(state)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn requeue_download(&self, id: &str) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE downloads SET state = 'queued', error = NULL, bytes_done = 0, bytes_total = NULL, items_done = 0, current = NULL
+             WHERE id = ? AND state != 'active'",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn pause_download(&self, id: &str) -> anyhow::Result<bool> {
+        let res = sqlx::query("UPDATE downloads SET state = 'paused', current = NULL WHERE id = ? AND state IN ('queued', 'active')")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected() > 0)
     }
 
     pub async fn requeue_interrupted(&self) -> anyhow::Result<()> {

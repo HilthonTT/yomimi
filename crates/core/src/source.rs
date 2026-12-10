@@ -22,6 +22,8 @@ pub struct Chapter {
     pub group: Option<String>,
     #[serde(default)]
     pub date: Option<String>,
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,6 +78,8 @@ pub struct ExtensionInfo {
     pub version: String,
     pub enabled: bool,
     pub error: Option<String>,
+    #[serde(default)]
+    pub builtin: bool,
 }
 
 /// One entry in an extension repository's `index.json`.

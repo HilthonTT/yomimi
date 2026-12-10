@@ -170,6 +170,24 @@ pub struct MangaDownload {
     pub pages_done: i64,
     pub pages_total: Option<i64>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub format: crate::OutputFormat,
+    #[serde(default)]
+    pub kind: crate::Grouping,
+    #[serde(default)]
+    pub items: i64,
+    #[serde(default)]
+    pub items_done: i64,
+    #[serde(default)]
+    pub current: Option<f64>,
+    #[serde(default)]
+    pub chapters: Vec<f64>,
+    #[serde(default)]
+    pub source_id: Option<String>,
+    #[serde(default)]
+    pub series: Option<String>,
+    #[serde(default)]
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
