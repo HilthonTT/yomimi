@@ -235,6 +235,7 @@ const steps = [
 .home {
   max-width: 1152px;
   margin: 0 auto;
+  overflow-x: clip;
   padding: 0 24px 96px;
 }
 .hero {
@@ -295,7 +296,7 @@ h1 span {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
 }
 .stage {
   display: grid;
@@ -341,25 +342,32 @@ h1 span {
 }
 .dots {
   display: flex;
-  gap: 8px;
 }
 .dots button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+}
+.dots button::before {
+  content: "";
   width: 8px;
   height: 8px;
-  padding: 0;
   border-radius: 999px;
   background: var(--vp-c-divider);
   transition:
     width 0.3s ease,
     background-color 0.3s ease;
 }
-.dots button.on {
+.dots button.on::before {
   width: 24px;
   background: var(--vp-c-brand-1);
 }
 .dots button:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 @media (prefers-reduced-motion: reduce) {
   .layer,
@@ -533,6 +541,10 @@ h1 span {
   }
   .banner.active {
     transform: none;
+  }
+  .actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
   }
   .banner img {
     border-radius: 16px;

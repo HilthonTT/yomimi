@@ -256,3 +256,74 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media (max-width: 640px) {
+  .yb-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .yb-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .yb-tabs [role="tab"] {
+    flex: none;
+    min-height: 40px;
+    scroll-snap-align: center;
+    white-space: nowrap;
+  }
+
+  .vp-doc table.yb-stack,
+  .vp-doc table.yb-stack tbody,
+  .vp-doc table.yb-stack tr,
+  .vp-doc table.yb-stack td {
+    display: block;
+    width: 100%;
+  }
+
+  .vp-doc table.yb-stack {
+    border: 0;
+  }
+
+  .vp-doc table.yb-stack thead {
+    display: none;
+  }
+
+  .vp-doc table.yb-stack tr {
+    margin-bottom: 12px;
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--vp-c-bg-soft);
+  }
+
+  .vp-doc table.yb-stack td {
+    position: relative;
+    padding: 10px 14px 10px calc(7.5em + 26px);
+    border: 0;
+    border-top: 1px solid var(--vp-c-divider);
+  }
+
+  .vp-doc table.yb-stack td:first-child {
+    border-top: 0;
+    font-weight: 600;
+    color: var(--vp-c-text-1);
+  }
+
+  .vp-doc table.yb-stack td::before {
+    content: attr(data-label);
+    position: absolute;
+    top: 11px;
+    left: 14px;
+    width: 7.5em;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--vp-c-text-2);
+  }
+}
