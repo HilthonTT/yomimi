@@ -8938,6 +8938,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "reqwest 0.12.28",
+ "roxmltree",
  "serde",
  "serde_json",
  "tokio",

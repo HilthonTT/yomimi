@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Feed</title>
+    <item>
+      <title><![CDATA[[Grp] Sample Show - 05 [720p].mkv]]></title>
+      <link>https://files.example/abc.torrent</link>
+      <description><![CDATA[<a href="https://files.example/abc.torrent">Torrent Link</a> | <a href="magnet:?xt=urn:btih:ABCDEF&amp;tr=udp://tracker.example:80">Magnet Link</a><br />Size: 350.5MB<br />Authorized: N/A]]></description>
+    </item>
+    <item>
+      <title>[Grp] Sample Show - 04 [720p].mkv</title>
+      <link>https://files.example/def.torrent</link>
+      <description><![CDATA[Size: 340MB]]></description>
+    </item>
+  </channel>
+</rss>

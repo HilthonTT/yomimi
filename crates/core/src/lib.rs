@@ -7,6 +7,7 @@ pub mod local;
 pub mod media;
 pub mod player;
 pub mod ranges;
+pub mod release;
 pub mod settings;
 pub mod source;
 
@@ -16,5 +17,6 @@ pub use local::*;
 pub use media::*;
 pub use player::*;
 pub use ranges::*;
+pub use release::*;
 pub use settings::*;
 pub use source::*;

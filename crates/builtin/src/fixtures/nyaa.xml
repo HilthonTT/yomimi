@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:nyaa="https://nyaa.si/xmlns/nyaa" version="2.0">
+  <channel>
+    <title>Feed</title>
+    <item>
+      <title>[Grp] Sample Show - 05 (1080p) [ABCD1234].mkv</title>
+      <link>https://feed.example/download/101.torrent</link>
+      <guid isPermaLink="true">https://feed.example/view/101</guid>
+      <nyaa:seeders>120</nyaa:seeders>
+      <nyaa:leechers>8</nyaa:leechers>
+      <nyaa:infoHash>0123456789abcdef0123456789abcdef01234567</nyaa:infoHash>
+      <nyaa:size>1.4 GiB</nyaa:size>
+    </item>
+    <item>
+      <title>[Grp] Sample Show - 06 (1080p) [EF567890].mkv</title>
+      <link>https://feed.example/download/102.torrent</link>
+      <nyaa:seeders>90</nyaa:seeders>
+      <nyaa:size>1.3 GiB</nyaa:size>
+    </item>
+    <item>
+      <title>[Other] Sample Show (01-12) [BD 720p] [Batch]</title>
+      <link>https://feed.example/download/103.torrent</link>
+      <nyaa:seeders>0</nyaa:seeders>
+      <nyaa:size>8.2 GiB</nyaa:size>
+    </item>
+    <item>
+      <title>[Hash] Sample Show - 05 [480p]</title>
+      <nyaa:infoHash>89abcdef0123456789abcdef0123456789abcdef</nyaa:infoHash>
+      <nyaa:seeders>3</nyaa:seeders>
+      <nyaa:size>200 MiB</nyaa:size>
+    </item>
+  </channel>
+</rss>

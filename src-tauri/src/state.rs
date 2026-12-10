@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::RwLock;
 use yomimi_anilist::AniList;
 use yomimi_builtin::Builtins;
-use yomimi_core::{MangaSource, Settings, Viewer};
+use yomimi_core::{AnimeSource, MangaSource, MediaKind, Settings, Viewer};
 use yomimi_media::pages::PageCache;
 use yomimi_media::{MediaHub, Tools, TorrentEngine};
 use yomimi_sources::Registry;
@@ -65,6 +65,20 @@ impl AppState {
             return Ok(self.builtins.get(id)?);
         }
         Ok(self.sources.get(id)?)
+    }
+
+    pub async fn anime_sources(&self) -> Vec<(String, String, Arc<dyn AnimeSource>)> {
+        let sites = self.settings().await.torrent_search.sites;
+        let mut out: Vec<(String, String, Arc<dyn AnimeSource>)> = self
+            .sources
+            .enabled(MediaKind::Anime)
+            .into_iter()
+            .map(|e| (e.id.clone(), e.name.clone(), e as Arc<dyn AnimeSource>))
+            .collect();
+        for s in yomimi_builtin::torrents::sources(&sites, &self.http) {
+            out.push((s.id().to_string(), s.name().to_string(), Arc::new(s)));
+        }
+        out
     }
 
     pub fn source_name(&self, id: &str) -> String {

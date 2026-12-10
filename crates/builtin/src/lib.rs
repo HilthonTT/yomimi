@@ -1,5 +1,6 @@
 pub mod limiter;
 pub mod mangadex;
+pub mod torrents;
 
 use std::collections::HashSet;
 use std::sync::{Arc, RwLock};

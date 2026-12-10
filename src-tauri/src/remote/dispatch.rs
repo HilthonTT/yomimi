@@ -39,6 +39,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id, episode } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::anime::find_streams(app.state(), media_id, episode).await)
         }
+        "test_torrent_site" => {
+            #[derive(Deserialize)]
+            struct A { site: TorrentSite }
+            let A { site } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::test_torrent_site(app.state(), site).await)
+        }
         "play_episode" => {
             #[derive(Deserialize)]
             struct A { media_id: i64, episode: f64, candidate: StreamCandidate }

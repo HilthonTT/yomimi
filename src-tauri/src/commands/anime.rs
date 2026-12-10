@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 use yomimi_core::{
-    AnimeSource, Browse, EpisodeQuery, MediaDetails, MediaKind, MediaSummary, PlaybackSession, SkipTimes,
-    StreamCandidate, StreamKind, StreamResults,
+    Browse, EpisodeQuery, MediaDetails, MediaKind, MediaSummary, PlaybackSession, ReleasePrefs, SkipTimes,
+    StreamCandidate, StreamKind, StreamResults, TorrentSite, rank,
 };
 use yomimi_media::Input;
 
@@ -95,23 +95,35 @@ pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64)
 #[tauri::command(rename_all = "snake_case")]
 pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f64) -> Result<Vec<StreamResults>> {
     let query = episode_query(&state, media_id, episode).await?;
-    let sources = state.sources.enabled(MediaKind::Anime);
+    let sources = state.anime_sources().await;
     if sources.is_empty() {
-        return err("No anime extensions are installed. Add one in Settings → Extensions.");
+        return err("No torrent sites or anime extensions yet. Add a site in Settings → Playback → Torrent sites, or an extension in Settings → Extensions.");
     }
-    let futures = sources.into_iter().map(|ext| {
+    let settings = state.settings().await;
+    let prefs = ReleasePrefs::new(&settings.preferred_resolution, &settings.torrent_search);
+    let futures = sources.into_iter().map(|(id, name, source)| {
         let q = query.clone();
+        let prefs = prefs.clone();
         async move {
-            let res = AnimeSource::episode(ext.as_ref(), &q).await;
-            let (mut candidates, error) = match res {
+            let (mut candidates, error) = match source.episode(&q).await {
                 Ok(c) => (c, None),
                 Err(e) => (vec![], Some(format!("{e:#}"))),
             };
-            candidates.sort_by_key(|c| std::cmp::Reverse(c.seeders.unwrap_or(-1)));
-            StreamResults { source_id: ext.id.clone(), source_name: ext.name.clone(), candidates, error }
+            rank(&mut candidates, &prefs);
+            StreamResults { source_id: id, source_name: name, candidates, error }
         }
     });
     Ok(futures::future::join_all(futures).await)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn test_torrent_site(state: State<'_, AppState>, site: TorrentSite) -> Result<usize> {
+    let source = yomimi_builtin::torrents::SiteSource::new(&site, state.http.clone())?;
+    let items = source.search("").await?;
+    if items.is_empty() {
+        return err(format!("{} answered, but its feed was empty.", source.name()));
+    }
+    Ok(items.len())
 }
 
 pub(crate) async fn resume_point(state: &AppState, media_id: i64, episode: f64) -> anyhow::Result<Option<f64>> {

@@ -254,6 +254,7 @@ pub struct Settings {
     pub dns: Dns,
     pub downloads: crate::DownloadSettings,
     pub mangadex: crate::MangaDexSettings,
+    pub torrent_search: crate::TorrentSearch,
 }
 
 impl Default for Settings {
@@ -288,6 +289,7 @@ impl Default for Settings {
             dns: Dns::default(),
             downloads: crate::DownloadSettings::default(),
             mangadex: crate::MangaDexSettings::default(),
+            torrent_search: crate::TorrentSearch::default(),
         }
     }
 }

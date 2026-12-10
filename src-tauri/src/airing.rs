@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
-use yomimi_core::{AnimeSource, AutoRule, ListStatus, MediaKind, MediaSummary, StreamCandidate, StreamKind};
+use yomimi_core::{AutoRule, ListStatus, MediaKind, MediaSummary, ReleasePrefs, StreamCandidate, StreamKind, rank};
 use yomimi_store::now;
 
 use crate::AppState;
@@ -129,20 +129,20 @@ fn is_hls(c: &StreamCandidate) -> bool {
 async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &MediaSummary, episode: f64) -> anyhow::Result<String> {
     let query = crate::commands::anime::episode_query(state, rule.media_id, episode).await.map_err(|e| anyhow::anyhow!(e.0))?;
     let sources: Vec<_> = state
-        .sources
-        .enabled(MediaKind::Anime)
+        .anime_sources()
+        .await
         .into_iter()
-        .filter(|s| rule.source_id.as_deref().is_none_or(|id| id == s.id))
+        .filter(|(id, _, _)| rule.source_id.as_deref().is_none_or(|want| want == id))
         .collect();
     if sources.is_empty() {
-        anyhow::bail!("No anime extension is available for this rule.");
+        anyhow::bail!("No torrent site or anime extension is available for this rule.");
     }
     let mut errors = vec![];
     let mut candidates = vec![];
-    for ext in sources {
-        match AnimeSource::episode(ext.as_ref(), &query).await {
+    for (_, name, source) in sources {
+        match source.episode(&query).await {
             Ok(list) => candidates.extend(list),
-            Err(e) => errors.push(format!("{}: {e:#}", ext.name)),
+            Err(e) => errors.push(format!("{name}: {e:#}")),
         }
     }
     let mut ok: Vec<StreamCandidate> = candidates
@@ -150,14 +150,15 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
         .filter(|c| rule.accepts(&c.title, c.resolution.as_deref()))
         .filter(|c| !(c.kind == StreamKind::Direct && is_hls(c)))
         .collect();
-    ok.sort_by_key(|c| (c.kind == StreamKind::Direct, std::cmp::Reverse(c.seeders.unwrap_or(-1))));
+    let settings = state.settings().await;
+    rank(&mut ok, &ReleasePrefs::new(&settings.preferred_resolution, &settings.torrent_search));
+    ok.sort_by_key(|c| c.kind == StreamKind::Direct);
     let Some(pick) = ok.into_iter().next() else {
         if errors.is_empty() {
             anyhow::bail!("No release matched the rule's filters.");
         }
         anyhow::bail!("No release matched the rule's filters ({}).", errors.join("; "));
     };
-    let settings = state.settings().await;
     let client = settings.torrent_client;
     match pick.kind {
         StreamKind::Magnet if settings.debrid.enabled() && settings.debrid.use_for_auto => {
