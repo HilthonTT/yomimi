@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
-use yomimi_core::{Browse, LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Viewer};
+use yomimi_core::{AiringEpisode, AiringStatus, Browse, LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Viewer};
 
 pub use model::{RawMedia, to_details, to_summary};
 
@@ -107,6 +107,44 @@ impl AniList {
     pub async fn details(&self, id: i64, token: Option<&str>) -> anyhow::Result<MediaDetails> {
         let data = self.gql(&queries::DETAILS, json!({ "id": id }), token).await?;
         model::to_details(&data["Media"])
+    }
+
+    pub async fn schedule(&self, from: i64, to: i64, adult: bool) -> anyhow::Result<Vec<AiringEpisode>> {
+        let mut out = vec![];
+        for page in 1..=10 {
+            let data = self.gql(&queries::SCHEDULE, json!({ "from": from, "to": to, "page": page }), None).await?;
+            for s in data["Page"]["airingSchedules"].as_array().into_iter().flatten() {
+                if !adult && s["media"]["isAdult"].as_bool() == Some(true) {
+                    continue;
+                }
+                let (Some(episode), Some(airing_at)) = (s["episode"].as_i64(), s["airingAt"].as_i64()) else { continue };
+                out.push(AiringEpisode { media: model::to_summary(&s["media"])?, episode, airing_at });
+            }
+            if data["Page"]["pageInfo"]["hasNextPage"].as_bool() != Some(true) {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn airing(&self, ids: &[i64]) -> anyhow::Result<Vec<(MediaSummary, AiringStatus)>> {
+        let mut out = vec![];
+        for chunk in ids.chunks(50) {
+            let data = self.gql(&queries::AIRING, json!({ "ids": chunk, "page": 1 }), None).await?;
+            for m in data["Page"]["media"].as_array().into_iter().flatten() {
+                let summary = model::to_summary(m)?;
+                let next = &m["nextAiringEpisode"];
+                let next_episode = next["episode"].as_i64();
+                let latest_aired = match next_episode {
+                    Some(n) => Some(n - 1).filter(|n| *n > 0),
+                    None if summary.status.as_deref() == Some("FINISHED") => summary.episodes,
+                    None => None,
+                };
+                let status = AiringStatus { media_id: summary.id, latest_aired, next_episode, next_airing_at: next["airingAt"].as_i64() };
+                out.push((summary, status));
+            }
+        }
+        Ok(out)
     }
 
     pub async fn viewer(&self, token: &str) -> anyhow::Result<Viewer> {

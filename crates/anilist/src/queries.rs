@@ -61,3 +61,27 @@ pub static USER_LIST: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| 
 pub const SAVE_ENTRY: &str = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $score: Float) {
   SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, score: $score) { id }
 }";
+
+pub static SCHEDULE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($from: Int, $to: Int, $page: Int) {
+          Page(page: $page, perPage: 50) {
+            pageInfo { hasNextPage }
+            airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
+              episode airingAt media { {FIELDS} }
+            }
+          }
+        }"
+    )
+});
+
+pub static AIRING: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($ids: [Int], $page: Int) {
+          Page(page: $page, perPage: 50) {
+            pageInfo { hasNextPage }
+            media(id_in: $ids, type: ANIME) { {FIELDS} nextAiringEpisode { episode airingAt } }
+          }
+        }"
+    )
+});
