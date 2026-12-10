@@ -36,7 +36,7 @@ pub fn Local() -> impl IntoView {
             scanning.set(true);
         }
     });
-    ipc::on_event("scan-progress", move |p| {
+    ipc::on_event_scoped("scan-progress", move |p| {
         if let Ok(p) = serde_wasm_bindgen::from_value::<ScanProgress>(p) {
             let done = p.stage == "done";
             scanning.set(!done);

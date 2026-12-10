@@ -51,28 +51,28 @@ pub fn Downloads() -> impl IntoView {
     let refresh = move || {
         leptos::task::spawn_local(async move {
             match ipc::list_torrents().await {
-                Ok(l) if torrents.get_untracked().as_ref() != Some(&l) => torrents.set(Some(l)),
+                Ok(l) if torrents.try_get_untracked().flatten().as_ref() != Some(&l) => torrents.set(Some(l)),
                 Ok(_) => {}
                 Err(e) => leptos::logging::warn!("torrents: {e}"),
             }
             match ipc::list_downloads().await {
-                Ok(l) if manga.get_untracked().as_ref() != Some(&l) => manga.set(Some(l)),
+                Ok(l) if manga.try_get_untracked().flatten().as_ref() != Some(&l) => manga.set(Some(l)),
                 Ok(_) => {}
                 Err(e) => leptos::logging::warn!("downloads: {e}"),
             }
-            if tab.get_untracked() == Tab::Debrid {
+            if tab.try_get_untracked() == Some(Tab::Debrid) {
                 let n = debrid_tick.get_value();
                 debrid_tick.set_value(n + 1);
                 if n.is_multiple_of(5) {
                     let res = ipc::debrid_list().await;
-                    if debrid.get_untracked().as_ref() != Some(&res) {
+                    if debrid.try_get_untracked().flatten().as_ref() != Some(&res) {
                         debrid.set(Some(res));
                     }
                 }
             }
-            if tab.get_untracked() == Tab::Client {
+            if tab.try_get_untracked() == Some(Tab::Client) {
                 let res = ipc::client_torrents().await;
-                if client.get_untracked().as_ref() != Some(&res) {
+                if client.try_get_untracked().flatten().as_ref() != Some(&res) {
                     client.set(Some(res));
                 }
             }

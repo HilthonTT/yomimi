@@ -43,7 +43,7 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
         if first.is_some() {
             leptos::task::spawn_local(async move {
                 if let Ok(e) = ipc::library_entry(media_id).await
-                    && entry.get_untracked() != e
+                    && entry.try_get_untracked().is_some_and(|cur| cur != e)
                 {
                     entry.set(e);
                 }
@@ -639,7 +639,10 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             let Some(l) = link.get_untracked() else { return };
             let e = entry.get_untracked();
             let start_page = e
-                .filter(|e| all.get(index).is_some_and(|c| c.number > e.progress))
+                .filter(|e| {
+                    let next = all.iter().map(|c| c.number).filter(|n| *n > e.progress).fold(f64::INFINITY, f64::min);
+                    all.get(index).is_some_and(|c| c.number == next)
+                })
                 .and_then(|e| e.position);
             reader.set(Some(ReaderState {
                 media_id: Some(media_id),

@@ -205,7 +205,7 @@ fn Calendar() -> impl IntoView {
 fn AutoDownload() -> impl IntoView {
     let toast = toasts();
     let version = RwSignal::new(0u32);
-    ipc::on_event("auto-download-changed", move |_| version.update(|v| *v += 1));
+    ipc::on_event_scoped("auto-download-changed", move |_| version.update(|v| *v += 1));
     let rules = LocalResource::new(move || {
         version.track();
         ipc::auto_rules()

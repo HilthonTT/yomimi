@@ -137,6 +137,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     let pages = move || info().map(|c| c.pages).unwrap_or(0);
     let url = move |c: &ReaderChapter, i: usize| format!("{}/page/{}/{i}", c.base, c.key);
     let strip_mode = move || prefs.with_untracked(|p| p.mode == ReaderMode::Strip);
+    let mode = Memo::new(move |_| prefs.with(|p| p.mode));
 
     let open_index = move |i: usize| {
         let list = chapters.get_value();
@@ -392,12 +393,22 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         }
     };
     let scrolled_to_start = StoredValue::new(false);
+    let resumed = StoredValue::new(false);
     Effect::new(move |_| {
-        if !prefs_loaded.get() || prefs.get().mode != ReaderMode::Strip || info().is_none() || scrolled_to_start.get_value() {
+        if !prefs_loaded.get() || info().is_none() {
+            return;
+        }
+        if mode.get() != ReaderMode::Strip {
+            scrolled_to_start.set_value(false);
+            return;
+        }
+        if scrolled_to_start.get_value() {
             return;
         }
         scrolled_to_start.set_value(true);
         let cp = checkpoint.get_untracked();
+        let p = page.get_untracked();
+        let cp = if cp.floor() as usize == p { cp } else { p as f64 };
         request_animation_frame(move || {
             if let Some(el) = strip.get_untracked()
                 && let Some(child) = el.children().item(cp.floor() as u32)
@@ -407,7 +418,8 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                     pending_restore.set_value(Some(cp));
                 }
             }
-            if resume_scroll {
+            if resume_scroll && resumed.try_get_value() == Some(false) {
+                resumed.set_value(true);
                 start_scroll();
             }
         });
@@ -682,7 +694,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 Some(Ok(c)) => {
                     let c2 = c.clone();
                     let chapter_end = chapter_end.clone();
-                    match prefs.get().mode {
+                    match mode.get() {
                         ReaderMode::Strip => view! {
                             <div node_ref=scroller class="h-full overflow-y-auto" on:scroll=on_strip_scroll on:wheel=move |_| interrupt() on:pointerdown=move |_| interrupt() on:click=move |_| poke_bar()>
                                 <div node_ref=strip class="flex flex-col pb-24">

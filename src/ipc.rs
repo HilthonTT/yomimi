@@ -13,6 +13,9 @@ extern "C" {
 
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "event"], catch)]
     async fn listen(event: &str, handler: &Closure<dyn FnMut(JsValue)>) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "event"], js_name = listen, catch)]
+    async fn listen_fn(event: &str, handler: &js_sys::Function) -> Result<JsValue, JsValue>;
 }
 
 #[wasm_bindgen(module = "/src/js/glue.js")]
@@ -29,6 +32,10 @@ extern "C" {
     async fn web_invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name = webListen)]
     fn web_listen(name: &str, cb: &Closure<dyn FnMut(JsValue)>);
+    #[wasm_bindgen(js_name = webListen)]
+    fn web_listen_fn(name: &str, cb: &js_sys::Function);
+    #[wasm_bindgen(js_name = webUnlisten)]
+    fn web_unlisten(name: &str, cb: &js_sys::Function);
     #[wasm_bindgen(js_name = webFullscreen)]
     async fn web_fullscreen(on: bool);
 }
@@ -69,6 +76,54 @@ pub fn on_event(name: &'static str, f: impl Fn(JsValue) + 'static) {
     wasm_bindgen_futures::spawn_local(async move {
         let _ = listen(name, &cb).await;
         cb.forget();
+    });
+}
+
+pub fn on_event_scoped(name: &'static str, f: impl Fn(JsValue) + 'static) {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    let cb = Closure::<dyn FnMut(JsValue)>::new(move |ev: JsValue| {
+        let payload = js_sys::Reflect::get(&ev, &"payload".into()).unwrap_or(JsValue::NULL);
+        f(payload)
+    });
+    let func: js_sys::Function = cb.as_ref().unchecked_ref::<js_sys::Function>().clone();
+    let holder = Rc::new(RefCell::new(Some(cb)));
+    let unlisten = Rc::new(RefCell::new(None::<js_sys::Function>));
+    let done = Rc::new(Cell::new(false));
+    if is_tauri() {
+        let (holder, unlisten, done, func) = (holder.clone(), unlisten.clone(), done.clone(), func.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let res = listen_fn(name, &func).await;
+            match res {
+                Ok(u) => {
+                    let u: js_sys::Function = u.unchecked_into();
+                    if done.get() {
+                        let _ = u.call0(&JsValue::NULL);
+                        holder.borrow_mut().take();
+                    } else {
+                        *unlisten.borrow_mut() = Some(u);
+                    }
+                }
+                Err(_) if done.get() => {
+                    holder.borrow_mut().take();
+                }
+                Err(_) => {}
+            }
+        });
+    } else {
+        web_listen_fn(name, &func);
+    }
+    let state = leptos::prelude::StoredValue::new_local((holder, unlisten, done, func));
+    leptos::prelude::on_cleanup(move || {
+        let Some((holder, unlisten, done, func)) = leptos::prelude::GetValue::try_get_value(&state) else { return };
+        done.set(true);
+        if !is_tauri() {
+            web_unlisten(name, &func);
+            holder.borrow_mut().take();
+        } else if let Some(u) = unlisten.borrow_mut().take() {
+            let _ = u.call0(&JsValue::NULL);
+            holder.borrow_mut().take();
+        }
     });
 }
 

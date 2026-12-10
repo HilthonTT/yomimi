@@ -135,7 +135,7 @@ fn AccountSection() -> impl IntoView {
         if tk.trim().is_empty() {
             return;
         }
-        leptos::task::spawn_local(async move {
+        leptos::task::spawn_local_scoped(async move {
             match ipc::anilist_set_token(&tk).await {
                 Ok(()) => {
                     token.set(String::new());
@@ -146,7 +146,7 @@ fn AccountSection() -> impl IntoView {
         });
     };
     let logout = move |_| {
-        leptos::task::spawn_local(async move {
+        leptos::task::spawn_local_scoped(async move {
             match ipc::anilist_logout().await {
                 Ok(()) => refresh_auth(),
                 Err(e) => toast.error(e),
@@ -244,7 +244,7 @@ fn PlaybackSection() -> impl IntoView {
     let encoder = setting(|s| s.hw_encoder.clone());
     let detect = move |_| {
         detecting.set(true);
-        leptos::task::spawn_local(async move {
+        leptos::task::spawn_local_scoped(async move {
             match ipc::detect_encoder().await {
                 Ok(e) => {
                     let label = e.clone().unwrap_or_else(|| "software (libx264)".into());
@@ -257,7 +257,7 @@ fn PlaybackSection() -> impl IntoView {
         });
     };
     let choose_dir = move |_| {
-        leptos::task::spawn_local(async move {
+        leptos::task::spawn_local_scoped(async move {
             match ipc::choose_folder().await {
                 Ok(Some(p)) => {
                     update_settings(move |s| s.download_dir = Some(p));
@@ -323,7 +323,7 @@ fn ExternalPlayerCard() -> impl IntoView {
         _ => {}
     };
     let browse = move |_| {
-        leptos::task::spawn_local(async move {
+        leptos::task::spawn_local_scoped(async move {
             match ipc::choose_program().await {
                 Ok(Some(p)) => update_settings(move |s| set_path(s, p)),
                 Ok(None) => {}

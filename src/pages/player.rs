@@ -190,6 +190,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let skip = RwSignal::new(None::<SkipTimes>);
     let next_loading = RwSignal::new(false);
     let hide_timer = StoredValue::new(0u32);
+    let seek_gen = StoredValue::new(0u32);
     let party = expect_context::<PartyCtx>().0;
     let guest = session.party;
     let hosting = {
@@ -216,12 +217,17 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         Callback::new(move |t: f64| {
             let (base, id, play_url) = (base.clone(), id.clone(), play_url.clone());
             buffering.set(true);
+            let n = seek_gen.get_value() + 1;
+            seek_gen.set_value(n);
             leptos::task::spawn_local(async move {
                 let start = ipc::fetch_json::<serde_json::Value>(&format!("{base}/seek/{id}?t={t:.3}"))
                     .await
                     .ok()
                     .and_then(|v| v["start"].as_f64())
                     .unwrap_or(t);
+                if seek_gen.try_get_value() != Some(n) {
+                    return;
+                }
                 offset.set(start);
                 current.set(0.0);
                 if let Some(r) = renderer.get_value() {
@@ -363,7 +369,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         hide_timer.set_value(n);
         set_timeout(
             move || {
-                if hide_timer.get_value() == n && playing.get_untracked() && menu.get_untracked().is_none() {
+                if hide_timer.try_get_value() == Some(n) && playing.get_untracked() && menu.get_untracked().is_none() {
                     controls.set(false);
                 }
             },
@@ -390,12 +396,13 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         let (subs_url, fonts_base) = (subs_url.clone(), fonts_base.clone());
         leptos::task::spawn_local(async move {
             let tr = track.get_untracked();
+            let cursor = sub_cursor.get_value();
             let url = match tr {
-                Some(id) => format!("{subs_url}?track={id}&cursor={}", sub_cursor.get_value()),
+                Some(id) => format!("{subs_url}?track={id}&cursor={cursor}"),
                 None => format!("{subs_url}?cursor=0"),
             };
             let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&url).await else { return };
-            if track.get_untracked() != tr {
+            if track.try_get_untracked() != Some(tr) || (tr.is_some() && sub_cursor.get_value() != cursor) {
                 return;
             }
             if snap.tracks != tracks.get_untracked() {
@@ -429,7 +436,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     sub_creating.set_value(true);
                     match subs_create(&v, &content, font_urls.clone(), offset.get_untracked()).await {
                         Ok(r) => {
-                            if track.get_untracked() == tr {
+                            if track.try_get_untracked() == Some(tr) {
                                 renderer.set_value(Some(r));
                             } else {
                                 subs_destroy(&r);
@@ -533,6 +540,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let key_handle = {
         window_event_listener(leptos::ev::keydown, move |e| {
             if e.ctrl_key() || e.meta_key() || e.alt_key() {
+                return;
+            }
+            if let Some(t) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                && (matches!(t.tag_name().as_str(), "SELECT" | "TEXTAREA")
+                    || (t.tag_name() == "INPUT" && !matches!(t.get_attribute("type").as_deref(), Some("range" | "checkbox"))))
+            {
                 return;
             }
             let handled = match e.key().as_str() {

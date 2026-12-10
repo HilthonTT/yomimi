@@ -34,7 +34,7 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         error.set(None);
         leptos::task::spawn_local(async move {
             let r = if q.trim().is_empty() { ipc::browse(kind, m, p).await } else { ipc::search_media(kind, &q).await };
-            if seq.get_value() != n {
+            if seq.try_get_value() != Some(n) {
                 return;
             }
             loading.set(false);

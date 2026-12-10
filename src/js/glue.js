@@ -116,6 +116,13 @@ export function webListen(name, cb) {
   openEvents();
 }
 
+export function webUnlisten(name, cb) {
+  const list = webListeners.get(name);
+  if (!list) return;
+  const i = list.indexOf(cb);
+  if (i >= 0) list.splice(i, 1);
+}
+
 export async function webFullscreen(on) {
   try {
     if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
