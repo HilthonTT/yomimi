@@ -7,21 +7,39 @@ description: Streams, torrents, seeding, subtitles, audio tracks, video conversi
 
 yomimi plays torrents while they download, direct video links and files on your disk. This page covers finding a stream, the built-in player and what happens behind it.
 
-To find streams you need an anime extension (see [Extensions](./extensions)), or video files in a [local folder](./local-files).
+To find streams you need a torrent site (see [Torrent sites](#torrent-sites)), an anime extension (see [Extensions](./extensions)), or video files in a [local folder](./local-files).
 
 ## Finding a stream
 
 1. Open an anime's details page and pick a source in the **Source** menu.
-2. Click an episode. yomimi asks the extension for that episode and lists what it found: magnet links, `.torrent` files or direct links, with seeders, size and resolution when the source provides them.
-3. Click **Play** next to a result.
+2. Click an episode. yomimi searches your torrent sites and asks your extensions for that episode, then lists what it found: magnet links, `.torrent` files or direct links, with seeders, size and resolution when the source provides them.
+3. Click **Play best release** to start the top result, or **Play** next to any result.
 
-Results are ranked using **Settings → Playback → Preferred resolution** (1080p by default). Next to each result you can also:
+Results are ranked in this order:
+
+1. Releases with no seeders go last.
+2. Releases in your **Preferred resolution** (1080p by default) come first.
+3. Releases from your **Preferred groups** come before other groups.
+4. Single episodes come before batches that hold a whole season.
+5. More seeders rank higher.
+
+Releases from your **Avoided groups** are hidden. Autoplay and auto-downloads use the same ranking. Next to each result you can also:
 
 - **Download** it without playing, to watch later.
 - **Send to** your torrent client, if you set one up (see [Torrent clients](#torrent-clients-and-debrid)).
 - **Download with** your debrid service, if you set one up.
 
 If the episode is in your [local library](./local-files), you can play the file from disk instead. **Local file** plays any video file you pick.
+
+## Torrent sites {#torrent-sites}
+
+yomimi can search torrent sites itself, so you don't need an extension to watch. It comes with no sites. Add sites you're allowed to use in **Settings → Playback → Torrent sites**:
+
+1. Choose the kind of feed the site serves: **Nyaa-style** or **Tokyo Toshokan-style**.
+2. Paste the site's address, for example `https://example.org`, and click **Add**.
+3. Click **Test** to check that yomimi can read the site's feed.
+
+yomimi searches every site that's switched on, using the title's romaji and English names with and without the episode number. It then keeps the releases for that episode, plus batches that cover it. Each site's results are listed under its name.
 
 ## Torrents
 

@@ -27,6 +27,7 @@ torrents while they download, and reads manga with paged, double-page or long-st
   - Library with statuses, scores and progress. Changes work offline and sync in the background.
 - **Anime**
   - Plays torrents while they download, or direct links and local files.
+  - Searches the torrent sites you add (Nyaa-style or Tokyo Toshokan-style feeds) and ranks releases by resolution, preferred groups and seeders. **Play best release** starts the top one.
   - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.

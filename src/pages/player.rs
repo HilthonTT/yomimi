@@ -4,7 +4,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use wasm_bindgen::prelude::*;
-use yomimi_core::{PlaybackSession, SkipTimes, StreamCandidate, StreamKind, SubtitleSnapshot, SubtitleTrack};
+use yomimi_core::{PlaybackSession, SkipTimes, SubtitleSnapshot, SubtitleTrack};
 
 use crate::app::{AppSettings, ExternalEnded, Immersive, PartyCtx, Playback, client_id};
 use crate::components::icons::Icon;
@@ -150,17 +150,6 @@ fn pick_default_track(tracks: &[SubtitleTrack]) -> Option<u64> {
         .or_else(|| tracks.iter().find(|t| eng(t) && !t.forced))
         .or(tracks.first())
         .map(|t| t.id)
-}
-
-/// Best candidate for auto-play: same resolution as preferred, then most seeders.
-fn best_candidate(groups: Vec<yomimi_core::StreamResults>, preferred: &str) -> Option<StreamCandidate> {
-    let mut all: Vec<StreamCandidate> = groups.into_iter().flat_map(|g| g.candidates).collect();
-    all.sort_by_key(|c| {
-        let res_ok = c.resolution.as_deref().is_some_and(|r| r.trim_end_matches('p') == preferred);
-        let dead = c.kind != StreamKind::Direct && c.seeders.unwrap_or(0) == 0;
-        (dead, !res_ok, std::cmp::Reverse(c.seeders.unwrap_or(0)))
-    });
-    all.into_iter().next()
 }
 
 #[component]
@@ -339,7 +328,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
             let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
             next_loading.set(true);
-            let preferred = settings.get_untracked().map(|s| s.preferred_resolution).unwrap_or_else(|| "1080".into());
+            let prefs = settings
+                .get_untracked()
+                .map(|s| yomimi_core::ReleasePrefs::new(&s.preferred_resolution, &s.torrent_search))
+                .unwrap_or_default();
             let prefer_local = settings.get_untracked().is_none_or(|s| s.local.prefer_local);
             leptos::task::spawn_local(async move {
                 let next = ep + 1.0;
@@ -347,7 +339,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 let res = match local {
                     Some(s) => Ok(s),
                     None => match ipc::find_streams(media, next).await {
-                        Ok(groups) => match best_candidate(groups, &preferred) {
+                        Ok(groups) => match yomimi_core::best_candidate(&groups, &prefs) {
                             Some(c) => ipc::play_episode(media, next, &c).await,
                             None => Err(t("details.no_streams").to_string()),
                         },

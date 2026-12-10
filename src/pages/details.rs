@@ -428,9 +428,31 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                 Some(Err(e)) => view! { <p class="py-3 text-sm text-muted">{e}</p> }.into_any(),
                 Some(Ok(groups)) => {
                     let any = groups.iter().any(|g| !g.candidates.is_empty());
+                    let prefs = settings
+                        .get_untracked()
+                        .map(|s| yomimi_core::ReleasePrefs::new(&s.preferred_resolution, &s.torrent_search))
+                        .unwrap_or_default();
+                    let best = yomimi_core::best_candidate(&groups, &prefs);
                     let play = play.clone();
                     view! {
                         <Show when=move || !any><p class="py-3 text-sm text-muted">{t("details.no_streams")}</p></Show>
+                        {best.map(|b| {
+                            let play = play.clone();
+                            let url = b.url.clone();
+                            view! {
+                                <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2">
+                                    <button class=BTN_PRIMARY disabled=move || starting.get().is_some() on:click={let b = b.clone(); move |_| play(b.clone())}>
+                                        {move || if starting.get().as_deref() == Some(url.as_str()) {
+                                            view! { <Spinner class="h-4 w-4"/> }.into_any()
+                                        } else {
+                                            view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
+                                        }}
+                                        {t("details.play_best")}
+                                    </button>
+                                    <p class="min-w-0 flex-1 truncate text-xs text-muted" title=b.title.clone()>{b.title.clone()}</p>
+                                </div>
+                            }
+                        })}
                         {move || starting.get().and(debrid_progress.get()).map(|p| view! {
                             <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
                                 <Spinner class="h-3.5 w-3.5"/>

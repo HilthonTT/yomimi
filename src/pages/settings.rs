@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use yomimi_core::{
     ACCENTS, ExtensionInfo, Grouping, MAX_CHAPTER_CONCURRENCY, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
-    ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings,
+    ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings, SiteKind, TorrentSite,
 };
 
 use crate::app::{AppSettings, Auth, refresh_auth};
@@ -294,6 +294,7 @@ fn PlaybackSection() -> impl IntoView {
                 </button>
             </Row>
         </Card>
+        <TorrentSitesCard/>
         <ExternalPlayerCard/>
         <TorrentClientCard/>
         <DebridCard/>
@@ -305,6 +306,97 @@ fn PlaybackSection() -> impl IntoView {
             <Row label="Upload limit">{limit_input(setting(|s| s.upload_limit_kbps), |s, v| s.upload_limit_kbps = v)}</Row>
             <Row label="Download folder" hint=Signal::derive(move || setting(|s| s.download_dir.clone()).get().unwrap_or_else(|| "Default (inside the app data folder)".into())).get_untracked()>
                 <button class=BTN on:click=choose_dir><Icon name="folder" class="h-4 w-4"/>"Change"</button>
+            </Row>
+        </Card>
+    }
+}
+
+#[component]
+fn TorrentSitesCard() -> impl IntoView {
+    let toast = toasts();
+    let sites = setting(|s| s.torrent_search.sites.clone());
+    let new_kind = RwSignal::new(SiteKind::Nyaa);
+    let new_url = RwSignal::new(String::new());
+    let testing = RwSignal::new(None::<usize>);
+    let add = move || {
+        let url = new_url.get_untracked().trim().to_string();
+        if url.is_empty() {
+            return;
+        }
+        let site = TorrentSite { kind: new_kind.get_untracked(), url, enabled: true };
+        if sites.get_untracked().iter().any(|s| s.host() == site.host()) {
+            toast.error("That site is already in the list.");
+            return;
+        }
+        new_url.set(String::new());
+        update_settings(move |s| s.torrent_search.sites.push(site));
+    };
+    let test = move |i: usize, site: TorrentSite| {
+        testing.set(Some(i));
+        leptos::task::spawn_local_scoped(async move {
+            match ipc::test_torrent_site(&site).await {
+                Ok(n) => toast.info(format!("{} works: {n} releases in its latest feed.", site.host())),
+                Err(e) => toast.error(e),
+            }
+            testing.set(None);
+        });
+    };
+    view! {
+        <Card title="Torrent sites" hint="Where yomimi looks for releases when you press Play on an episode. yomimi comes with no sites: add the address of a site you're allowed to use, with the kind of RSS feed it serves. Results from every site are ranked together, and Play best release starts the top one.">
+            {move || {
+                let list = sites.get();
+                if list.is_empty() {
+                    return view! { <p class="text-sm text-muted">"No sites yet."</p> }.into_any();
+                }
+                view! {
+                    <div class="-my-2 flex flex-col divide-y divide-border">
+                        {list.into_iter().enumerate().map(|(i, site)| {
+                            let enabled = site.enabled;
+                            let s2 = site.clone();
+                            view! {
+                                <div class="flex items-center gap-3 py-2">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm" title=site.url.clone()>{site.host()}</p>
+                                        <p class="text-xs text-faint">{site.kind.label()}</p>
+                                    </div>
+                                    <button class=BTN disabled=move || testing.get().is_some() on:click=move |_| test(i, s2.clone())>
+                                        {move || (testing.get() == Some(i)).then(|| view! { <Spinner class="h-4 w-4"/> })}
+                                        "Test"
+                                    </button>
+                                    <Toggle value=Signal::derive(move || enabled) on_change=Callback::new(move |v| update_settings(move |s| {
+                                        if let Some(site) = s.torrent_search.sites.get_mut(i) {
+                                            site.enabled = v;
+                                        }
+                                    }))/>
+                                    <button class=BTN_GHOST title="Remove" on:click=move |_| update_settings(move |s| {
+                                        if i < s.torrent_search.sites.len() {
+                                            s.torrent_search.sites.remove(i);
+                                        }
+                                    })>
+                                        <Icon name="trash" class="h-4 w-4"/>
+                                    </button>
+                                </div>
+                            }
+                        }).collect_view()}
+                    </div>
+                }.into_any()
+            }}
+            <div class="flex flex-wrap gap-2 border-t border-border pt-4">
+                <select class=SELECT on:change=move |e| new_kind.set(SiteKind::parse(&event_target_value(&e)))>
+                    {SiteKind::ALL.into_iter().map(|k| view! { <option value=k.as_str() selected=move || new_kind.get() == k>{k.label()}</option> }).collect_view()}
+                </select>
+                <input class=INPUT style="flex:1 1 14rem" placeholder="https://…" prop:value=move || new_url.get()
+                    on:input=move |e| new_url.set(event_target_value(&e))
+                    on:keydown=move |e| if e.key() == "Enter" { add() }/>
+                <button class=BTN_PRIMARY on:click=move |_| add()>"Add"</button>
+            </div>
+            <Row label="Preferred groups" hint="Release groups to pick first, comma separated.">
+                <input class=format!("{INPUT} w-48") prop:value=move || setting(|s| s.torrent_search.prefer_groups.clone()).get()
+                    on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.torrent_search.prefer_groups = v) }/>
+            </Row>
+            <Row label="Avoided groups" hint="Release groups to never show, comma separated.">
+                <input class=format!("{INPUT} w-48") prop:value=move || setting(|s| s.torrent_search.avoid_groups.clone()).get()
+                    on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.torrent_search.avoid_groups = v) }/>
             </Row>
         </Card>
     }

@@ -169,6 +169,10 @@ pub async fn find_streams(media_id: i64, episode: f64) -> Result<Vec<StreamResul
     call("find_streams", &json!({ "media_id": media_id, "episode": episode })).await
 }
 
+pub async fn test_torrent_site(site: &TorrentSite) -> Result<usize, String> {
+    call("test_torrent_site", &json!({ "site": site })).await
+}
+
 pub async fn play_episode(media_id: i64, episode: f64, candidate: &StreamCandidate) -> Result<PlaybackSession, String> {
     call("play_episode", &json!({ "media_id": media_id, "episode": episode, "candidate": candidate })).await
 }

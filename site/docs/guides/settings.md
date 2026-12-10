@@ -40,6 +40,16 @@ When you're logged out, this card has **Log in with AniList** and an **Access to
 | Skip intros automatically | Off | Skips openings using AniSkip timestamps when they exist. |
 | Video encoder | Auto | Only used when a video has to be converted for playback. **Detect** finds the best encoder that works on this computer. See [Video conversion](./watching#video-conversion). |
 
+### Torrent sites
+
+Where yomimi searches for releases. See [Torrent sites](./watching#torrent-sites).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Sites | None | Each site has a feed kind (Nyaa-style or Tokyo Toshokan-style), an address, a switch, **Test** and a remove button. |
+| Preferred groups | Empty | Release groups to rank first, comma separated. |
+| Avoided groups | Empty | Release groups whose releases are never shown, comma separated. |
+
 ### External player
 
 | Option | Default | Description |
