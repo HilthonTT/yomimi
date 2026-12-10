@@ -32,3 +32,9 @@ _site/
 # Python
 __pycache__/
 roadmap.md
+
+# Website (VitePress)
+node_modules/
+site/.vitepress/cache/
+site/.vitepress/dist/
+site/public/media/

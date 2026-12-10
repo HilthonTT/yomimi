@@ -1,0 +1,168 @@
+---
+title: Settings reference
+description: Every option in yomimi's Settings page, tab by tab, with defaults.
+---
+
+# Settings reference
+
+**Settings** is at the bottom of the rail. It has eight tabs: AniList, Appearance, Playback, Reader, Extensions, Remote access, Data and About. Changes are saved as soon as you make them.
+
+## AniList
+
+### Account
+
+When you're logged out, this card has **Log in with AniList** and an **Access token** field for pasting the token if the browser doesn't hand the login back. When you're logged in, it shows your name and avatar, how many changes are waiting to sync, **Sync now** and **Log out**. See [Connect AniList](../getting-started#connect-anilist).
+
+### API client
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Client ID | Empty, unless the build includes one | The ID of your AniList API client. Its redirect URL must be `yomimi://auth`. **Open AniList** opens the developer settings. |
+| Sync interval | 5 min | How often local changes are pushed to AniList: 1, 5, 15, 30 or 60 minutes. |
+
+## Appearance
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Accent colour | Indigo | Used for buttons, highlights and progress bars. Choose from indigo, violet, plum, crimson, red, orange, grass, teal and cyan. |
+| Background image | None | An image shown softly behind the app. It's copied into yomimi's data folder. **Remove** takes it away. |
+| Visibility | 25% | How strongly the background image shows through, from 5% to 80%. |
+| Blur | On | Blurs the background image. |
+
+## Playback
+
+### Playback
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Preferred resolution | 1080p | Used to rank streams and for autoplay: 2160p, 1080p, 720p or 480p. |
+| Autoplay next episode | On | Starts the next episode when one ends. |
+| Skip intros automatically | Off | Skips openings using AniSkip timestamps when they exist. |
+| Video encoder | Auto | Only used when a video has to be converted for playback. **Detect** finds the best encoder that works on this computer. See [Video conversion](./watching#video-conversion). |
+
+### External player
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Player | Built-in | Built-in, mpv, VLC or MPC-HC / MPC-BE. |
+| Program | Auto-detect | Path to the player. Leave empty to look in the usual install locations and your PATH. |
+| Web interface port | 13579 | MPC-HC only. Turn on **Options → Player → Web Interface** in MPC-HC so yomimi can read your progress. |
+
+### Torrent client
+
+Sends torrents to qBittorrent or Transmission instead of downloading them inside yomimi.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Client | None | None, qBittorrent or Transmission. |
+| Address | `http://127.0.0.1:8080` (qBittorrent), `http://127.0.0.1:9091` (Transmission) | Where the client's web interface listens. |
+| Username, Password | Empty | Leave the username empty if the client doesn't ask for one. |
+| Category | `yomimi` | yomimi only shows torrents in this category (label in Transmission). |
+| Save to | Client default | A folder as the client sees it. Use one of your [local library](./local-files) folders to have episodes show up there. |
+| Use for auto-downloads | On | Sends [auto-downloads](./downloads#schedule-and-auto-download) to the client. |
+| Rescan the local library when a download finishes | On | |
+
+**Test connection** checks the address and login.
+
+### Debrid
+
+A debrid service downloads torrents on its own servers and gives yomimi a direct link, so nothing is shared from your connection. It needs a paid account.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Service | None | None, Real-Debrid, TorBox or AllDebrid. |
+| API key | | Get it from your service's account page. It's kept in your system keychain. **Remove key** forgets it. |
+| Stream torrents through it | On | Plays magnet links from the service instead of downloading them peer-to-peer. |
+| Use for auto-downloads | Off | Sends auto-downloads to the service. |
+| Wait for uncached torrents | 1.5 minutes | How long to wait before giving up when you press play: 30 seconds, 1.5, 5 or 15 minutes. |
+
+### Discord
+
+Shows what you're watching or reading on your Discord profile. Discord has to be running on the same computer.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Rich Presence | Off | Turns the feature on. |
+| Show manga too | On | Also shows what you're reading. |
+| Application ID | Empty | From an application you create at discord.com/developers. Its name is what your profile shows. |
+
+### Torrents {#torrents}
+
+Seeding shares finished episodes back with other peers while yomimi is open.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Seed after downloading | On | Turn off to stop uploading once a download finishes. |
+| Keep files after watching | On | Off removes a torrent's files once you finish the episode. |
+| Download limit | Unlimited | In KB/s. |
+| Upload limit | Unlimited | In KB/s. |
+| Download folder | Inside the app data folder | Where torrents and manga chapters are saved. Used after a restart. |
+
+## Reader
+
+Defaults for titles you haven't customised. Changes made inside the reader are remembered per title. See [Reading manga](./reading).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Layout | Paged | Paged, Double page or Long strip. |
+| Fit | Fit height | Fit height, Fit width or Original size. |
+| Reading direction | Right to left | Right to left or Left to right. |
+| Auto-next chapter | On | At the end of a chapter, opens the next one after a 3-second countdown. |
+| Auto-scroll speed | 4 / 10 | Long strip only. Press <kbd>P</kbd> in the reader to start or stop. |
+
+## Extensions
+
+| Section | Description |
+| --- | --- |
+| Installed | Your extensions, with a switch to enable or disable each one and a button to uninstall it. Install from a URL or **From file**, and reload after editing files. |
+| Repository | The URL of a repository `index.json`. Its extensions are listed with **Install**, **Update** or **Installed**. |
+
+See [Extensions](./extensions).
+
+## Remote access {#remote-access}
+
+Use yomimi from a phone, tablet or another computer on the same network, in any browser. Everything still runs on this computer, which has to stay on.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Password | Not set | Required to sign in from another device. At least 6 characters. Changing it signs everyone out. |
+| Allow remote access | Off | Starts the server once a password is set. |
+| Port | 43210 | Change it if something else on this computer already uses it. |
+
+When it's running, the card lists the addresses to open on the other device. Only devices on your network can reach it, and your firewall may ask whether to allow yomimi.
+
+**Watch parties** are started from the player's menu. Everyone signed in to remote access gets a **Join** button and stays in sync with your playback. Guests can't pause or seek for everyone. They work with the built-in player only.
+
+## Data {#data}
+
+### General
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Language | English | English, Français or 日本語. The interface reloads to apply it. |
+| Show adult content | Off | Shows adult titles and repository entries marked as adult. |
+| Offline mode | Off | Only downloaded chapters and local files, with no network requests. |
+
+### Data
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Backup | | **Export** saves your library, progress, source links and settings as JSON. **Import** loads such a file. The AniList token is not included. |
+| Page cache | 2 GB | Manga pages kept on disk for faster re-reading: 512 MB, 1, 2, 4 or 8 GB. **Clear** empties it. |
+
+### Storage
+
+What yomimi keeps on this computer: saved chapters, page cache, other downloads and the database. **Clear cache**, **Clean up** for downloads whose files are gone, and deleting saved chapters per series. See [Storage manager](./downloads#storage-manager).
+
+### Network
+
+| Option | Default | Description |
+| --- | --- | --- |
+| DNS-over-HTTPS | System resolver | System resolver, Cloudflare (1.1.1.1), Google, AdGuard or Custom. Looks up sources and AniList over an encrypted connection, which gets around DNS blocking on some networks. If it fails, yomimi falls back to the system resolver. Torrents aren't affected. Restart yomimi after changing it. |
+| Server | | Custom only. A JSON DNS-over-HTTPS endpoint starting with `https://`, like `https://dns.example/resolve`. |
+
+**Test** resolves a name with the current choice and shows which resolver answered, how long it took and the addresses.
+
+## About
+
+Shows the version, **Check for updates**, and the paths yomimi uses: **Data**, **Downloads**, **ffmpeg** and the video **Encoder**.

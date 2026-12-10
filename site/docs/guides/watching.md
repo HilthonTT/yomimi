@@ -1,0 +1,98 @@
+---
+title: Watching anime
+description: Streams, torrents, seeding, subtitles, audio tracks, video conversion, skip intro and other player features.
+---
+
+# Watching anime
+
+yomimi plays torrents while they download, direct video links and files on your disk. This page covers finding a stream, the built-in player and what happens behind it.
+
+To find streams you need an anime extension (see [Extensions](./extensions)), or video files in a [local folder](./local-files).
+
+## Finding a stream
+
+1. Open an anime's details page and pick a source in the **Source** menu.
+2. Click an episode. yomimi asks the extension for that episode and lists what it found: magnet links, `.torrent` files or direct links, with seeders, size and resolution when the source provides them.
+3. Click **Play** next to a result.
+
+Results are ranked using **Settings → Playback → Preferred resolution** (1080p by default). Next to each result you can also:
+
+- **Download** it without playing, to watch later.
+- **Send to** your torrent client, if you set one up (see [Torrent clients](#torrent-clients-and-debrid)).
+- **Download with** your debrid service, if you set one up.
+
+If the episode is in your [local library](./local-files), you can play the file from disk instead. **Local file** plays any video file you pick.
+
+## Torrents
+
+When you play a torrent, yomimi downloads it inside the app and starts playback as soon as enough of the file is there. For batch torrents that hold a whole season, yomimi picks the file for your episode from the file names.
+
+Torrents and their progress are listed on the **Downloads** page under **Torrents**.
+
+### Seeding {#seeding}
+
+While a torrent is active and seeding is on, yomimi uploads the pieces you have to other peers. Seeding is **on by default** and only happens while yomimi is open. The Downloads page shows when it's active.
+
+Change this in **Settings → Playback → Torrents**:
+
+- **Seed after downloading:** turn it off to stop uploading once a download finishes.
+- **Upload limit** and **Download limit:** in KB/s. Leave empty for no limit.
+- **Keep files after watching:** on by default. Turn it off to remove a torrent's files once you finish the episode.
+- **Download folder:** where torrents are saved. The new folder is used after a restart.
+
+Copyright and file-sharing rules differ between countries. Read the [disclaimer](../disclaimer).
+
+## Direct links
+
+Extensions can also return plain HTTP video links. These play straight away, with any headers the extension asks for.
+
+## The player
+
+Move the mouse to show the controls. Click the video to play or pause, and double-click it to toggle fullscreen.
+
+Your position is saved every few seconds, and the episode resumes there next time. An episode counts as watched, and your progress moves forward, once you've seen 85% of it.
+
+### Subtitles and audio
+
+- The **Subtitles** menu lists the subtitle tracks in the file, **Off**, and **Load file…** to add your own `.ass`, `.ssa`, `.srt` or `.vtt` file. Press <kbd>S</kbd> to cycle through tracks.
+- ASS and SSA subtitles are rendered with their original styling and the fonts embedded in the video, using JASSUB.
+- The **Audio** menu switches between the audio tracks in the file, for example Japanese and English.
+
+### Skip intro and outro
+
+When [AniSkip](https://aniskip.com) has timestamps for an episode, a **Skip intro** or **Skip outro** button appears during the opening or ending. Turn on **Settings → Playback → Skip intros automatically** to skip openings without clicking.
+
+### Next episode
+
+Press <kbd>N</kbd> or click **Next episode** to move on. With **Settings → Playback → Autoplay next episode** on (the default), the next episode starts when the current one ends.
+
+## Video conversion {#video-conversion}
+
+The system webview can't play every video format. HEVC (H.265) and 10-bit H.264 are common examples in anime releases. yomimi checks each video with ffprobe, and when the webview can't decode it, converts it on the fly with a bundled ffmpeg. While it starts, the player shows **Converting video for playback** and the encoder it's using.
+
+yomimi tries encoders in this order and uses the first one that works: VideoToolbox (macOS), NVENC (NVIDIA), Quick Sync (Intel), AMF (AMD, Windows), VA-API (Linux), then the libx264 or OpenH264 software encoders. Software encoding works everywhere but uses more CPU.
+
+**Settings → Playback → Video encoder → Detect** checks which encoder works on your computer. **Settings → About → Paths** shows the ffmpeg in use and the detected encoder.
+
+## External players
+
+To use mpv, VLC or MPC-HC / MPC-BE instead of the built-in player, choose one in **Settings → Playback → External player**. yomimi looks in the usual install locations and your PATH, or you can point it at the program. It follows your progress and marks episodes watched when you finish them.
+
+For MPC-HC, turn on **Options → Player → Web Interface** in MPC-HC and enter its port (13579 by default) so yomimi can read your progress.
+
+## Torrent clients and debrid {#torrent-clients-and-debrid}
+
+You don't have to download torrents inside yomimi.
+
+- **Torrent client:** in **Settings → Playback → Torrent client**, choose qBittorrent or Transmission and enter its web interface address and login. Turn on the Web UI in qBittorrent, or remote access in Transmission, first. yomimi only shows torrents in its **Category** (`yomimi` by default). **Test connection** checks the settings.
+- **Debrid:** a debrid service (Real-Debrid, TorBox or AllDebrid) downloads torrents on its own servers and gives yomimi a direct link, so nothing is uploaded from your connection. It needs a paid account. Paste your API key in **Settings → Playback → Debrid**; it's kept in your system keychain. With **Stream torrents through it** on, magnet links play through the service.
+
+Both get their own tab on the **Downloads** page. See the [settings reference](./settings#playback) for every option.
+
+## Watch parties
+
+With [remote access](./settings#remote-access) on, you can start a watch party from the player. Everyone signed in to remote access gets a **Join** button and follows your playback. Guests can't pause or seek for everyone. Watch parties work with the built-in player only.
+
+## Shortcuts
+
+See [Keyboard shortcuts](./shortcuts#player).

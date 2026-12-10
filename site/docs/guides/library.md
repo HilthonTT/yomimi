@@ -1,0 +1,57 @@
+---
+title: Library and AniList sync
+description: How the yomimi library works, how progress is tracked and how it syncs with AniList.
+---
+
+# Library and AniList sync
+
+The library is your list of anime and manga, with a status and progress for each title. It lives in a local database, so it works with or without an AniList account. When you're logged in, it stays in sync with your AniList lists.
+
+## Adding and removing titles
+
+- On a title's details page, click **Add to library**. The title is added as **Planning**.
+- Starting to read or watch a title also adds it to the library.
+- To remove a title, open the status menu on its details page and choose **Remove from library**.
+
+## Status and progress
+
+Once a title is in your library, its details page shows a status menu and a progress counter.
+
+| Status | Meaning |
+| --- | --- |
+| Watching / Reading | You're currently on it |
+| Planning | You want to start it |
+| Completed | You've finished it |
+| Paused | On hold |
+| Dropped | You stopped |
+| Repeating | You're going through it again |
+
+Use the **−** and **+** buttons next to the status to change progress by one episode or chapter. The counter shows the total when it's known, for example `Ep 5 / 12`.
+
+Progress also moves forward on its own:
+
+- **Manga:** a chapter counts as read when you reach its last page.
+- **Anime:** an episode counts as watched once you've seen 85% of it.
+
+Progress only moves forward this way. Reading an older chapter again doesn't lower it. To go back, use **−**, or select chapters and choose **Mark unread** (see [Selecting chapters](./reading#selecting-chapters)).
+
+## The Library page
+
+**Library** in the rail shows every title in your library. Use the **All**, **Anime** and **Manga** tabs to filter by type, and the chips underneath to filter by status. Each chip shows how many titles have that status.
+
+## Syncing with AniList
+
+To connect your account, follow [Connect AniList](../getting-started#connect-anilist).
+
+When you're logged in:
+
+- Your AniList lists are pulled when you log in and each time yomimi starts.
+- Changes you make in yomimi are saved locally first, then pushed to AniList in the background on the **Sync interval** (1, 5, 15, 30 or 60 minutes; 5 by default) and when you close the app.
+- Changes made while you're offline wait until the next successful sync.
+- A title with changes that haven't reached AniList yet shows **● not synced yet** on its details page.
+
+**Settings → AniList** shows your account, how many changes are waiting to sync, a **Sync now** button that pushes and pulls straight away, and **Log out**.
+
+## Backups
+
+**Settings → Data → Backup** exports your library, progress, source links and settings to a JSON file, and imports them again. The AniList token isn't included in the export. See the [settings reference](./settings#data).

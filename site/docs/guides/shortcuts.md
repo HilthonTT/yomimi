@@ -1,0 +1,70 @@
+---
+title: Keyboard shortcuts
+description: Every keyboard shortcut and mouse gesture in yomimi's reader, player and the rest of the app.
+---
+
+# Keyboard shortcuts
+
+## Everywhere
+
+| Keys | Action |
+| --- | --- |
+| <kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>⌘</kbd> <kbd>K</kbd> on macOS | Search anime, manga and your library |
+| <kbd>Esc</kbd> | Close the search palette |
+
+## Reader {#reader}
+
+Shortcuts are ignored while you're typing in a field.
+
+| Keys | Action |
+| --- | --- |
+| <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> | Turn the page left or right. Follows the reading direction: in right-to-left mode, <kbd>←</kbd> goes forward. Paged and double-page modes. |
+| <kbd>Space</kbd> / <kbd>Shift</kbd> <kbd>Space</kbd> | Next or previous page. In long strip, scroll down or up by a screen. |
+| <kbd>PgDn</kbd> / <kbd>PgUp</kbd> | Next or previous page. In long strip, scroll down or up by a screen. |
+| <kbd>↓</kbd> <kbd>↑</kbd> | Scroll the long strip down or up |
+| <kbd>Home</kbd> / <kbd>End</kbd> | First or last page, or the top or bottom of the long strip |
+| <kbd>P</kbd> | Start or stop auto-scroll (long strip) |
+| <kbd>+</kbd> / <kbd>−</kbd> | Zoom in or out. In long strip, change the auto-scroll speed. |
+| <kbd>0</kbd> | Reset zoom |
+| <kbd>[</kbd> / <kbd>]</kbd> | Previous or next chapter |
+| <kbd>C</kbd> | Open or close the chapter panel |
+| <kbd>M</kbd> | Cycle the layout: paged, double page, long strip |
+| <kbd>F</kbd> | Toggle fullscreen |
+| <kbd>Tab</kbd> | Show or hide the toolbars |
+| <kbd>Esc</kbd> | Reset zoom, then close the menu or chapter panel, then leave fullscreen, then go back |
+
+| Mouse | Action |
+| --- | --- |
+| Click the left or right third of the page | Turn the page in that direction |
+| Double-click the page | Zoom in at that point, or reset the zoom |
+| <kbd>Ctrl</kbd> + mouse wheel | Zoom around the pointer |
+| Drag or use the mouse wheel while zoomed in | Pan the page |
+
+The reader's settings menu has the same list under **Shortcuts**.
+
+## Player {#player}
+
+| Keys | Action |
+| --- | --- |
+| <kbd>Space</kbd> or <kbd>K</kbd> | Play or pause |
+| <kbd>←</kbd> / <kbd>→</kbd> | Seek back or forward 5 seconds |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Volume up or down |
+| <kbd>M</kbd> | Mute or unmute |
+| <kbd>F</kbd> | Toggle fullscreen |
+| <kbd>Esc</kbd> | Leave fullscreen |
+| <kbd>S</kbd> | Cycle subtitle tracks |
+| <kbd>N</kbd> | Next episode |
+
+| Mouse | Action |
+| --- | --- |
+| Click the video | Play or pause |
+| Double-click the video | Toggle fullscreen |
+
+## Chapter list
+
+On a manga's details page:
+
+| Keys or mouse | Action |
+| --- | --- |
+| <kbd>Shift</kbd>-click or right-click a chapter | Start selecting chapters, with that one selected |
+| <kbd>Esc</kbd> | Leave selection mode |

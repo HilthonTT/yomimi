@@ -1,0 +1,17 @@
+{
+  "name": "yomimi-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "media": "node scripts/sync-media.mjs",
+    "dev": "npm run media && vitepress dev",
+    "build": "npm run media && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
