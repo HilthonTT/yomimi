@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>yomimi · anime and manga in one desktop app</title>
+    <meta
+      name="description"
+      content="A fast, open-source desktop app to watch anime and read manga, with AniList sync, styled subtitles and a reader built for manga."
+    />
+    <meta name="theme-color" content="#111113" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="yomimi" />
+    <meta
+      property="og:description"
+      content="Watch anime and read manga in one open-source desktop app, with AniList sync."
+    />
+    <meta
+      property="og:image"
+      content="https://hilthontt.github.io/yomimi/media/brand/banner.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="media/brand/mark-flat.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="#top"
+        ><img
+          src="media/brand/mark-flat.svg"
+          alt=""
+          width="28"
+          height="28"
+        />yomimi</a
+      >
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+        <a
+          class="gh"
+          href="https://github.com/HilthonTT/yomimi"
+          aria-label="GitHub"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path
+              d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.3-1.7-1.3-1.7-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+            />
+          </svg>
+        </a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="glow" aria-hidden="true"></div>
+        <img
+          class="hero-logo"
+          src="media/brand/mark.svg"
+          alt=""
+          width="88"
+          height="88"
+        />
+        <h1>Watch anime. Read manga.<br /><span>One app.</span></h1>
+        <p class="lead">
+          yomimi is a fast, open-source desktop app with AniList sync, styled
+          subtitles and a reader built for manga.
+        </p>
+        <div class="cta">
+          <a class="btn primary" id="hero-download" href="#download">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16" />
+            </svg>
+            <span>Download</span>
+          </a>
+          <a class="btn" href="https://github.com/HilthonTT/yomimi"
+            >View on GitHub</a
+          >
+        </div>
+        <p class="fine">
+          <span id="version"></span>Windows · macOS · Linux · Free and open
+          source
+        </p>
+        <figure class="window hero-shot">
+          <div class="titlebar"><i></i><i></i><i></i></div>
+          <img
+            src="media/screenshots/home.png"
+            alt="yomimi home screen with trending anime and Continue watching"
+            width="1440"
+            height="900"
+          />
+        </figure>
+      </section>
+
+      <section id="features" class="section">
+        <h2>Everything in one place</h2>
+        <p class="sub">
+          Your list, your shows and your manga, without juggling a browser, a
+          torrent client, a video player and a reader.
+        </p>
+        <div class="grid">
+          <article class="card">
+            <div class="icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 4h16v12H4zM8 20h8M12 16v4" />
+              </svg>
+            </div>
+            <h3>A player that just works</h3>
+            <p>
+              Torrents play while they download, as well as direct links and
+              local files. Formats the system can't decode are converted on the
+              fly, with hardware encoders when available.
+            </p>
+          </article>
+          <article class="card">
+            <div class="icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 7h18v10H3zM7 13h4M13 13h4" />
+              </svg>
+            </div>
+            <h3>Proper subtitles</h3>
+            <p>
+              Styled ASS/SSA subtitles with embedded fonts, rendered by JASSUB.
+              Switch audio tracks, load your own subtitle file, and skip intros
+              and outros.
+            </p>
+          </article>
+          <article class="card">
+            <div class="icon">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M2 5h8a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H2zM22 5h-8a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h8z"
+                />
+              </svg>
+            </div>
+            <h3>A reader built for manga</h3>
+            <p>
+              Paged, double-page (spreads are detected) and long-strip modes,
+              right-to-left or left-to-right. Chapters download as CBZ for
+              offline reading.
+            </p>
+          </article>
+          <article class="card">
+            <div class="icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />
+              </svg>
+            </div>
+            <h3>AniList sync</h3>
+            <p>
+              Statuses, scores and progress update as you watch and read.
+              Changes work offline and sync in the background.
+            </p>
+          </article>
+          <article class="card">
+            <div class="icon">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M14 3h7v7M10 14 21 3M19 14v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"
+                />
+              </svg>
+            </div>
+            <h3>Bring your own sources</h3>
+            <p>
+              Sandboxed Lua extensions, installed from a file, a URL or a
+              repository. Or skip them entirely and play files from your own
+              disk.
+            </p>
+          </article>
+          <article class="card">
+            <div class="icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M13 2 3 14h9l-1 8 10-12h-9z" />
+              </svg>
+            </div>
+            <h3>Fast and light</h3>
+            <p>
+              Written in Rust with Tauri, so it uses your system's webview
+              instead of shipping a browser. Keyboard shortcuts everywhere, and
+              a command palette on <kbd>Ctrl</kbd> <kbd>K</kbd>.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="screenshots" class="section">
+        <h2>Take a look</h2>
+        <p class="sub">Real screenshots of the app, with live AniList data.</p>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" data-shot="home">Home</button>
+          <button role="tab" data-shot="player">Player</button>
+          <button role="tab" data-shot="details">Details</button>
+          <button role="tab" data-shot="manga-details">Manga</button>
+          <button role="tab" data-shot="search">Search</button>
+          <button role="tab" data-shot="library">Library</button>
+        </div>
+        <figure class="window">
+          <div class="titlebar"><i></i><i></i><i></i></div>
+          <img
+            id="shot"
+            src="media/screenshots/home.png"
+            alt="yomimi screenshot"
+            width="1440"
+            height="900"
+            loading="lazy"
+          />
+        </figure>
+      </section>
+
+      <section id="download" class="section">
+        <h2>Download</h2>
+        <p class="sub" id="release-note">
+          Free, with no account required. AniList login is optional.
+        </p>
+        <div class="grid downloads">
+          <article class="card dl" data-os="windows">
+            <svg class="os" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"
+              />
+            </svg>
+            <h3>Windows</h3>
+            <p>Windows 10 and 11</p>
+            <a
+              class="btn primary"
+              data-asset="windows-exe"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >Installer (.exe)</a
+            >
+            <a
+              class="alt"
+              data-asset="windows-msi"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >.msi package</a
+            >
+          </article>
+          <article class="card dl" data-os="mac">
+            <svg class="os" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M16.4 12.6c0-2.5 2-3.7 2.1-3.8a4.6 4.6 0 0 0-3.6-2c-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9a4.9 4.9 0 0 0-4.1 2.5c-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.6s1.7-.8 3.3-.8 2 .8 3.3.8 2.2-1.3 3-2.5a10 10 0 0 0 1.4-2.8 4.3 4.3 0 0 1-2.7-4.1ZM14 5.2A4.3 4.3 0 0 0 15 2a4.4 4.4 0 0 0-2.9 1.5 4.1 4.1 0 0 0-1 3.1A3.7 3.7 0 0 0 14 5.2Z"
+              />
+            </svg>
+            <h3>macOS</h3>
+            <p>macOS 11 or later, Apple Silicon and Intel</p>
+            <a
+              class="btn primary"
+              data-asset="mac-arm"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >Apple Silicon (.dmg)</a
+            >
+            <a
+              class="alt"
+              data-asset="mac-intel"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >Intel (.dmg)</a
+            >
+          </article>
+          <article class="card dl" data-os="linux">
+            <svg
+              class="os"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4 17V7l8-4 8 4v10l-8 4z" />
+              <path d="m4 7 8 4 8-4M12 11v10" />
+            </svg>
+            <h3>Linux</h3>
+            <p>AppImage, Debian/Ubuntu and Fedora</p>
+            <a
+              class="btn primary"
+              data-asset="linux-appimage"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >AppImage</a
+            >
+            <span class="alts">
+            <a
+              class="alt"
+              data-asset="linux-deb"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >.deb</a
+            >
+            ·
+            <a
+              class="alt"
+              data-asset="linux-rpm"
+              href="https://github.com/HilthonTT/yomimi/releases/latest"
+              >.rpm</a
+            >
+            </span>
+          </article>
+        </div>
+        <p class="fine center">
+          Prefer to build it yourself? See
+          <a href="https://github.com/HilthonTT/yomimi#building">Building</a> in
+          the README.
+        </p>
+      </section>
+
+      <section id="faq" class="section narrow">
+        <h2>Questions</h2>
+        <details>
+          <summary>Is yomimi free?</summary>
+          <p>
+            Yes. It's open source under the MIT license, with no ads, accounts
+            or tracking.
+          </p>
+        </details>
+        <details>
+          <summary>Where does the anime and manga come from?</summary>
+          <p>
+            yomimi doesn't host or ship any content, and doesn't include any
+            sources. You can play and read files from your own computer, or
+            install Lua extensions that you choose. Extensions are written and
+            published by third parties, and you are responsible for the ones you
+            install and how you use them.
+          </p>
+        </details>
+        <details>
+          <summary>Do I need an AniList account?</summary>
+          <p>
+            No. Browsing, searching and your local library work without one.
+            Logging in syncs your statuses, scores and progress with AniList.
+          </p>
+        </details>
+        <details>
+          <summary>Why does Windows or macOS warn me when I open it?</summary>
+          <p>
+            The builds aren't code-signed with a paid certificate yet. On
+            Windows choose "More info" then "Run anyway"; on macOS right-click
+            the app and choose "Open". The code and the build workflow are
+            public on GitHub.
+          </p>
+        </details>
+        <details>
+          <summary>How do I write an extension?</summary>
+          <p>
+            Start from the templates in the
+            <a href="https://github.com/HilthonTT/yomimi/tree/main/extensions"
+              >extensions folder</a
+            >, which also documents the Lua API and the repository format.
+          </p>
+        </details>
+        <details>
+          <summary>I found a bug. Where do I report it?</summary>
+          <p>
+            Open an issue on
+            <a href="https://github.com/HilthonTT/yomimi/issues">GitHub</a>.
+            Including your OS and the steps to reproduce it helps a lot.
+          </p>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <div class="brand">
+        <img
+          src="media/brand/mark-flat.svg"
+          alt=""
+          width="22"
+          height="22"
+        />yomimi
+      </div>
+      <p>
+        yomimi doesn't host, store or distribute any media. Not affiliated with
+        AniList.
+      </p>
+      <p>
+        <a href="https://github.com/HilthonTT/yomimi">GitHub</a> ·
+        <a href="https://github.com/HilthonTT/yomimi/blob/main/DISCLAIMER.md"
+          >Disclaimer</a
+        >
+        ·
+        <a href="https://github.com/HilthonTT/yomimi/blob/main/LICENSE"
+          >MIT License</a
+        >
+      </p>
+    </footer>
+  </body>
+</html>
