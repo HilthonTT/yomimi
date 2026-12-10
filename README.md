@@ -32,21 +32,27 @@ torrents while they download, and reads manga with paged, double-page or long-st
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
 - **Manga**
   - Paged, double-page (wide spreads are detected) and long-strip modes, with left-to-right or right-to-left reading.
-  - Progress syncs as you read. Pages are cached, and chapters download as CBZ with ComicInfo.xml.
+  - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached, and chapters download as CBZ with ComicInfo.xml.
+  - Auto-scroll for long strips with adjustable speed, double-click zoom and drag-to-pan for pages, and a chapter panel inside the reader.
+  - Auto-next opens the following chapter after a short countdown, and the next chapter is fetched before you reach the end.
+  - Select chapters to mark them read or unread, or to download them together. A Continue button picks up where you stopped.
+- **History:** recently read and watched titles, grouped by day, with resume.
 - **Extensions:** sandboxed Lua 5.4 scripts, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
-- **Other:** backup export and import, English, French and Japanese UI, and in-app updates.
+- **Other:** a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, backup export and import, English, French and Japanese UI, and in-app updates.
 
 ## Keyboard shortcuts
 
-| Player                          |                 | Reader                                                |                               |
-| ------------------------------- | --------------- | ----------------------------------------------------- | ----------------------------- |
-| <kbd>Space</kbd> / <kbd>K</kbd> | Play / pause    | <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> | Turn page (follows direction) |
-| <kbd>←</kbd> <kbd>→</kbd>       | Seek 5 s        | <kbd>Space</kbd>                                      | Next page                     |
-| <kbd>↑</kbd> <kbd>↓</kbd>       | Volume          | <kbd>M</kbd>                                          | Cycle layout                  |
-| <kbd>M</kbd>                    | Mute            | <kbd>F</kbd>                                          | Fullscreen                    |
-| <kbd>F</kbd>                    | Fullscreen      |                                                       |                               |
-| <kbd>S</kbd>                    | Cycle subtitles |                                                       |                               |
-| <kbd>N</kbd>                    | Next episode    |                                                       |                               |
+| Player                          |                 | Reader                                                |                                  |
+| ------------------------------- | --------------- | ----------------------------------------------------- | -------------------------------- |
+| <kbd>Space</kbd> / <kbd>K</kbd> | Play / pause    | <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> | Turn page (follows direction)    |
+| <kbd>←</kbd> <kbd>→</kbd>       | Seek 5 s        | <kbd>Space</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd>    | Next page, or scroll a screen    |
+| <kbd>↑</kbd> <kbd>↓</kbd>       | Volume          | <kbd>↑</kbd> <kbd>↓</kbd>                             | Scroll the long strip            |
+| <kbd>M</kbd>                    | Mute            | <kbd>P</kbd>                                          | Auto-scroll (long strip)         |
+| <kbd>F</kbd>                    | Fullscreen      | <kbd>+</kbd> <kbd>−</kbd> / <kbd>0</kbd>              | Zoom, or scroll speed in strip   |
+| <kbd>S</kbd>                    | Cycle subtitles | <kbd>[</kbd> <kbd>]</kbd>                             | Previous / next chapter          |
+| <kbd>N</kbd>                    | Next episode    | <kbd>C</kbd>                                          | Chapter panel                    |
+|                                 |                 | <kbd>M</kbd> · <kbd>F</kbd> · <kbd>Tab</kbd>          | Layout · fullscreen · toolbar    |
+|                                 |                 | <kbd>Esc</kbd>                                        | Reset zoom, close panels or back |
 
 ## Building
 
