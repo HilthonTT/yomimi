@@ -6,10 +6,10 @@ use leptos_router::hooks::use_navigate;
 use wasm_bindgen::prelude::*;
 use yomimi_core::{PlaybackSession, SkipTimes, StreamCandidate, StreamKind, SubtitleSnapshot, SubtitleTrack};
 
-use crate::app::{AppSettings, Immersive, Playback};
+use crate::app::{AppSettings, ExternalEnded, Immersive, PartyCtx, Playback, client_id};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::Spinner;
+use crate::components::ui::{BTN, BTN_PRIMARY, Spinner};
 use crate::i18n::t;
 use crate::ipc;
 use crate::util::fmt_time;
@@ -44,6 +44,7 @@ pub fn Player() -> impl IntoView {
     view! {
         <div class="fixed inset-0 z-50 bg-black">
             {move || match playback.get() {
+                Some(s) if s.external.is_some() => view! { <ExternalView session=s/> }.into_any(),
                 Some(s) => view! { <PlayerView session=s/> }.into_any(),
                 None => {
                     let navigate = navigate.clone();
@@ -57,6 +58,76 @@ pub fn Player() -> impl IntoView {
                     }.into_any()
                 }
             }}
+        </div>
+    }
+}
+
+#[component]
+fn ExternalView(session: PlaybackSession) -> impl IntoView {
+    let toast = toasts();
+    let navigate = use_navigate();
+    let ended = expect_context::<ExternalEnded>().0;
+    let playback = expect_context::<Playback>().0;
+    let id = session.id.clone();
+    let finished = move || ended.get().as_deref() == Some(id.as_str());
+    let player = session.external.clone().unwrap_or_default();
+    let back = {
+        let navigate = navigate.clone();
+        move || {
+            if let Some(m) = playback.get_untracked().and_then(|s| s.media_id) {
+                navigate(&format!("/media/{m}"), Default::default());
+            } else {
+                navigate("/", Default::default());
+            }
+        }
+    };
+    let stop = move |_| {
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::stop_external().await {
+                toast.error(e);
+            }
+        });
+    };
+    let next = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::playlist_next().await {
+                Ok(Some(s)) => playback.set(Some(s)),
+                Ok(None) => toast.info("That was the last episode in the playlist."),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let playlist = session.playlist.clone();
+    view! {
+        <div class="grid h-full place-items-center bg-bg p-8 text-center">
+            <div class="max-w-md">
+                <div class="mx-auto mb-6 grid h-16 w-16 place-items-center rounded-full bg-accent-bg text-accent-fg">
+                    <Icon name="play" class="h-7 w-7"/>
+                </div>
+                <h1 class="text-xl font-semibold tracking-tight">{session.title.clone()}</h1>
+                <p class="mt-2 text-sm text-muted">
+                    {
+                        let player = player.clone();
+                        let finished = finished.clone();
+                        move || if finished() { format!("{player} was closed.") } else { format!("Playing in {player}. Progress is saved as you watch.") }
+                    }
+                </p>
+                {playlist.clone().map(|p| view! {
+                    <p class="mt-1 text-xs text-faint">{format!("{} · {} of {}", p.name, p.index + 1, p.total)}</p>
+                })}
+                <div class="mt-8 flex flex-wrap justify-center gap-3">
+                    {
+                        let finished = finished.clone();
+                        move || (!finished()).then(|| view! {
+                            <button class=BTN on:click=stop><Icon name="x" class="h-4 w-4"/>{format!("Close {}", session.external.clone().unwrap_or_default())}</button>
+                        })
+                    }
+                    {playlist.filter(|p| p.index + 1 < p.total).map(|_| view! {
+                        <button class=BTN on:click=next><Icon name="next" class="h-4 w-4"/>"Next in playlist"</button>
+                    })}
+                    <button class=BTN_PRIMARY on:click=move |_| back()><Icon name="back" class="h-4 w-4"/>"Back"</button>
+                </div>
+            </div>
         </div>
     }
 }
@@ -119,6 +190,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let skip = RwSignal::new(None::<SkipTimes>);
     let next_loading = RwSignal::new(false);
     let hide_timer = StoredValue::new(0u32);
+    let party = expect_context::<PartyCtx>().0;
+    let guest = session.party;
+    let hosting = {
+        let id = session.id.clone();
+        Memo::new(move |_| party.with(|p| p.as_ref().is_some_and(|p| p.host == client_id() && p.session.id == id)))
+    };
 
     // Subtitle renderer state (JS objects stay on this thread).
     let renderer = StoredValue::new_local(None::<JsValue>);
@@ -238,20 +315,38 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let next_episode = {
         let s = session.clone();
         Callback::new(move |_: ()| {
-            let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
             if next_loading.get_untracked() {
                 return;
             }
+            if s.playlist.is_some() {
+                next_loading.set(true);
+                leptos::task::spawn_local(async move {
+                    let res = ipc::playlist_next().await;
+                    next_loading.set(false);
+                    match res {
+                        Ok(Some(new)) => playback.set(Some(new)),
+                        Ok(None) => toast.info("That was the last episode in the playlist."),
+                        Err(e) => toast.error(e),
+                    }
+                });
+                return;
+            }
+            let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
             next_loading.set(true);
             let preferred = settings.get_untracked().map(|s| s.preferred_resolution).unwrap_or_else(|| "1080".into());
+            let prefer_local = settings.get_untracked().is_none_or(|s| s.local.prefer_local);
             leptos::task::spawn_local(async move {
                 let next = ep + 1.0;
-                let res = match ipc::find_streams(media, next).await {
-                    Ok(groups) => match best_candidate(groups, &preferred) {
-                        Some(c) => ipc::play_episode(media, next, &c).await,
-                        None => Err(t("details.no_streams").to_string()),
+                let local = if prefer_local { ipc::play_local_episode(media, next).await.ok() } else { None };
+                let res = match local {
+                    Some(s) => Ok(s),
+                    None => match ipc::find_streams(media, next).await {
+                        Ok(groups) => match best_candidate(groups, &preferred) {
+                            Some(c) => ipc::play_episode(media, next, &c).await,
+                            None => Err(t("details.no_streams").to_string()),
+                        },
+                        Err(e) => Err(e),
                     },
-                    Err(e) => Err(e),
                 };
                 next_loading.set(false);
                 match res {
@@ -357,11 +452,29 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     });
 
     // Save the resume position every 5 s.
+    let sync_party = move || {
+        if !hosting.get_untracked() {
+            return;
+        }
+        let pos = offset.get_untracked() + current.get_untracked();
+        let is_playing = playing.get_untracked();
+        leptos::task::spawn_local(async move {
+            let _ = ipc::party_sync(&client_id(), is_playing, pos).await;
+        });
+    };
     let save = {
         let s = session.clone();
         move || {
+            sync_party();
+            if guest {
+                return;
+            }
             let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
             let pos = offset.get_untracked() + current.get_untracked();
+            let paused = !playing.get_untracked();
+            leptos::task::spawn_local(async move {
+                let _ = ipc::presence_watching(media, ep, pos, duration, paused).await;
+            });
             if pos < 1.0 {
                 return;
             }
@@ -458,11 +571,70 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
             save();
             reset_subs();
+            let was_hosting = hosting.get_untracked();
             leptos::task::spawn_local(async move {
-                let _ = ipc::close_session(&id).await;
+                if was_hosting {
+                    let _ = ipc::party_stop(&client_id()).await;
+                }
+                if !guest {
+                    let _ = ipc::close_session(&id).await;
+                    let _ = ipc::presence_clear().await;
+                }
             });
         }
     });
+
+    if guest {
+        let my_id = session.id.clone();
+        let navigate = use_navigate();
+        let seen = StoredValue::new(false);
+        Effect::new(move |_| {
+            let p = party.get();
+            match p {
+                None if seen.get_value() => {
+                    toast.info("The host ended the watch party.");
+                    navigate("/", Default::default());
+                }
+                None => {}
+                Some(p) if p.session.id != my_id => {
+                    playback.set(Some(PlaybackSession { party: true, ..p.session }));
+                }
+                Some(p) => {
+                    seen.set_value(true);
+                    let now = offset.get_untracked() + current.get_untracked();
+                    if (now - p.position).abs() > 3.0 {
+                        seek_to.run(p.position);
+                    }
+                    if let Some(v) = video.get_untracked() {
+                        if p.playing && v.paused() {
+                            let _ = v.play();
+                        } else if !p.playing && !v.paused() {
+                            let _ = v.pause();
+                        }
+                    }
+                }
+            }
+        });
+    }
+    let toggle_party = {
+        let s = session.clone();
+        move |_| {
+            let s = s.clone();
+            let pos = offset.get_untracked() + current.get_untracked();
+            let stop = hosting.get_untracked();
+            leptos::task::spawn_local(async move {
+                let res = if stop {
+                    ipc::party_stop(&client_id()).await.map(|_| "Watch party ended.")
+                } else {
+                    ipc::party_start(&client_id(), &s, pos).await.map(|_| "Watch party started. Everyone signed in to remote access gets a Join button.")
+                };
+                match res {
+                    Ok(msg) => toast.info(msg),
+                    Err(e) => toast.error(e),
+                }
+            });
+        }
+    };
 
     // ---- view -------------------------------------------------------------------
     let title = session.title.clone();
@@ -477,11 +649,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             .map(|a| (a.index, [a.title.clone(), a.language.clone(), Some(a.codec.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ")))
             .collect::<Vec<_>>(),
     );
-        let has_next = session.media_id.is_some() && session.episode.is_some();
+    let has_next = session.playlist.as_ref().map(|p| p.index + 1 < p.total).unwrap_or(session.media_id.is_some() && session.episode.is_some());
+    let in_playlist = session.playlist.is_some();
     let on_ended = {
         move |_| {
             playing.set(false);
-            if settings.get_untracked().is_some_and(|s| s.autoplay_next) && has_next {
+            if (in_playlist || settings.get_untracked().is_some_and(|s| s.autoplay_next)) && has_next {
                 next_episode.run(());
             }
         }
@@ -500,8 +673,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 on:dblclick=move |_| toggle_fullscreen()
                 on:timeupdate=move |_| if let Some(v) = video.get_untracked() { current.set(v.current_time()) }
                 on:playing=move |_| { buffering.set(false); playing.set(true); show_controls(); }
-                on:play=move |_| playing.set(true)
-                on:pause=move |_| { playing.set(false); controls.set(true); }
+                on:play=move |_| { playing.set(true); sync_party(); }
+                on:pause=move |_| { playing.set(false); controls.set(true); sync_party(); }
+                on:seeked=move |_| sync_party()
                 on:waiting=move |_| buffering.set(true)
                 on:canplay=move |_| buffering.set(false)
                 on:ended=on_ended
@@ -566,7 +740,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" on:click=move |_| toggle_play()>
                             {move || if playing.get() { view! { <Icon name="pause" class="h-5 w-5"/> } } else { view! { <Icon name="play" class="h-5 w-5"/> } }}
                         </button>
-                        <Show when=move || has_next>
+                        <Show when=move || has_next && !guest>
                             <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 disabled:opacity-50" title=t("player.next") disabled=move || next_loading.get() on:click=move |_| next_episode.run(())>
                                 {move || if next_loading.get() { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name="next" class="h-5 w-5"/> }.into_any() }}
                             </button>
@@ -587,6 +761,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             {move || format!("{} / {}", fmt_time(scrub.get().unwrap_or_else(position)), fmt_time(duration))}
                         </span>
                         <div class="flex-1"></div>
+                        {guest.then(|| view! { <span class="rounded-pill bg-white/10 px-3 py-1 text-xs text-white/80">"Watch party"</span> })}
+                        <Show when=move || !guest>
+                            <button
+                                class=move || if hosting.get() { "grid h-10 w-10 place-items-center rounded-full bg-white/15 text-accent-fg hover:bg-white/20" } else { "grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" }
+                                title=move || if hosting.get() { "End watch party" } else { "Start a watch party" }
+                                on:click=toggle_party.clone()
+                            >
+                                <Icon name="user" class="h-5 w-5"/>
+                            </button>
+                        </Show>
 
                         <div class="relative">
                             <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.subtitles") on:click=move |_| menu.update(|m| *m = if *m == Some("subs") { None } else { Some("subs") })>

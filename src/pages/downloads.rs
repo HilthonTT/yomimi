@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{MangaDownload, TorrentStatus};
+use yomimi_core::{ClientTorrent, DebridTorrent, MangaDownload, TorrentStatus};
 
 use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
@@ -16,6 +16,8 @@ use crate::util::{fmt_bytes, fmt_num};
 enum Tab {
     Torrents,
     Manga,
+    Client,
+    Debrid,
 }
 
 #[component]
@@ -24,6 +26,27 @@ pub fn Downloads() -> impl IntoView {
     let tab = RwSignal::new(Tab::Torrents);
     let torrents = RwSignal::new(None::<Vec<TorrentStatus>>);
     let manga = RwSignal::new(None::<Vec<MangaDownload>>);
+    let settings = expect_context::<AppSettings>().0;
+    let client = RwSignal::new(None::<Result<Vec<ClientTorrent>, String>>);
+    let debrid = RwSignal::new(None::<Result<Vec<DebridTorrent>, String>>);
+    let debrid_name = move || {
+        settings.with(|s| {
+            s.as_ref().filter(|s| s.debrid.enabled()).map(|s| match s.debrid.provider.as_str() {
+                "realdebrid" => "Real-Debrid",
+                "torbox" => "TorBox",
+                _ => "AllDebrid",
+            })
+        })
+    };
+    let debrid_tick = StoredValue::new(0u32);
+    let client_name = move || {
+        settings.with(|s| {
+            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| match s.torrent_client.kind.as_str() {
+                "qbittorrent" => "qBittorrent",
+                _ => "Transmission",
+            })
+        })
+    };
 
     let refresh = move || {
         leptos::task::spawn_local(async move {
@@ -36,6 +59,22 @@ pub fn Downloads() -> impl IntoView {
                 Ok(l) if manga.get_untracked().as_ref() != Some(&l) => manga.set(Some(l)),
                 Ok(_) => {}
                 Err(e) => leptos::logging::warn!("downloads: {e}"),
+            }
+            if tab.get_untracked() == Tab::Debrid {
+                let n = debrid_tick.get_value();
+                debrid_tick.set_value(n + 1);
+                if n.is_multiple_of(5) {
+                    let res = ipc::debrid_list().await;
+                    if debrid.get_untracked().as_ref() != Some(&res) {
+                        debrid.set(Some(res));
+                    }
+                }
+            }
+            if tab.get_untracked() == Tab::Client {
+                let res = ipc::client_torrents().await;
+                if client.get_untracked().as_ref() != Some(&res) {
+                    client.set(Some(res));
+                }
             }
         });
     };
@@ -62,11 +101,29 @@ pub fn Downloads() -> impl IntoView {
             </PageHeader>
             <div class="max-w-5xl px-10">
             <div class="mb-6">
-                <Tabs options=vec![(Tab::Torrents, t("downloads.torrents").to_string()), (Tab::Manga, t("downloads.manga").to_string())] value=tab/>
+                {move || {
+                    let mut options = vec![(Tab::Torrents, t("downloads.torrents").to_string()), (Tab::Manga, t("downloads.manga").to_string())];
+                    if let Some(name) = client_name() {
+                        options.push((Tab::Client, name.to_string()));
+                    }
+                    if let Some(name) = debrid_name() {
+                        options.push((Tab::Debrid, name.to_string()));
+                    }
+                    view! { <Tabs options=options value=tab/> }
+                }}
             </div>
             {move || match tab.get() {
                 Tab::Torrents => view! { <TorrentList list=torrents refresh=Callback::new(move |_| refresh())/> }.into_any(),
                 Tab::Manga => view! { <MangaList list=manga refresh=Callback::new(move |_| refresh())/> }.into_any(),
+                Tab::Debrid => {
+                    debrid_tick.set_value(0);
+                    refresh();
+                    view! { <DebridList list=debrid refresh=Callback::new(move |_| { debrid_tick.set_value(0); refresh() })/> }.into_any()
+                }
+                Tab::Client => {
+                    refresh();
+                    view! { <ClientList list=client refresh=Callback::new(move |_| refresh())/> }.into_any()
+                }
             }}
             </div>
         </div>
@@ -192,6 +249,144 @@ fn TorrentRow(t: TorrentStatus, refresh: Callback<()>) -> impl IntoView {
                             </button>
                         }
                     }).collect_view()}
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+#[component]
+fn ClientList(list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>, refresh: Callback<()>) -> impl IntoView {
+    view! {
+        {move || match list.get() {
+            None => view! { <p class="text-sm text-muted">"Connecting…"</p> }.into_any(),
+            Some(Err(e)) => view! { <p class="rounded-card bg-surface p-6 text-sm text-danger">{e}</p> }.into_any(),
+            Some(Ok(l)) if l.is_empty() => view! { <Empty message="Nothing sent to your torrent client yet. Use the upload button next to a torrent result."/> }.into_any(),
+            Some(Ok(l)) => view! {
+                <div class="flex flex-col gap-3">
+                    {l.into_iter().map(|t| view! { <ClientRow t=t refresh=refresh/> }).collect_view()}
+                </div>
+            }.into_any(),
+        }}
+    }
+}
+
+#[component]
+fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refresh: Callback<()>) -> impl IntoView {
+    let toast = toasts();
+    let act = Callback::new(move |(id, delete): (String, bool)| {
+        leptos::task::spawn_local(async move {
+            let res = if delete { ipc::debrid_delete(&id).await } else { ipc::debrid_fetch(&id).await };
+            match res {
+                Ok(()) if delete => refresh.run(()),
+                Ok(()) => toast.info("Downloading to your computer. You'll get a notification when it's done."),
+                Err(e) => toast.error(e),
+            }
+        });
+    });
+    view! {
+        {move || match list.get() {
+            None => view! { <p class="text-sm text-muted">"Loading…"</p> }.into_any(),
+            Some(Err(e)) => view! { <p class="rounded-card bg-surface p-6 text-sm text-danger">{e}</p> }.into_any(),
+            Some(Ok(l)) if l.is_empty() => view! { <Empty message="Your debrid account has no torrents."/> }.into_any(),
+            Some(Ok(l)) => view! {
+                <div class="flex flex-col gap-3">
+                    {l.into_iter().map(|t| {
+                        let pct = t.progress * 100.0;
+                        let ready = t.ready();
+                        let (id1, id2) = (t.id.clone(), t.id.clone());
+                        let status = match &t.error {
+                            Some(e) => e.clone(),
+                            None if ready => "Ready".to_string(),
+                            None => format!("{pct:.0}% · {} · ↓ {}/s", crate::util::pretty_enum(&t.status), fmt_bytes(t.speed)),
+                        };
+                        view! {
+                            <div class="flex items-center gap-4 rounded-2xl bg-surface p-4 ring-1 ring-border">
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-sm font-medium" title=t.name.clone()>{t.name.clone()}</p>
+                                    <p class="mt-0.5 text-xs text-faint">{fmt_bytes(t.size)}</p>
+                                    <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
+                                        <div class=if ready { "h-full rounded-full bg-success" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
+                                    </div>
+                                    <p class=if t.error.is_some() { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-1">
+                                    {ready.then(|| view! {
+                                        <button class=BTN_GHOST title="Download to this computer" on:click=move |_| act.run((id1.clone(), false))>
+                                            <Icon name="download" class="h-4 w-4"/>
+                                        </button>
+                                    })}
+                                    <button class=BTN_GHOST title="Delete from the service" on:click=move |_| act.run((id2.clone(), true))>
+                                        <Icon name="trash" class="h-4 w-4"/>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }).collect_view()}
+                </div>
+            }.into_any(),
+        }}
+    }
+}
+
+fn fmt_eta(secs: i64) -> String {
+    match secs {
+        ..60 => format!("{secs}s"),
+        60..3600 => format!("{}m", secs / 60),
+        _ => format!("{}h {}m", secs / 3600, (secs / 60) % 60),
+    }
+}
+
+#[component]
+fn ClientRow(t: ClientTorrent, refresh: Callback<()>) -> impl IntoView {
+    let toast = toasts();
+    let confirm = RwSignal::new(false);
+    let hash = t.hash.clone();
+    let act = Callback::new(move |action: &'static str| {
+        let hash = hash.clone();
+        leptos::task::spawn_local(async move {
+            match ipc::client_action(&hash, action).await {
+                Ok(()) => refresh.run(()),
+                Err(e) => toast.error(e),
+            }
+        });
+    });
+    let paused = matches!(t.state.as_str(), "paused" | "completed");
+    let pct = t.progress * 100.0;
+    let status = match &t.error {
+        Some(e) => e.clone(),
+        None if t.finished() => format!("{} · ↑ {}/s", pretty_state(&t.state), fmt_bytes(t.up_speed)),
+        None => {
+            let eta = t.eta.map(|e| format!(" · {} left", fmt_eta(e))).unwrap_or_default();
+            format!("{pct:.0}% · {} · ↓ {}/s · ↑ {}/s{eta}", pretty_state(&t.state), fmt_bytes(t.down_speed), fmt_bytes(t.up_speed))
+        }
+    };
+    view! {
+        <div class="rounded-2xl bg-surface p-4 ring-1 ring-border">
+            <div class="flex items-center gap-4">
+                <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm font-medium" title=t.name.clone()>{t.name.clone()}</p>
+                    <p class="mt-0.5 truncate text-xs text-faint" title=t.save_path.clone()>{format!("{} · {}", fmt_bytes(t.size), t.save_path)}</p>
+                    <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
+                        <div class=if t.finished() { "h-full rounded-full bg-success" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
+                    </div>
+                    <p class=if t.error.is_some() { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1">
+                    <button class=BTN_GHOST title=if paused { "Resume" } else { "Pause" } on:click=move |_| act.run(if paused { "resume" } else { "pause" })>
+                        <Icon name=if paused { "play" } else { "pause" } class="h-4 w-4"/>
+                    </button>
+                    <button class=BTN_GHOST title="Remove" on:click=move |_| confirm.set(true)>
+                        <Icon name="trash" class="h-4 w-4"/>
+                    </button>
+                </div>
+            </div>
+            <Show when=move || confirm.get()>
+                <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
+                    <span class="mr-auto text-muted">"Remove this torrent from the client?"</span>
+                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
+                    <button class=BTN on:click=move |_| act.run("remove")>"Keep files"</button>
+                    <button class="inline-flex items-center rounded-pill bg-red-500/15 px-4 py-2 text-sm font-medium text-red-300 hover:bg-red-500/25" on:click=move |_| act.run("delete")>"Delete files"</button>
                 </div>
             </Show>
         </div>

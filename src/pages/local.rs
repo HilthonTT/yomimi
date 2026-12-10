@@ -1,0 +1,320 @@
+use leptos::prelude::*;
+use leptos_router::hooks::use_navigate;
+use yomimi_core::{LocalSeries, MediaKind, MediaSummary, ScanProgress};
+
+use crate::app::{AppSettings, LocalVersion};
+use crate::components::card::MediaCard;
+use crate::components::icons::Icon;
+use crate::components::toasts::toasts;
+use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs, Toggle};
+use crate::i18n::t;
+use crate::ipc;
+use crate::util::fmt_num;
+
+#[component]
+pub fn Local() -> impl IntoView {
+    let toast = toasts();
+    let version = expect_context::<LocalVersion>().0;
+    let settings = expect_context::<AppSettings>().0;
+    let kind = RwSignal::new(MediaKind::Anime);
+    let scan = RwSignal::new(None::<ScanProgress>);
+    let scanning = RwSignal::new(false);
+    let data = LocalResource::new(move || {
+        version.track();
+        ipc::local_library()
+    });
+    let dirs = move |k: MediaKind| {
+        settings.with(|s| {
+            s.as_ref()
+                .map(|s| if k == MediaKind::Anime { s.local.anime_dirs.clone() } else { s.local.manga_dirs.clone() })
+                .unwrap_or_default()
+        })
+    };
+
+    leptos::task::spawn_local(async move {
+        if let Ok(true) = ipc::is_scanning().await {
+            scanning.set(true);
+        }
+    });
+    ipc::on_event("scan-progress", move |p| {
+        if let Ok(p) = serde_wasm_bindgen::from_value::<ScanProgress>(p) {
+            let done = p.stage == "done";
+            scanning.set(!done);
+            scan.set((!done).then_some(p));
+        }
+    });
+
+    let run_scan = move || {
+        scanning.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::scan_local_library().await {
+                Ok(s) => toast.info(format!(
+                    "Found {} file(s) in {} series · {} matched, {} unmatched",
+                    s.files, s.series, s.matched, s.unmatched
+                )),
+                Err(e) => toast.error(e),
+            }
+            scanning.set(false);
+        });
+    };
+
+    let add_dir = move |_| {
+        let k = kind.get_untracked();
+        leptos::task::spawn_local(async move {
+            let Ok(Some(dir)) = ipc::choose_folder().await else { return };
+            let Some(mut s) = settings.get_untracked() else { return };
+            let list = if k == MediaKind::Anime { &mut s.local.anime_dirs } else { &mut s.local.manga_dirs };
+            if !list.contains(&dir) {
+                list.push(dir);
+            }
+            match ipc::save_settings(&s).await {
+                Ok(saved) => {
+                    settings.set(Some(saved));
+                    run_scan();
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let remove_dir = move |dir: String| {
+        let k = kind.get_untracked();
+        leptos::task::spawn_local(async move {
+            let Some(mut s) = settings.get_untracked() else { return };
+            let list = if k == MediaKind::Anime { &mut s.local.anime_dirs } else { &mut s.local.manga_dirs };
+            list.retain(|d| *d != dir);
+            match ipc::save_settings(&s).await {
+                Ok(saved) => {
+                    settings.set(Some(saved));
+                    run_scan();
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+
+    let option = move |get: fn(&yomimi_core::LocalLibrary) -> bool, set: fn(&mut yomimi_core::LocalLibrary, bool)| {
+        let value = Signal::derive(move || settings.with(|s| s.as_ref().is_some_and(|s| get(&s.local))));
+        let on_change = Callback::new(move |v: bool| {
+            leptos::task::spawn_local(async move {
+                let Some(mut s) = settings.get_untracked() else { return };
+                set(&mut s.local, v);
+                match ipc::save_settings(&s).await {
+                    Ok(saved) => settings.set(Some(saved)),
+                    Err(e) => toast.error(e),
+                }
+            });
+        });
+        view! { <Toggle value=value on_change=on_change/> }
+    };
+
+    let kinds = vec![(MediaKind::Anime, t("nav.anime").to_string()), (MediaKind::Manga, t("nav.manga").to_string())];
+
+    view! {
+        <div class="pb-12">
+            <PageHeader title=t("nav.local")>
+                <Tabs options=kinds value=kind/>
+                <button class=BTN_PRIMARY disabled=move || scanning.get() on:click=move |_| run_scan()>
+                    {move || if scanning.get() {
+                        view! { <Spinner class="h-4 w-4"/> }.into_any()
+                    } else {
+                        view! { <Icon name="refresh" class="h-4 w-4"/> }.into_any()
+                    }}
+                    "Scan"
+                </button>
+            </PageHeader>
+            <div class="px-10">
+                {move || scan.get().map(|p| view! {
+                    <p class="mb-4 text-sm text-muted">
+                        {if p.stage == "matching" {
+                            format!("Matching titles with AniList… {} / {}", p.done + 1, p.total)
+                        } else {
+                            "Looking for files…".to_string()
+                        }}
+                    </p>
+                })}
+
+                <section class="mb-8 rounded-2xl bg-surface p-5 ring-1 ring-border">
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-[15px] font-semibold">{move || if kind.get() == MediaKind::Anime { "Anime folders" } else { "Manga folders" }}</h2>
+                            <p class="mt-1 text-xs text-muted">
+                                {move || if kind.get() == MediaKind::Anime {
+                                    "Video files anywhere inside these folders are matched to AniList by their names."
+                                } else {
+                                    "CBZ/ZIP files and folders of images are matched to AniList by their names."
+                                }}
+                            </p>
+                        </div>
+                        <button class=BTN on:click=add_dir><Icon name="plus" class="h-4 w-4"/>"Add folder"</button>
+                    </div>
+                    <div class="mt-4 flex flex-wrap gap-x-8 gap-y-3 border-t border-border pt-4">
+                        <label class="flex items-center gap-3 text-sm">
+                            {option(|l| l.scan_on_startup, |l, v| l.scan_on_startup = v)}
+                            "Scan when yomimi starts"
+                        </label>
+                        <label class="flex items-center gap-3 text-sm">
+                            {option(|l| l.prefer_local, |l, v| l.prefer_local = v)}
+                            "Prefer local files when playing and reading"
+                        </label>
+                    </div>
+                    {move || {
+                        let list = dirs(kind.get());
+                        (!list.is_empty()).then(|| view! {
+                            <div class="mt-4 flex flex-col gap-1">
+                                {list.into_iter().map(|d| {
+                                    let d2 = d.clone();
+                                    view! {
+                                        <div class="flex items-center gap-3 rounded-xl bg-raised px-3 py-2">
+                                            <Icon name="folder" class="h-4 w-4 shrink-0 text-faint"/>
+                                            <span class="min-w-0 flex-1 truncate text-sm">{d}</span>
+                                            <button class="grid h-7 w-7 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Remove" on:click=move |_| remove_dir(d2.clone())>
+                                                <Icon name="x" class="h-4 w-4"/>
+                                            </button>
+                                        </div>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        })
+                    }}
+                </section>
+
+                {move || match data.get() {
+                    None => view! { <SkeletonGrid/> }.into_any(),
+                    Some(Err(e)) => view! { <ErrorBox message=e retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+                    Some(Ok(all)) => {
+                        let k = kind.get();
+                        let (matched, unmatched): (Vec<LocalSeries>, Vec<LocalSeries>) =
+                            all.into_iter().filter(|s| s.kind == k).partition(|s| s.media.is_some());
+                        if matched.is_empty() && unmatched.is_empty() {
+                            return view! { <Empty message="Nothing here yet. Add a folder and scan it."/> }.into_any();
+                        }
+                        let missing: Vec<LocalSeries> = matched.iter().filter(|s| !s.missing.is_empty()).cloned().collect();
+                        view! {
+                            {(k == MediaKind::Anime && !matched.is_empty()).then(|| view! { <crate::pages::playlists::Playlists/> })}
+                            {(k == MediaKind::Anime && !missing.is_empty()).then(|| view! { <MissingEpisodes items=missing/> })}
+                            <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-7">
+                                {matched.into_iter().map(|s| {
+                                    let media = s.media.clone().unwrap();
+                                    let unit = if s.kind == MediaKind::Anime { "episode" } else { "chapter" };
+                                    let sub = format!("{} {}{} on disk", s.units.len().max(s.files), unit, if s.units.len().max(s.files) == 1 { "" } else { "s" });
+                                    view! { <MediaCard media=media subtitle=sub/> }
+                                }).collect_view()}
+                            </div>
+                            {(!unmatched.is_empty()).then(|| view! {
+                                <h2 class="mt-12 mb-1 text-lg font-semibold tracking-tight">"Not matched"</h2>
+                                <p class="mb-4 text-sm text-muted">"These couldn't be matched automatically. Pick the right title for each."</p>
+                                <div class="flex flex-col gap-2">
+                                    {unmatched.into_iter().map(|s| view! { <Unmatched series=s/> }).collect_view()}
+                                </div>
+                            })}
+                        }.into_any()
+                    }
+                }}
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn MissingEpisodes(items: Vec<LocalSeries>) -> impl IntoView {
+    let navigate = use_navigate();
+    view! {
+        <section class="mb-10">
+            <h2 class="mb-4 text-lg font-semibold tracking-tight">"Missing episodes"</h2>
+            <div class="flex flex-col gap-2">
+                {items.into_iter().map(|s| {
+                    let m = s.media.clone().unwrap();
+                    let href = format!("/media/{}", m.id);
+                    let navigate = navigate.clone();
+                    let list = if s.missing.len() > 6 {
+                        format!("{} … {} ({} episodes)", fmt_num(s.missing[0]), fmt_num(*s.missing.last().unwrap()), s.missing.len())
+                    } else {
+                        s.missing.iter().map(|n| fmt_num(*n)).collect::<Vec<_>>().join(", ")
+                    };
+                    view! {
+                        <button class="flex items-center gap-4 rounded-xl bg-surface px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised" on:click=move |_| navigate(&href, Default::default())>
+                            <img src=m.cover.clone().unwrap_or_default() class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium">{m.title.display()}</p>
+                                <p class="mt-0.5 truncate text-xs text-faint">{format!("Episode {list}")}</p>
+                            </div>
+                            <span class="shrink-0 rounded-pill bg-accent-bg px-2.5 py-0.5 text-xs text-accent-fg">{format!("{} missing", s.missing.len())}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        </section>
+    }
+}
+
+#[component]
+fn Unmatched(series: LocalSeries) -> impl IntoView {
+    let toast = toasts();
+    let open = RwSignal::new(false);
+    let query = RwSignal::new(series.title.clone());
+    let results = RwSignal::new(None::<Vec<MediaSummary>>);
+    let kind = series.kind;
+    let key = series.series_key.clone();
+    let search = move || {
+        let q = query.get_untracked();
+        results.set(None);
+        leptos::task::spawn_local(async move {
+            match ipc::search_media(kind, &q).await {
+                Ok(r) => results.set(Some(r)),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let choose = Callback::new(move |id: i64| {
+        let key = key.clone();
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::match_local_series(kind, &key, Some(id)).await {
+                toast.error(e);
+            }
+        });
+    });
+    view! {
+        <div class="rounded-xl bg-surface px-4 py-3">
+            <div class="flex items-center gap-4">
+                <Icon name=if kind == MediaKind::Anime { "tv" } else { "book" } class="h-5 w-5 shrink-0 text-faint"/>
+                <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm">{series.title.clone()}</p>
+                    <p class="text-xs text-faint">{format!("{} file{}", series.files, if series.files == 1 { "" } else { "s" })}</p>
+                </div>
+                <button class=BTN_GHOST on:click=move |_| {
+                    open.update(|o| *o = !*o);
+                    if open.get_untracked() && results.get_untracked().is_none() {
+                        search();
+                    }
+                }>{move || if open.get() { "Close" } else { "Match…" }}</button>
+            </div>
+            <Show when=move || open.get()>
+                <form class="mt-3 flex gap-2" on:submit=move |e| { e.prevent_default(); search(); }>
+                    <input class=INPUT prop:value=move || query.get() on:input=move |e| query.set(event_target_value(&e))/>
+                    <button class=BTN type="submit">"Search"</button>
+                </form>
+                {move || match results.get() {
+                    None => view! { <div class="mt-4 flex justify-center"><Spinner/></div> }.into_any(),
+                    Some(r) if r.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results."</p> }.into_any(),
+                    Some(r) => {
+                        view! {
+                            <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
+                                {r.into_iter().take(12).map(|m| {
+                                    let id = m.id;
+                                    view! {
+                                        <button class="group flex flex-col gap-2 text-left" on:click=move |_| choose.run(id)>
+                                            <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
+                                                <img src=m.cover.clone().unwrap_or_default() class="h-full w-full object-cover" loading="lazy"/>
+                                            </div>
+                                            <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{m.title.display()}</span>
+                                        </button>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        }.into_any()
+                    }
+                }}
+            </Show>
+        </div>
+    }
+}

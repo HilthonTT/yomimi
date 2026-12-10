@@ -1,5 +1,5 @@
 use leptos::prelude::*;
-use yomimi_core::{ExtensionInfo, MediaKind, ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings};
+use yomimi_core::{ACCENTS, ExtensionInfo, MediaKind, ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings};
 
 use crate::app::{AppSettings, Auth, refresh_auth};
 use crate::components::icons::Icon;
@@ -12,15 +12,17 @@ use crate::util::fmt_bytes;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
     Account,
+    Appearance,
     Playback,
     Reader,
     Extensions,
+    Remote,
     Data,
     About,
 }
 
 /// Applies a change to the settings and persists it.
-fn update_settings(f: impl FnOnce(&mut Settings) + 'static) {
+pub(crate) fn update_settings(f: impl FnOnce(&mut Settings) + 'static) {
     let ctx = expect_context::<AppSettings>().0;
     let toast = toasts();
     let Some(mut s) = ctx.get_untracked() else { return };
@@ -34,7 +36,7 @@ fn update_settings(f: impl FnOnce(&mut Settings) + 'static) {
     });
 }
 
-fn setting<T>(f: impl Fn(&Settings) -> T + Send + Sync + 'static) -> Signal<T>
+pub(crate) fn setting<T>(f: impl Fn(&Settings) -> T + Send + Sync + 'static) -> Signal<T>
 where
     T: Default + Send + Sync + Clone + 'static,
 {
@@ -45,14 +47,19 @@ where
 #[component]
 pub fn SettingsPage() -> impl IntoView {
     let section = RwSignal::new(Section::Account);
-    let options = vec![
+    let mut options = vec![
         (Section::Account, t("settings.account").to_string()),
+        (Section::Appearance, t("settings.appearance").to_string()),
         (Section::Playback, t("settings.playback").to_string()),
         (Section::Reader, t("settings.reader").to_string()),
         (Section::Extensions, t("settings.extensions").to_string()),
+        (Section::Remote, t("settings.remote").to_string()),
         (Section::Data, t("settings.data").to_string()),
         (Section::About, t("settings.about").to_string()),
     ];
+    if !ipc::is_tauri() {
+        options.retain(|(s, _)| *s != Section::Remote);
+    }
     view! {
         <div class="pb-16">
             <PageHeader title=t("nav.settings")/>
@@ -60,9 +67,11 @@ pub fn SettingsPage() -> impl IntoView {
                 <div class="mb-6 overflow-x-auto"><Tabs options=options value=section/></div>
                 {move || match section.get() {
                     Section::Account => view! { <AccountSection/> }.into_any(),
+                    Section::Appearance => view! { <AppearanceSection/> }.into_any(),
                     Section::Playback => view! { <PlaybackSection/> }.into_any(),
                     Section::Reader => view! { <ReaderSection/> }.into_any(),
                     Section::Extensions => view! { <ExtensionsSection/> }.into_any(),
+                    Section::Remote => view! { <RemoteSection/> }.into_any(),
                     Section::Data => view! { <DataSection/> }.into_any(),
                     Section::About => view! { <AboutSection/> }.into_any(),
                 }}
@@ -279,6 +288,10 @@ fn PlaybackSection() -> impl IntoView {
                 </button>
             </Row>
         </Card>
+        <ExternalPlayerCard/>
+        <TorrentClientCard/>
+        <DebridCard/>
+        <DiscordCard/>
         <Card title=t("settings.torrents") hint="Seeding shares finished episodes back with the swarm while yomimi is open.">
             <SwitchRow label="Seed after downloading" value=setting(|s| s.seeding_enabled) set=|s, v| s.seeding_enabled = v/>
             <SwitchRow label="Keep files after watching" hint="Off removes a torrent's files once you finish the episode." value=setting(|s| s.keep_torrents_after_watch) set=|s, v| s.keep_torrents_after_watch = v/>
@@ -287,6 +300,286 @@ fn PlaybackSection() -> impl IntoView {
             <Row label="Download folder" hint=Signal::derive(move || setting(|s| s.download_dir.clone()).get().unwrap_or_else(|| "Default (inside the app data folder)".into())).get_untracked()>
                 <button class=BTN on:click=choose_dir><Icon name="folder" class="h-4 w-4"/>"Change"</button>
             </Row>
+        </Card>
+    }
+}
+
+#[component]
+fn ExternalPlayerCard() -> impl IntoView {
+    let toast = toasts();
+    let kind = setting(|s| s.external_player.kind.clone());
+    let path = move || {
+        setting(|s| match s.external_player.kind.as_str() {
+            "mpv" => s.external_player.mpv_path.clone(),
+            "vlc" => s.external_player.vlc_path.clone(),
+            "mpc-hc" => s.external_player.mpc_path.clone(),
+            _ => String::new(),
+        })
+    };
+    let set_path = |s: &mut Settings, v: String| match s.external_player.kind.as_str() {
+        "mpv" => s.external_player.mpv_path = v,
+        "vlc" => s.external_player.vlc_path = v,
+        "mpc-hc" => s.external_player.mpc_path = v,
+        _ => {}
+    };
+    let browse = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::choose_program().await {
+                Ok(Some(p)) => update_settings(move |s| set_path(s, p)),
+                Ok(None) => {}
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    view! {
+        <Card title="External player" hint="Play episodes in mpv, VLC or MPC-HC instead of the built-in player. yomimi follows your progress and marks episodes watched when you finish them.">
+            <Row label="Player">
+                <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.external_player.kind = v) }>
+                    {[("", "Built-in"), ("mpv", "mpv"), ("vlc", "VLC"), ("mpc-hc", "MPC-HC / MPC-BE")].into_iter().map(|(v, l)| view! {
+                        <option value=v selected=move || kind.get() == v>{l}</option>
+                    }).collect_view()}
+                </select>
+            </Row>
+            <Show when=move || !kind.get().is_empty()>
+                <Row label="Program" hint="Leave empty to look in the usual install locations and your PATH.">
+                    <input class=INPUT style="width: 18rem" placeholder="Auto-detect" prop:value=move || path().get()
+                        on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| set_path(s, v)) }/>
+                    <button class=BTN on:click=browse><Icon name="folder" class="h-4 w-4"/>"Browse"</button>
+                </Row>
+            </Show>
+            <Show when=move || kind.get() == "mpc-hc">
+                <Row label="Web interface port" hint="Turn on Options → Player → Web Interface in MPC-HC so yomimi can read your progress.">
+                    <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.external_player.mpc_port).get().to_string()
+                        on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(13579); update_settings(move |s| s.external_player.mpc_port = v) }/>
+                </Row>
+            </Show>
+        </Card>
+    }
+}
+
+#[component]
+fn TorrentClientCard() -> impl IntoView {
+    let toast = toasts();
+    let kind = setting(|s| s.torrent_client.kind.clone());
+    let ctx = expect_context::<AppSettings>().0;
+    let testing = RwSignal::new(false);
+    let text_row = |label: &'static str, hint: &'static str, placeholder: Signal<String>, get: fn(&Settings) -> String, set: fn(&mut Settings, String), password: bool| {
+        view! {
+            <Row label=label hint=hint>
+                <input class=INPUT style="width: 16rem" type=if password { "password" } else { "text" } placeholder=move || placeholder.get()
+                    prop:value=move || setting(get).get()
+                    on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| set(s, v)) }/>
+            </Row>
+        }
+    };
+    let test = move |_| {
+        let Some(cfg) = ctx.get_untracked().map(|s| s.torrent_client) else { return };
+        testing.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::test_torrent_client(&cfg).await {
+                Ok(v) => toast.info(format!("Connected to {v}")),
+                Err(e) => toast.error(e),
+            }
+            testing.set(false);
+        });
+    };
+    let default_url = Signal::derive(move || yomimi_core::TorrentClient::default_url(&kind.get()).to_string());
+    let none = Signal::derive(String::new);
+    view! {
+        <Card title="Torrent client" hint="Send torrents to qBittorrent or Transmission instead of downloading them inside yomimi. Turn on the Web UI in qBittorrent, or remote access in Transmission.">
+            <Row label="Client">
+                <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.torrent_client.kind = v) }>
+                    {[("", "None"), ("qbittorrent", "qBittorrent"), ("transmission", "Transmission")].into_iter().map(|(v, l)| view! {
+                        <option value=v selected=move || kind.get() == v>{l}</option>
+                    }).collect_view()}
+                </select>
+            </Row>
+            <Show when=move || !kind.get().is_empty()>
+                {text_row("Address", "Where the client's web interface listens.", default_url, |s| s.torrent_client.url.clone(), |s, v| s.torrent_client.url = v, false)}
+                {text_row("Username", "Leave empty if the client doesn't ask for one.", none, |s| s.torrent_client.username.clone(), |s, v| s.torrent_client.username = v, false)}
+                {text_row("Password", "", none, |s| s.torrent_client.password.clone(), |s, v| s.torrent_client.password = v, true)}
+                {text_row("Category", "yomimi only shows torrents in this category (label in Transmission).", none, |s| s.torrent_client.category.clone(), |s, v| s.torrent_client.category = v, false)}
+                {text_row("Save to", "A folder as the client sees it. Use one of your local library folders to have episodes show up there.", Signal::derive(|| "Client default".to_string()), |s| s.torrent_client.save_path.clone(), |s, v| s.torrent_client.save_path = v, false)}
+                <SwitchRow label="Use for auto-downloads" value=setting(|s| s.torrent_client.use_for_auto) set=|s, v| s.torrent_client.use_for_auto = v/>
+                <SwitchRow label="Rescan the local library when a download finishes" value=setting(|s| s.torrent_client.rescan_on_finish) set=|s, v| s.torrent_client.rescan_on_finish = v/>
+                <div class="flex justify-end">
+                    <button class=BTN disabled=move || testing.get() on:click=test>
+                        {move || testing.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
+                        "Test connection"
+                    </button>
+                </div>
+            </Show>
+        </Card>
+    }
+}
+
+#[component]
+fn DebridCard() -> impl IntoView {
+    let toast = toasts();
+    let provider = setting(|s| s.debrid.provider.clone());
+    let key = RwSignal::new(String::new());
+    let saving = RwSignal::new(false);
+    let account = LocalResource::new(move || {
+        provider.track();
+        ipc::debrid_account()
+    });
+    let save_key = move |_| {
+        let p = provider.get_untracked();
+        let k = key.get_untracked();
+        saving.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::debrid_set_key(&p, &k).await {
+                Ok(a) => {
+                    key.set(String::new());
+                    toast.info(format!("Connected to {} as {}", a.provider, a.username));
+                    account.refetch();
+                }
+                Err(e) => toast.error(e),
+            }
+            saving.set(false);
+        });
+    };
+    let forget = move |_| {
+        let p = provider.get_untracked();
+        leptos::task::spawn_local(async move {
+            let _ = ipc::debrid_clear_key(&p).await;
+            account.refetch();
+        });
+    };
+    let key_url = move || match provider.get().as_str() {
+        "realdebrid" => "real-debrid.com/apitoken",
+        "torbox" => "torbox.app/settings",
+        _ => "alldebrid.com/apikeys",
+    };
+    view! {
+        <Card title="Debrid" hint="A debrid service downloads torrents on its own servers and gives yomimi a fast direct link, so nothing is shared from your connection. Needs a paid account.">
+            <Row label="Service">
+                <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.debrid.provider = v) }>
+                    {[("", "None"), ("realdebrid", "Real-Debrid"), ("torbox", "TorBox"), ("alldebrid", "AllDebrid")].into_iter().map(|(v, l)| view! {
+                        <option value=v selected=move || provider.get() == v>{l}</option>
+                    }).collect_view()}
+                </select>
+            </Row>
+            <Show when=move || !provider.get().is_empty()>
+                {move || match account.get() {
+                    Some(Ok(Some(a))) => view! {
+                        <Row label="Account" hint=format!("{}{}", if a.premium { "Premium" } else { "Not premium: most features won't work" }, a.expires.map(|e| format!(" · until {e}")).unwrap_or_default())>
+                            <span class="text-sm text-muted">{a.username}</span>
+                            <button class=BTN_GHOST on:click=forget>"Remove key"</button>
+                        </Row>
+                    }.into_any(),
+                    Some(Err(e)) => view! {
+                        <Row label="Account" hint=e>
+                            <button class=BTN_GHOST on:click=forget>"Remove key"</button>
+                        </Row>
+                    }.into_any(),
+                    _ => view! {
+                        <Row label="API key" hint=format!("Get it from {}. It's kept in your system keychain.", key_url())>
+                            <input class=INPUT style="width: 16rem" type="password" placeholder="Paste your key" prop:value=move || key.get() on:input=move |e| key.set(event_target_value(&e))/>
+                            <button class=BTN disabled=move || saving.get() || key.get().trim().is_empty() on:click=save_key>
+                                {move || saving.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
+                                "Connect"
+                            </button>
+                        </Row>
+                    }.into_any(),
+                }}
+                <SwitchRow label="Stream torrents through it" hint="Plays magnet links from the service instead of downloading them peer-to-peer." value=setting(|s| s.debrid.stream) set=|s, v| s.debrid.stream = v/>
+                <SwitchRow label="Use for auto-downloads" value=setting(|s| s.debrid.use_for_auto) set=|s, v| s.debrid.use_for_auto = v/>
+                <Row label="Wait for uncached torrents" hint="How long to wait before giving up when you press play.">
+                    <select class=SELECT on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(90); update_settings(move |s| s.debrid.wait_seconds = v) }>
+                        {[(30u32, "30 seconds"), (90, "1.5 minutes"), (300, "5 minutes"), (900, "15 minutes")].into_iter().map(|(v, l)| view! {
+                            <option value=v.to_string() selected=move || setting(|s| s.debrid.wait_seconds).get() == v>{l}</option>
+                        }).collect_view()}
+                    </select>
+                </Row>
+            </Show>
+        </Card>
+    }
+}
+
+#[component]
+fn DiscordCard() -> impl IntoView {
+    let enabled = setting(|s| s.discord.enabled);
+    view! {
+        <Card title="Discord" hint="Show what you're watching or reading on your Discord profile. Discord has to be running on this computer.">
+            <SwitchRow label="Rich Presence" value=enabled set=|s, v| s.discord.enabled = v/>
+            <Show when=move || enabled.get()>
+                <SwitchRow label="Show manga too" value=setting(|s| s.discord.show_reading) set=|s, v| s.discord.show_reading = v/>
+                <Row label="Application ID" hint="From an application at discord.com/developers. Its name is what your profile shows.">
+                    <input class=INPUT style="width: 14rem" placeholder="123456789012345678" prop:value=move || setting(|s| s.discord.client_id.clone()).get()
+                        on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.discord.client_id = v) }/>
+                </Row>
+            </Show>
+        </Card>
+    }
+}
+
+#[component]
+fn RemoteSection() -> impl IntoView {
+    let toast = toasts();
+    let status = LocalResource::new(ipc::remote_status);
+    let password = RwSignal::new(String::new());
+    let saving = RwSignal::new(false);
+    let enabled = setting(|s| s.remote.enabled);
+    let save_password = move |_| {
+        let pw = password.get_untracked();
+        saving.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::remote_set_password(&pw).await {
+                Ok(_) => {
+                    password.set(String::new());
+                    toast.info("Password saved. Anyone signed in has to sign in again.");
+                    status.refetch();
+                }
+                Err(e) => toast.error(e),
+            }
+            saving.set(false);
+        });
+    };
+    let set_enabled = Callback::new(move |v: bool| {
+        update_settings(move |s| s.remote.enabled = v);
+        set_timeout(move || status.refetch(), std::time::Duration::from_millis(600));
+    });
+    view! {
+        <Card title="Remote access" hint="Use yomimi from a phone, tablet or another computer on the same network, in any browser. Everything still runs on this computer, which has to stay on.">
+            <Row label="Password" hint="Required to sign in from another device.">
+                <input class=INPUT style="width: 14rem" type="password" placeholder=move || if status.get().and_then(|r| r.ok()).is_some_and(|s| s.has_password) { "Change password" } else { "Set a password" }
+                    prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e))/>
+                <button class=BTN disabled=move || saving.get() || password.get().chars().count() < 6 on:click=save_password>"Save"</button>
+            </Row>
+            <Row label="Allow remote access">
+                <Toggle value=enabled on_change=set_enabled/>
+            </Row>
+            <Row label="Port" hint="Change it if something else on this computer already uses it.">
+                <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.remote.port).get().to_string()
+                    on:change=move |e| {
+                        let v = event_target_value(&e).parse().unwrap_or(43210);
+                        update_settings(move |s| s.remote.port = v);
+                        set_timeout(move || status.refetch(), std::time::Duration::from_millis(600));
+                    }/>
+            </Row>
+            {move || status.get().and_then(|r| r.ok()).map(|s| {
+                if let Some(e) = s.error {
+                    view! { <p class="text-sm text-danger">{e}</p> }.into_any()
+                } else if s.running {
+                    view! {
+                        <div class="rounded-xl bg-raised p-4">
+                            <p class="text-sm">"Open one of these on the other device:"</p>
+                            <div class="mt-2 flex flex-col gap-1">
+                                {s.urls.into_iter().map(|u| view! { <code class="select-all text-sm text-accent-fg">{u}</code> }).collect_view()}
+                            </div>
+                            <p class="mt-3 text-xs text-faint">"Only devices on your network can reach it. Your firewall may ask whether to allow yomimi."</p>
+                        </div>
+                    }.into_any()
+                } else if enabled.get() && !s.has_password {
+                    view! { <p class="text-sm text-muted">"Set a password to start remote access."</p> }.into_any()
+                } else {
+                    ().into_any()
+                }
+            })}
+        </Card>
+        <Card title="Watch parties" hint="Start one from the player's menu. Everyone signed in to remote access gets a Join button and stays in sync with your playback. Party guests can't pause or seek for everyone.">
+            <p class="text-xs text-faint">"Works with the built-in player only."</p>
         </Card>
     }
 }
@@ -327,6 +620,77 @@ fn ReaderSection() -> impl IntoView {
                     <option value="ltr" selected=move || prefs.get().direction == ReadingDirection::Ltr>{t("reader.ltr")}</option>
                 </select>
             </Row>
+        </Card>
+    }
+}
+
+#[component]
+fn AppearanceSection() -> impl IntoView {
+    let toast = toasts();
+    let ctx = expect_context::<AppSettings>().0;
+    let appearance = setting(|s| s.appearance.clone());
+    let pick = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::choose_background().await {
+                Ok(Some(s)) => ctx.set(Some(s)),
+                Ok(None) => {}
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let clear = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::clear_background().await {
+                Ok(s) => ctx.set(Some(s)),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    view! {
+        <Card title="Accent colour" hint="Used for buttons, highlights and progress bars.">
+            <div class="flex flex-wrap gap-3">
+                {ACCENTS.iter().map(|(id, c9, _, _)| {
+                    let id = id.to_string();
+                    let selected = { let id = id.clone(); move || appearance.get().accent == id };
+                    let title = { let mut c = id.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default() };
+                    view! {
+                        <button
+                            title=title
+                            class=move || if selected() {
+                                "h-9 w-9 rounded-full ring-2 ring-text ring-offset-2 ring-offset-surface"
+                            } else {
+                                "h-9 w-9 rounded-full ring-1 ring-black/30 transition-transform duration-150 hover:scale-110"
+                            }
+                            style=format!("background:{c9}")
+                            on:click=move |_| { let id = id.clone(); update_settings(move |s| s.appearance.accent = id) }
+                        ></button>
+                    }
+                }).collect_view()}
+            </div>
+        </Card>
+        <Card title="Background image" hint="Shown softly behind the app. The image is copied into yomimi's data folder.">
+            <Row label="Image">
+                <Show when=move || appearance.get().background.is_some()>
+                    <button class=BTN_GHOST on:click=clear>"Remove"</button>
+                </Show>
+                <button class=BTN on:click=pick>
+                    {move || if appearance.get().background.is_some() { "Change…" } else { "Choose…" }}
+                </button>
+            </Row>
+            <Show when=move || appearance.get().background.is_some()>
+                <Row label="Visibility" hint="How strongly the image shows through.">
+                    <input
+                        type="range" min="5" max="80" step="5" class="w-40 accent-[var(--accent-9)]"
+                        prop:value=move || appearance.get().background_opacity.to_string()
+                        on:change=move |e| {
+                            let v = event_target_value(&e).parse().unwrap_or(25);
+                            update_settings(move |s| s.appearance.background_opacity = v)
+                        }
+                    />
+                    <span class="w-10 text-right text-xs tabular-nums text-faint">{move || format!("{}%", appearance.get().background_opacity)}</span>
+                </Row>
+                <SwitchRow label="Blur" value=setting(|s| s.appearance.background_blur) set=|s, v| s.appearance.background_blur = v/>
+            </Show>
         </Card>
     }
 }

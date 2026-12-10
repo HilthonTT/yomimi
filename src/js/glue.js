@@ -65,3 +65,60 @@ export function preloadImage(url) {
 export function isMac() {
   return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 }
+
+export function isTauri() {
+  return typeof window.__TAURI_INTERNALS__ !== "undefined";
+}
+
+export async function webInvoke(cmd, args) {
+  const res = await fetch(`/api/rpc/${cmd}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(args ?? {}),
+  });
+  if (res.status === 401) {
+    location.href = "/login";
+    throw new Error("Signed out");
+  }
+  const text = await res.text();
+  const value = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error(typeof value === "string" ? value : text);
+  return value;
+}
+
+const webListeners = new Map();
+let webSource = null;
+
+function openEvents() {
+  if (webSource) return;
+  webSource = new EventSource("/api/events");
+  webSource.onmessage = (e) => {
+    let msg;
+    try {
+      msg = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    for (const cb of webListeners.get(msg.event) ?? []) cb({ payload: msg.payload });
+  };
+  webSource.onerror = () => {
+    if (webSource.readyState === EventSource.CLOSED) {
+      webSource = null;
+      setTimeout(openEvents, 3000);
+    }
+  };
+}
+
+export function webListen(name, cb) {
+  if (!webListeners.has(name)) webListeners.set(name, []);
+  webListeners.get(name).push(cb);
+  openEvents();
+}
+
+export async function webFullscreen(on) {
+  try {
+    if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+    if (!on && document.fullscreenElement) await document.exitFullscreen();
+  } catch {}
+}

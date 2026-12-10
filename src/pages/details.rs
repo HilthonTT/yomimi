@@ -4,7 +4,7 @@ use yomimi_core::{
     Chapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry, SourceLink, StreamCandidate, StreamResults,
 };
 
-use crate::app::{LibraryVersion, Playback, ReaderCtx, ReaderState};
+use crate::app::{AppSettings, DebridProgress, LibraryVersion, LocalVersion, Playback, ReaderCtx, ReaderState};
 use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
@@ -82,7 +82,8 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
                     <div class="mt-3 flex flex-wrap gap-1.5">
                         {details.genres.iter().map(|g| view! { <span class="rounded-pill bg-surface px-2.5 py-1 text-xs text-muted">{g.clone()}</span> }).collect_view()}
                     </div>
-                    <LibraryControls media_id=s.id kind=kind total=total entry=entry/>
+                    <LibraryControls media_id=s.id kind=kind total=total entry=entry
+                        airing=kind == MediaKind::Anime && matches!(s.status.as_deref(), Some("RELEASING") | Some("NOT_YET_RELEASED"))/>
                 </div>
             </div>
             <Show when={let d = description.clone(); move || !d.is_empty()}>
@@ -118,9 +119,39 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
 }
 
 #[component]
-fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: RwSignal<Option<LibraryEntry>>) -> impl IntoView {
+fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: RwSignal<Option<LibraryEntry>>, airing: bool) -> impl IntoView {
     let toast = toasts();
     let busy = RwSignal::new(false);
+    let rule_version = RwSignal::new(0u32);
+    let rule = LocalResource::new(move || {
+        rule_version.track();
+        async move {
+            if !airing {
+                return None;
+            }
+            ipc::auto_rules().await.ok()?.into_iter().find(|r| r.rule.media_id == media_id).map(|r| r.rule)
+        }
+    });
+    let toggle_rule = move |_| {
+        let current = rule.get_untracked().flatten();
+        let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
+        leptos::task::spawn_local(async move {
+            let res = match current {
+                Some(r) => ipc::delete_auto_rule(r.id).await.map(|_| "Auto-download off"),
+                None => {
+                    let r = yomimi_core::AutoRule { media_id, from_episode: progress.floor() as i64 + 1, ..Default::default() };
+                    ipc::save_auto_rule(&r).await.map(|_| "New episodes will download automatically. Adjust filters in Schedule → Auto-download.")
+                }
+            };
+            match res {
+                Ok(msg) => {
+                    toast.info(msg);
+                    rule_version.update(|v| *v += 1);
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    };
 
     let apply = move |fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<LibraryEntry>, String>>>>| {
         busy.set(true);
@@ -178,6 +209,15 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                     {(!e.synced).then(|| view! { <span class="text-xs text-faint" title="Will sync to AniList">"● not synced yet"</span> })}
                 }.into_any(),
             }}
+            {airing.then(|| view! {
+                <button class=BTN_GHOST title="Download new episodes as they air" on:click=toggle_rule>
+                    {move || if rule.get().flatten().is_some() {
+                        view! { <Icon name="check" class="h-4 w-4 text-accent-fg"/>"Auto-downloading" }.into_any()
+                    } else {
+                        view! { <Icon name="download" class="h-4 w-4"/>"Auto-download" }.into_any()
+                    }}
+                </button>
+            })}
         </div>
     }
 }
@@ -202,6 +242,29 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         Memo::new(move |_| episode_count(&d, entry.get().as_ref()))
     };
     let next_ep = move || entry.get().map(|e| e.progress as i64 + 1).unwrap_or(1);
+    let local_version = expect_context::<LocalVersion>().0;
+    let settings = expect_context::<AppSettings>().0;
+    let local = LocalResource::new(move || {
+        local_version.track();
+        ipc::local_files_for(media_id)
+    });
+    let on_disk = move |n: i64| local.get().and_then(|r| r.ok()).is_some_and(|v| v.iter().any(|f| f.unit == Some(n as f64)));
+    let prefer_local = move || settings.with(|s| s.as_ref().is_none_or(|s| s.local.prefer_local));
+    let play_disk = {
+        let navigate = navigate.clone();
+        move |n: i64| {
+            let navigate = navigate.clone();
+            leptos::task::spawn_local(async move {
+                match ipc::play_local_episode(media_id, n as f64).await {
+                    Ok(s) => {
+                        playback.set(Some(s));
+                        navigate("/watch", Default::default());
+                    }
+                    Err(e) => toast.error(e),
+                }
+            });
+        }
+    };
     let play_local = {
         let navigate = navigate.clone();
         move |_| {
@@ -224,7 +287,13 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             <div class="mb-4 flex items-center justify-between">
                 <h2 class="text-lg font-semibold tracking-tight">{t("details.episodes")}</h2>
                 <div class="flex gap-2">
-                    <button class=BTN_PRIMARY on:click=move |_| open_ep.set(Some(next_ep()))>
+                    <button class=BTN_PRIMARY on:click={
+                        let play_disk = play_disk.clone();
+                        move |_| {
+                            let n = next_ep();
+                            if prefer_local() && on_disk(n) { play_disk(n) } else { open_ep.set(Some(n)) }
+                        }
+                    }>
                         <Icon name="play" class="h-4 w-4"/>
                         {move || format!("{} · Ep {}", if next_ep() > 1 { t("details.continue") } else { t("details.start") }, next_ep())}
                     </button>
@@ -235,6 +304,7 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             </div>
             <div class="flex flex-col gap-1">
                 {move || (1..=count.get()).map(|n| {
+                    let play_disk = play_disk.clone();
                     let watched = move || entry.get().is_some_and(|e| e.progress >= n as f64);
                     let resume = move || entry.get().filter(|e| e.progress as i64 + 1 == n).and_then(|e| e.position);
                     view! {
@@ -245,6 +315,18 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                     <span class=move || if watched() { "flex-1 text-sm text-faint" } else { "flex-1 text-sm" }>{format!("Episode {n}")}</span>
                                     {move || resume().map(|p| view! { <span class="rounded-pill bg-accent-bg px-2 py-0.5 text-xs text-accent-fg">{format!("Resume {}", crate::util::fmt_time(p))}</span> })}
                                 </button>
+                                <Show when=move || on_disk(n)>
+                                    <button
+                                        class="inline-flex items-center gap-1.5 rounded-pill bg-raised px-2.5 py-1 text-xs text-muted transition-colors duration-150 hover:bg-hover hover:text-text"
+                                        title="Play the file from your local library"
+                                        on:click={
+                                            let play_disk = play_disk.clone();
+                                            move |_| play_disk(n)
+                                        }
+                                    >
+                                        <Icon name="folder" class="h-3.5 w-3.5"/>"Local"
+                                    </button>
+                                </Show>
                                 <button
                                     class=move || if watched() { "grid h-8 w-8 place-items-center rounded-full text-accent-fg" } else { "grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" }
                                     title=t("details.mark_watched")
@@ -280,8 +362,10 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let playback = expect_context::<Playback>().0;
     let navigate = use_navigate();
 
+    let debrid_progress = expect_context::<DebridProgress>().0;
     let play = move |c: StreamCandidate| {
         let navigate = navigate.clone();
+        debrid_progress.set(None);
         starting.set(Some(c.url.clone()));
         leptos::task::spawn_local(async move {
             match ipc::play_episode(media_id, episode, &c).await {
@@ -302,6 +386,40 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
             }
         });
     };
+    let settings = expect_context::<AppSettings>().0;
+    let client_name = move || {
+        settings.with(|s| {
+            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| match s.torrent_client.kind.as_str() {
+                "qbittorrent" => "qBittorrent",
+                _ => "Transmission",
+            })
+        })
+    };
+    let debrid_name = move || {
+        settings.with(|s| {
+            s.as_ref().filter(|s| s.debrid.enabled()).map(|s| match s.debrid.provider.as_str() {
+                "realdebrid" => "Real-Debrid",
+                "torbox" => "TorBox",
+                _ => "AllDebrid",
+            })
+        })
+    };
+    let debrid_dl = move |c: StreamCandidate| {
+        leptos::task::spawn_local(async move {
+            match ipc::debrid_download(media_id, episode, &c).await {
+                Ok(name) => toast.info(format!("Downloading with {name}. You'll get a notification when it's done.")),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let send = move |c: StreamCandidate| {
+        leptos::task::spawn_local(async move {
+            match ipc::send_to_client(Some(media_id), Some(episode), &c).await {
+                Ok(name) => toast.info(format!("Sent to {name}")),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
 
     view! {
         <div class="animate-fade-in px-4 pb-4">
@@ -313,6 +431,18 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                     let play = play.clone();
                     view! {
                         <Show when=move || !any><p class="py-3 text-sm text-muted">{t("details.no_streams")}</p></Show>
+                        {move || starting.get().and(debrid_progress.get()).map(|p| view! {
+                            <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
+                                <Spinner class="h-3.5 w-3.5"/>
+                                <span class="min-w-0 flex-1 truncate">
+                                    {if p.status == "ready" {
+                                        format!("{}: ready, starting playback…", p.service)
+                                    } else {
+                                        format!("{}: {} {:.0}%", p.service, p.status, p.progress * 100.0)
+                                    }}
+                                </span>
+                            </div>
+                        })}
                         {groups.into_iter().map(|g: StreamResults| {
                             let play = play.clone();
                             view! {
@@ -335,6 +465,28 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                                     </p>
                                                 </div>
                                                 <Show when=move || c.kind != yomimi_core::StreamKind::Direct>
+                                                    {
+                                                        let c4 = c2.clone();
+                                                        move || debrid_name().filter(|_| c4.kind == yomimi_core::StreamKind::Magnet).map(|name| {
+                                                            let c4 = c4.clone();
+                                                            view! {
+                                                                <button class=BTN_GHOST title=format!("Download with {name}") on:click=move |_| debrid_dl(c4.clone())>
+                                                                    <Icon name="layers" class="h-4 w-4"/>
+                                                                </button>
+                                                            }
+                                                        })
+                                                    }
+                                                    {
+                                                        let c3 = c2.clone();
+                                                        move || client_name().map(|name| {
+                                                            let c3 = c3.clone();
+                                                            view! {
+                                                                <button class=BTN_GHOST title=format!("Send to {name}") on:click=move |_| send(c3.clone())>
+                                                                    <Icon name="upload" class="h-4 w-4"/>
+                                                                </button>
+                                                            }
+                                                        })
+                                                    }
                                                     <button class=BTN_GHOST title=t("details.download") on:click={let c2 = c2.clone(); move |_| download(c2.clone())}>
                                                         <Icon name="download" class="h-4 w-4"/>
                                                     </button>
@@ -382,20 +534,57 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let rematch = RwSignal::new(false);
     let newest_first = RwSignal::new(true);
     let downloaded = LocalResource::new(move || ipc::downloaded_chapters(media_id));
+    let local_version = expect_context::<LocalVersion>().0;
+    let settings = expect_context::<AppSettings>().0;
+    let local = LocalResource::new(move || {
+        local_version.track();
+        ipc::local_chapters(media_id)
+    });
+    let has_local = move || local.get().and_then(|r| r.ok()).is_some_and(|v| !v.is_empty());
+    let is_local = move || link.get().is_some_and(|l| l.source_id == "local");
 
-    // Default source: the one already linked, else the first installed.
     Effect::new(move |_| {
-        if source.get().is_some() {
+        if source.get().is_some() || local.get().is_none() {
             return;
         }
-        let (Some(Ok(srcs)), Some(Ok(ls))) = (sources.get(), links.get()) else { return };
-        let pick = ls.iter().find(|l| srcs.iter().any(|s| s.id == l.source_id)).map(|l| l.source_id.clone()).or(srcs.first().map(|s| s.id.clone()));
+        let prefer_local = settings.with(|s| s.as_ref().is_none_or(|s| s.local.prefer_local));
+        if has_local() && prefer_local {
+            source.set(Some("local".into()));
+            return;
+        }
+        let (Some(Ok(srcs)), Some(Ok(ls))) = (sources.get(), links.get()) else {
+            if has_local() {
+                source.set(Some("local".into()));
+            }
+            return;
+        };
+        let pick = ls
+            .iter()
+            .find(|l| srcs.iter().any(|s| s.id == l.source_id))
+            .map(|l| l.source_id.clone())
+            .or(srcs.first().map(|s| s.id.clone()))
+            .or(has_local().then(|| "local".to_string()));
         if pick.is_some() {
             source.set(pick);
         }
     });
     Effect::new(move |_| {
         let Some(src) = source.get() else { return };
+        if src == "local" {
+            let l = Some(SourceLink {
+                media_id,
+                source_id: "local".into(),
+                entry_id: "local".into(),
+                entry_title: "Local files".into(),
+            });
+            if link.get_untracked() != l {
+                link.set(l);
+            }
+            if rematch.get_untracked() {
+                rematch.set(false);
+            }
+            return;
+        }
         let l = links.get().and_then(|r| r.ok()).and_then(|ls| ls.into_iter().find(|l| l.source_id == src));
         if link.get_untracked() != l {
             link.set(l);
@@ -418,8 +607,10 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     });
     let chapters = LocalResource::new(move || {
         let l = link.get();
+        local_version.track();
         async move {
             match l {
+                Some(l) if l.source_id == "local" => ipc::local_chapters(media_id).await.map(Some),
                 Some(l) => ipc::source_chapters(&l.source_id, &l.entry_id).await.map(Some),
                 None => Ok(None),
             }
@@ -482,19 +673,29 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-lg font-semibold tracking-tight">{t("details.chapters")}</h2>
                 <div class="flex flex-wrap items-center gap-2">
-                    {move || sources.get().and_then(|r| r.ok()).filter(|s| !s.is_empty()).map(|srcs| view! {
+                    {move || {
+                        let mut srcs: Vec<(String, String)> = sources.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().map(|s| (s.id, s.name)).collect();
+                        if has_local() {
+                            srcs.insert(0, ("local".into(), "Local files".into()));
+                        }
+                        (!srcs.is_empty()).then_some(srcs)
+                    }.map(|srcs| view! {
                         <select class=SELECT on:change=move |e| source.set(Some(event_target_value(&e)))>
-                            {srcs.into_iter().map(|s| {
-                                let id = s.id.clone();
-                                view! { <option value=s.id.clone() selected=move || source.get().as_deref() == Some(id.as_str())>{s.name}</option> }
+                            {srcs.into_iter().map(|(sid, name)| {
+                                let id = sid.clone();
+                                view! { <option value=sid selected=move || source.get().as_deref() == Some(id.as_str())>{name}</option> }
                             }).collect_view()}
                         </select>
                     })}
                     <Show when=move || link.get().is_some()>
-                        <button class=BTN_GHOST on:click=move |_| rematch.set(true)>{t("details.change_match")}</button>
+                        <Show when=move || !is_local()>
+                            <button class=BTN_GHOST on:click=move |_| rematch.set(true)>{t("details.change_match")}</button>
+                        </Show>
                         <button class=BTN_GHOST on:click=move |_| newest_first.update(|v| *v = !*v)>
                             <Icon name="refresh" class="h-4 w-4"/>{move || if newest_first.get() { "Newest first" } else { "Oldest first" }}
                         </button>
+                    </Show>
+                    <Show when=move || link.get().is_some() && !is_local()>
                         <button class=BTN_GHOST on:click=move |_| {
                             let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
                             let done = downloaded.get_untracked().and_then(|r| r.ok()).unwrap_or_default();
@@ -510,7 +711,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
 
             {move || match sources.get() {
                 None => view! { <Loading/> }.into_any(),
-                Some(Ok(s)) if s.is_empty() => view! { <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("details.no_sources")}</p> }.into_any(),
+                Some(Ok(s)) if s.is_empty() && !has_local() => view! { <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("details.no_sources")}</p> }.into_any(),
                 Some(Err(e)) => view! { <ErrorBox message=e/> }.into_any(),
                 Some(Ok(_)) => ().into_any(),
             }}
@@ -540,7 +741,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 _ => ().into_any(),
             }}
 
-            {move || link.get().map(|l| view! { <p class="mb-3 text-xs text-faint">{format!("Matched: {}", l.entry_title)}</p> })}
+            {move || link.get().filter(|l| l.source_id != "local").map(|l| view! { <p class="mb-3 text-xs text-faint">{format!("Matched: {}", l.entry_title)}</p> })}
 
             {move || match chapters.get() {
                 Some(Ok(Some(all))) => {
@@ -569,7 +770,9 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                             <span class="hidden truncate text-xs text-faint md:block md:max-w-48">{c.group.clone().unwrap_or_default()}</span>
                                             <span class="w-24 shrink-0 text-right text-xs text-faint">{c.date.clone().unwrap_or_default()}</span>
                                         </button>
-                                        {if is_dl {
+                                        {if is_local() {
+                                            view! { <span class="grid h-8 w-8 place-items-center text-faint" title="On disk"><Icon name="folder" class="h-4 w-4"/></span> }.into_any()
+                                        } else if is_dl {
                                             view! { <span class="grid h-8 w-8 place-items-center text-success" title="Downloaded"><Icon name="check" class="h-4 w-4"/></span> }.into_any()
                                         } else {
                                             view! {

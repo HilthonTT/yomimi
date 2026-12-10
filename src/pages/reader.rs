@@ -24,6 +24,7 @@ pub fn Reader() -> impl IntoView {
         immersive.set(false);
         leptos::task::spawn_local(async {
             let _ = ipc::set_fullscreen(false).await;
+            let _ = ipc::presence_clear().await;
         });
     });
     view! {
@@ -209,6 +210,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                     return;
                 }
                 leptos::task::spawn_local(async move {
+                    let _ = ipc::presence_reading(m, number, last_in_view, total).await;
                     if let Err(e) = ipc::reader_progress(m, number, last_in_view, total).await {
                         toast.error(e);
                     }
