@@ -1,0 +1,9 @@
+[package]
+name = "yomimi-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yomimi-core = { workspace = true }
+regex = "1"
