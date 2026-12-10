@@ -8,8 +8,8 @@ yomimi is a desktop app for Windows, macOS and Linux, built with Rust, [Tauri 2]
 and [Leptos](https://leptos.dev). It keeps your AniList lists in sync, streams anime straight from
 torrents while they download, and reads manga with paged, double-page or long-strip layouts.
 
-> yomimi ships **without content sources**. You add sources yourself as Lua extensions.
-> Read the [disclaimer](DISCLAIMER.md).
+> yomimi includes a **built-in MangaDex source** that uses MangaDex's official API. Other sites come
+> through Lua extensions that you add yourself. Read the [disclaimer](DISCLAIMER.md).
 
 ## Screenshots
 
@@ -32,12 +32,18 @@ torrents while they download, and reads manga with paged, double-page or long-st
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
 - **Manga**
   - Paged, double-page (wide spreads are detected) and long-strip modes, with left-to-right or right-to-left reading.
-  - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached, and chapters download as CBZ with ComicInfo.xml.
+  - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached for faster re-reading.
   - Auto-scroll for long strips with adjustable speed, double-click zoom and drag-to-pan for pages, and a chapter panel inside the reader.
   - Auto-next opens the following chapter after a short countdown, and the next chapter is fetched before you reach the end.
   - Select chapters to mark them read or unread, or to download them together. A Continue button picks up where you stopped.
+- **Manga downloader**
+  - Paste a MangaDex series or chapter link, or search any manga source, then pick chapters with ranges like `1-10`, `1,3,5-8` or `100-`.
+  - Save as CBZ (with ComicInfo.xml), fixed-layout EPUB 3, PDF or a folder of images, right-to-left or left-to-right.
+  - One file per chapter, one bundle for the whole selection, or one per volume, with file name templates.
+  - Filter by language and scanlation group. Several files and pages download at once, with retries, pause and resume.
+- **Built-in MangaDex:** search, chapters and pages through the official MangaDex API, credited to MangaDex and each scanlation group.
 - **History:** recently read and watched titles, grouped by day, with resume.
-- **Extensions:** sandboxed Lua 5.4 scripts, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
+- **Extensions:** sandboxed Lua 5.4 scripts for any other site, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
 - **Other:** a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, backup export and import, English, French and Japanese UI, and in-app updates.
 
 ## Keyboard shortcuts

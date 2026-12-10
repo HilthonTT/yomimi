@@ -110,11 +110,46 @@ Defaults for titles you haven't customised. Changes made inside the reader are r
 | Auto-next chapter | On | At the end of a chapter, opens the next one after a 3-second countdown. |
 | Auto-scroll speed | 4 / 10 | Long strip only. Press <kbd>P</kbd> in the reader to start or stop. |
 
+## Downloads {#downloads}
+
+### Built-in sources
+
+| Option | Default | Description |
+| --- | --- | --- |
+| MangaDex | On | The built-in MangaDex source, which uses MangaDex's official API. Turn it off to hide it from every source menu. |
+| MangaDex languages | `en` | Language codes to list chapters in, comma separated, like `en, es-la`. Empty lists every language. |
+| MangaDex data saver | Off | Downloads and reads smaller, compressed pages. |
+
+### Defaults
+
+Used by **Download** on a title's page and as the starting point on the Downloader page. See [The Downloader](./downloads#the-downloader).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Format | CBZ | CBZ, EPUB, PDF or Images (a folder of image files). |
+| Files | One per chapter | One per chapter, one bundle for the whole selection, or one per volume. |
+| Reading direction | Right to left | Page order in EPUB and PDF files, and the Manga field in `ComicInfo.xml`. |
+| Chapter file name | `{series} - Ch {number}` | Template for single chapters. See [File names](./downloads#file-names). |
+| Bundle file name | `{series} - {range}` | Template for bundles. |
+| Volume file name | `{series} Vol. {volume}` | Template for volumes. |
+| Skip files that already exist | On | Marks a download finished without downloading when its file is already there. |
+| Folder per series | On | Saves into `manga/<series>/` instead of straight into `manga/`. |
+
+### Speed
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Files at once | 3 | How many downloads run at the same time, 1 to 5. |
+| Pages at once | 6 | How many pages of one file download at the same time, 1 to 10. |
+| Retries per page | 3 | How many times a failed page is tried again, 0 to 10, with a pause that doubles each time. |
+
+MangaDex requests always stay under MangaDex's rate limits, whatever these are set to.
+
 ## Extensions
 
 | Section | Description |
 | --- | --- |
-| Installed | Your extensions, with a switch to enable or disable each one and a button to uninstall it. Install from a URL or **From file**, and reload after editing files. |
+| Installed | The built-in MangaDex source and your extensions, with a switch to enable or disable each one. Extensions also have a button to uninstall them. Install from a URL or **From file**, and reload after editing files. |
 | Repository | The URL of a repository `index.json`. Its extensions are listed with **Install**, **Update** or **Installed**. |
 
 See [Extensions](./extensions).

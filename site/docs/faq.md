@@ -19,11 +19,15 @@ Yes. yomimi is open source under the [MIT License](https://github.com/HilthonTT/
 
 ### Where does the anime and manga come from?
 
-Not from yomimi. It hosts no content and ships without sources. You can read and play files from your own computer, or install Lua extensions that connect to sites you choose. Extensions are written and published by third parties, and you're responsible for the ones you install and how you use them. See the [disclaimer](./disclaimer).
+yomimi hosts no content. It includes one built-in manga source, MangaDex, which it reaches through MangaDex's official public API and credits along with each chapter's scanlation group. For anything else you can read and play files from your own computer, or install Lua extensions that connect to sites you choose. Extensions are written and published by third parties, and you're responsible for the ones you install and how you use them. See the [disclaimer](./disclaimer).
 
-### Why doesn't yomimi include any sources?
+### Why is MangaDex the only built-in source?
 
-So that what you access is your choice, under the rules that apply to you. yomimi is a client: the reader, player, library and sync are the same whatever source you use.
+MangaDex offers an official public API meant for apps like this one, so yomimi can use it without scraping and while respecting its rate limits. Other sites come through extensions, so what you access beyond that is your choice, under the rules that apply to you. You can turn MangaDex off in **Settings → Downloads**. yomimi is a client: the reader, player, library and sync are the same whatever source you use.
+
+### Can I download manga to read elsewhere?
+
+Yes. The **Downloader** page takes a MangaDex link or a search on any manga source, and saves chapters as CBZ, EPUB, PDF or plain images, one per chapter, bundled, or by volume. See [Downloads and storage](./guides/downloads#the-downloader).
 
 ### Is there a mobile version?
 

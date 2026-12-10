@@ -5,7 +5,7 @@ description: Install, update, enable and remove Lua extensions, and use extensio
 
 # Extensions
 
-yomimi ships without any content sources. Extensions are what connect it to a site: a manga extension searches a site and returns chapters and page images, and an anime extension returns streams for an episode. Each one is a small Lua 5.4 script that runs in a sandbox.
+yomimi includes one built-in manga source, MangaDex, through MangaDex's official API (see [Built-in MangaDex](./downloads#built-in-mangadex)). Extensions are what connect it to any other site: a manga extension searches a site and returns chapters and page images, and an anime extension returns streams for an episode. Each one is a small Lua 5.4 script that runs in a sandbox.
 
 ::: warning Only install extensions you trust
 The yomimi project doesn't provide, endorse or vet third-party extensions or repositories, and isn't affiliated with the sites they access. Only use sources you have the right to use, and follow their terms and your local laws. See the [disclaimer](../disclaimer).

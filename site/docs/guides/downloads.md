@@ -1,6 +1,6 @@
 ---
 title: Downloads and storage
-description: The Downloads page, manga chapter downloads, auto-download rules, and how to see and free the space yomimi uses.
+description: The Downloader page, the built-in MangaDex source, chapter ranges, CBZ, EPUB, PDF and image output, bundles and volumes, the Downloads page, auto-download rules, and how to free space.
 ---
 
 # Downloads and storage
@@ -12,22 +12,110 @@ This page covers what yomimi downloads, where it goes and how to free up space.
 **Downloads** in the rail has a tab for each kind of download:
 
 - **Torrents:** episodes downloading or seeding inside yomimi. Pause, resume or remove each one, and choose whether to keep or delete its files when you remove it. A notice at the top shows when yomimi is uploading to other peers.
-- **Manga chapters:** queued, downloading, finished and failed chapter downloads. Failed downloads can be retried.
+- **Manga chapters:** queued, downloading, paused, finished and failed manga downloads. Each row shows the series, which chapters it holds (`Ch 12`, `Ch 1-10` or `Vol. 03`), the format, whether it's a single chapter, a bundle or a volume, and its progress. Pause a queued or running download and resume it later, retry a failed one, or remove it. Removing a finished download also deletes its file or folder.
 - **qBittorrent** or **Transmission:** shown when you've set up a [torrent client](./watching#torrent-clients-and-debrid). Lists the torrents in yomimi's category.
 - **Real-Debrid**, **TorBox** or **AllDebrid:** shown when you've set up a debrid service. Lists the torrents in your account, with **Download to this computer**.
 
 **Open folder** opens the download folder in your file manager.
 
-## Manga chapters
+## The Downloader {#the-downloader}
 
-Chapters are saved as CBZ files, one per chapter, with a `ComicInfo.xml` inside so other comic readers show the right series and chapter. They go in a folder per series inside the `manga` folder of your download folder, named like `Series - Ch 0012.cbz`.
+**Downloader** in the rail saves manga to files you can keep, copy to an e-reader or open in other apps.
 
-To download chapters:
+1. **Find the series.** Paste a MangaDex link into **Paste a link** and click **Open**. A series link (`https://mangadex.org/title/…`) opens the series; a chapter link (`https://mangadex.org/chapter/…`) opens its series with that chapter already selected. Or pick a source under **or search a source**, type a title and click a result. Any enabled manga source works here, built in or an extension.
+2. **Check the series.** yomimi shows the cover, the title, the source it comes from and the scanlation groups. **Save as** is the series name used for the folder and file names; change it if you like.
+3. **Filter the chapters.** **Language** limits the list to one language. **Scanlation group** decides what happens when several groups released the same chapter: **Every release** lists them all, **One per chapter** keeps one of each, and **Prefer *group*** keeps that group's release where there is one and fills the gaps with others.
+4. **Pick chapters.** Type a range in **Chapters**, tick chapters in the list, or use **Select all** and **Clear**. The count updates as you type, and a mistake in the range is shown in red.
+5. **Choose the output.** Pick a format, how chapters are split into files, the reading direction and the file name. The line under **File name** shows the first file that will be made.
+6. Click **Download**. The files are queued, and **Open Downloads** takes you to the queue.
 
-- Click **Download unread** on a manga's details page to queue every chapter after your current progress.
-- Or use **Select**, tick chapters and click **Download**. See [Selecting chapters](./reading#selecting-chapters).
+### Chapter ranges {#chapter-ranges}
 
-The reader opens downloaded chapters from disk instead of the source.
+| You type | You get |
+| --- | --- |
+| `all` | Every chapter in the list |
+| `5` | Chapter 5 only |
+| `1,3,5-10` | Chapters 1, 3 and 5 to 10 |
+| `1000-` | Chapter 1000 and everything after it |
+| `2.5-4` | Chapters 2.5 to 4 |
+
+Spaces don't matter. Ranges include both ends and any extra chapters between them, so `10-11` includes 10.5, but `1-10` doesn't include 10.5. Chapters are matched against the list after the language and group filters. Something that isn't a number, a range that ends before it starts, or an empty item between two commas is rejected with a message saying what's wrong.
+
+### Formats {#formats}
+
+| Format | What you get |
+| --- | --- |
+| CBZ | A zip of the page images with a `ComicInfo.xml` inside, for comic readers like Kavita, Komga, Tachiyomi forks and CDisplayEx. The default. |
+| EPUB | A fixed-layout EPUB 3 book: one page per image, each sized to its image, with a table of contents listing every chapter. For e-readers and book apps. |
+| PDF | One page per image, each sized to its image, with a bookmark per chapter. |
+| Images | A plain folder of images named `000.jpg`, `001.jpg` and so on. |
+
+The **reading direction** sets the page order of EPUB books and the PDF viewer preference (right to left by default), and the **Manga** field in `ComicInfo.xml`.
+
+`ComicInfo.xml` holds the series, chapter number, title, volume, page count, the scanlation group (as **Translator** and **ScanInformation**) and, for titles opened from their details page, the AniList summary, genres and year.
+
+PDF can't hold AVIF images. If a source serves AVIF pages, that download fails with a message suggesting CBZ; pick CBZ, EPUB or Images for it instead.
+
+### Bundles and volumes {#bundles-and-volumes}
+
+**Files** decides how the selected chapters are split:
+
+- **One per chapter** makes a file per chapter. The default.
+- **One bundle** puts every selected chapter in a single file. In a CBZ or an image folder each chapter gets its own subfolder, like `001 - Chapter 1`; in an EPUB or PDF each chapter is an entry in the table of contents.
+- **One per volume** makes a file per volume. Leave **Volumes** empty to use the volumes the source lists; chapters the source hasn't put in a volume yet are saved one per chapter. Or type the chapters in each volume, separated by `/`: `1-7/8-16` makes volume 1 from chapters 1 to 7 and volume 2 from chapters 8 to 16. Chapters outside every group are left out.
+
+### File names {#file-names}
+
+File names come from a template with these placeholders:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{series}` | The series name from **Save as** |
+| `{number}` | The first chapter's number, padded to four digits: `0012`, `0010.5` |
+| `{title}` | The chapter title, for single chapters |
+| `{group}` | The scanlation group, when there is only one |
+| `{volume}` | The volume, padded to two digits: `03` |
+| `{range}` | The chapters in the file, like `1-10` |
+
+The defaults are `{series} - Ch {number}` for chapters, `{series} - {range}` for bundles and `{series} Vol. {volume}` for volumes, so a chapter is saved as `Series - Ch 0012.cbz`. Placeholders with nothing to fill them are dropped along with leftover separators and empty brackets, and characters that aren't allowed in file names are replaced with `_`.
+
+Files go in a folder per series inside the `manga` folder of your download folder. Turn off **Folder per series** in **Settings → Downloads** to save straight into `manga`.
+
+### Speed and the queue {#speed-and-the-queue}
+
+The queue works on several files at once and fetches several pages of each at once, keeping the pages in order. A page that fails is tried again after a short pause that doubles each time. If any page still fails, the download is marked failed and can be retried. Files are written under a temporary name and only renamed when complete, so a half-finished download never looks like a finished one.
+
+| Option | Default | Range |
+| --- | --- | --- |
+| Files at once | 3 | 1 to 5 |
+| Pages at once | 6 per file | 1 to 10 |
+| Retries per page | 3 | 0 to 10 |
+
+Set the defaults in **Settings → Downloads**. Under **More options**, the Downloader page can change pages at once, retries, **Skip files that already exist** and **Put files in a folder named after the series** for one batch; files at once is always the setting's value.
+
+With **Skip files that already exist** on (the default), a download whose file is already there is marked finished without downloading anything. A file that is already waiting in the queue isn't queued twice.
+
+### From a title's page {#from-a-titles-page}
+
+On a manga's details page:
+
+- **Download unread** queues every chapter after your current progress.
+- **Select**, then **Download**, queues the chapters you picked. See [Selecting chapters](./reading#selecting-chapters).
+
+These use the defaults from **Settings → Downloads**. The reader opens downloaded chapters from disk instead of the source when they're CBZ files or image folders, including chapters inside bundles and volumes. EPUB and PDF files are for other apps; the reader fetches those chapters online.
+
+## Built-in MangaDex {#built-in-mangadex}
+
+yomimi includes a MangaDex source that uses [MangaDex's official public API](https://api.mangadex.org/docs/). It appears as **MangaDex** in every source menu, and is on from the start.
+
+- **Search** finds series by title. Pasting a series link into a search box works too.
+- **Chapters** are listed in the languages set in **Settings → Downloads → MangaDex languages** (`en` by default; comma separated, like `en, es-la`; empty for every language). Chapters hosted on other sites and chapters with no pages are left out.
+- **Pages** come from MangaDex's image servers. **MangaDex data saver** downloads smaller, compressed pages instead.
+- **Credit.** The Downloader shows MangaDex and the scanlation groups, the details page notes that chapters come from MangaDex, and downloads record the group in `ComicInfo.xml`.
+- **Rate limits.** yomimi spaces its requests to stay under MangaDex's limits and waits as long as MangaDex asks when it's told to slow down. Large series can take a moment to list.
+- Adult titles are only included when **Settings → Data → Show adult content** is on.
+
+Turn MangaDex off with its switch in **Settings → Downloads** or **Settings → Extensions**. yomimi isn't affiliated with MangaDex; see the [disclaimer](../disclaimer).
 
 ## Episodes
 

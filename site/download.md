@@ -5,7 +5,7 @@ description: Download yomimi for Windows, macOS or Linux.
 
 # Download
 
-yomimi is a desktop app for reading manga and watching anime, with AniList sync. It ships without content sources: after installing, you add sources yourself as Lua extensions. Read the [disclaimer](./docs/disclaimer) first.
+yomimi is a desktop app for reading manga and watching anime, with AniList sync. It includes a built-in MangaDex source that uses MangaDex's official API; other sites come through Lua extensions that you add yourself. Read the [disclaimer](./docs/disclaimer) first.
 
 The button for your system is highlighted. Every file comes from the latest release on GitHub.
 

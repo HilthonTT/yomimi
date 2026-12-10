@@ -1,7 +1,8 @@
 # Writing extensions
 
-yomimi ships without any content sources. Sources are small Lua 5.4 scripts that you write or
-install yourself from **Settings → Extensions**. Start from one of the templates:
+yomimi includes a built-in MangaDex source that uses MangaDex's official API. Every other site
+comes through extensions: small Lua 5.4 scripts that you write or install yourself from
+**Settings → Extensions**. Start from one of the templates:
 
 - [`template-manga.lua`](template-manga.lua): search, chapter list and page images
 - [`template-anime.lua`](template-anime.lua): stream candidates for an episode

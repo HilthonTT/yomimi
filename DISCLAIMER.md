@@ -1,11 +1,16 @@
 # Disclaimer
 
-yomimi is a client. It does not host, store, upload or distribute any anime, manga or other media,
-and it ships without any content sources.
+yomimi is a client. It does not host, store, upload or distribute any anime, manga or other media.
+It includes one built-in manga source, MangaDex, which it reaches through MangaDex's official public
+API. Every other site comes through extensions.
 
-- **Extensions are yours.** Content comes only from Lua extensions that you write or install
-  yourself. The yomimi project does not provide, endorse or vet third-party extensions or
-  repositories, and is not affiliated with the sites they access.
+- **MangaDex is built in.** yomimi reads MangaDex through [its public API](https://api.mangadex.org/docs/),
+  keeps to its rate limits and credits MangaDex and the scanlation group for each chapter. yomimi is
+  not affiliated with MangaDex. Chapters belong to the groups that translated them, and MangaDex's
+  own terms apply. You can turn the source off in **Settings → Downloads**.
+- **Extensions are yours.** Content from any other site comes only from Lua extensions that you
+  write or install yourself. The yomimi project does not provide, endorse or vet third-party
+  extensions or repositories, and is not affiliated with the sites they access.
 - **You are responsible for what you access.** Only use sources you have the right to use, and
   follow the terms of those services and the laws of the country you live in. Copyright and
   file-sharing rules differ between countries.

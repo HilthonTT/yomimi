@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { withBase } from "vitepress";
 import DownloadButton from "./DownloadButton.vue";
 import ReadingModes from "./ReadingModes.vue";
@@ -7,6 +7,27 @@ import ScreenshotTabs from "./ScreenshotTabs.vue";
 import { REPO_URL, loadReleases, state } from "../releases";
 
 onMounted(loadReleases);
+
+const slides = ["banner", "app"] as const;
+const slide = ref(0);
+const paused = ref(false);
+let timer: ReturnType<typeof setInterval> | undefined;
+
+function show(i: number) {
+  slide.value = i;
+  restart();
+}
+
+function restart() {
+  if (timer) clearInterval(timer);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  timer = setInterval(() => {
+    if (!paused.value && !document.hidden) slide.value = (slide.value + 1) % slides.length;
+  }, 5000);
+}
+
+onMounted(restart);
+onBeforeUnmount(() => timer && clearInterval(timer));
 
 const version = computed(() => state.latest?.tag_name || "");
 
@@ -17,8 +38,8 @@ const pillars = [
     link: "/docs/guides/library",
   },
   {
-    title: "You bring the sources",
-    text: "yomimi ships without any content sources. Chapters and streams come from small Lua extensions that you write or install from a repository you choose.",
+    title: "MangaDex built in, the rest is yours",
+    text: "yomimi includes a MangaDex source that uses its official API. Every other site comes through small Lua extensions that you write or install from a repository you choose.",
     link: "/docs/guides/extensions",
   },
   {
@@ -94,8 +115,8 @@ const steps = [
         <h1>Read manga and watch anime <span>in one app.</span></h1>
         <p class="lead">
           yomimi is an open-source client with AniList sync, a manga reader with three layouts and a player that
-          streams torrents while they download. It hosts no content and ships without sources: you add them yourself
-          as Lua extensions.
+          streams torrents while they download. It hosts no content. MangaDex is built in through its official API, and
+          other sites come through Lua extensions you add yourself.
         </p>
         <div class="actions">
           <DownloadButton />
@@ -106,16 +127,45 @@ const steps = [
           <a :href="REPO_URL">Source on GitHub</a>
         </p>
       </div>
-      <figure class="yb-window hero-shot">
-        <div class="yb-titlebar" aria-hidden="true"><i></i><i></i><i></i></div>
-        <img
-          :src="withBase('/media/screenshots/home.png')"
-          alt="yomimi home screen with trending anime and Continue watching"
-          width="1440"
-          height="900"
-          fetchpriority="high"
-        />
-      </figure>
+      <div
+        class="hero-art"
+        @mouseenter="paused = true"
+        @mouseleave="paused = false"
+        @focusin="paused = true"
+        @focusout="paused = false"
+      >
+        <div class="stage">
+          <figure class="layer banner" :class="{ active: slide === 0 }" :aria-hidden="slide !== 0">
+            <img
+              :src="withBase('/media/brand/banner.png')"
+              alt="yomimi"
+              width="2400"
+              height="1260"
+              fetchpriority="high"
+            />
+          </figure>
+          <figure class="layer yb-window" :class="{ active: slide === 1 }" :aria-hidden="slide !== 1">
+            <div class="yb-titlebar" aria-hidden="true"><i></i><i></i><i></i></div>
+            <img
+              :src="withBase('/media/screenshots/home.png')"
+              alt="yomimi home screen with trending anime and Continue watching"
+              width="1440"
+              height="900"
+            />
+          </figure>
+        </div>
+        <div class="dots" role="group" aria-label="Hero image">
+          <button
+            v-for="(name, i) in slides"
+            :key="name"
+            type="button"
+            :class="{ on: slide === i }"
+            :aria-pressed="slide === i"
+            :aria-label="name === 'banner' ? 'Show the yomimi banner' : 'Show the app'"
+            @click="show(i)"
+          ></button>
+        </div>
+      </div>
     </section>
 
     <section class="section" aria-labelledby="how">
@@ -241,13 +291,84 @@ h1 span {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.hero-shot {
-  margin: 0;
+.hero-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
 }
-.hero-shot img {
+.stage {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  perspective: 1400px;
+}
+.layer {
+  grid-area: 1 / 1;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(48px) rotateY(-22deg) scale(0.9);
+  filter: blur(10px);
+  transition:
+    opacity 0.7s ease,
+    transform 1s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.8s ease;
+}
+.layer.active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  filter: none;
+}
+.layer:not(.active) {
+  transform: translateX(-48px) rotateY(22deg) scale(0.9);
+}
+.layer.active ~ .layer:not(.active) {
+  transform: translateX(48px) rotateY(-22deg) scale(0.9);
+}
+.layer img {
   display: block;
   width: 100%;
   height: auto;
+}
+.banner.active {
+  transform: rotate(-1.5deg);
+}
+.banner img {
+  border-radius: 28px;
+  box-shadow: 0 30px 60px -30px rgba(44, 75, 184, 0.55), 0 0 0 1px var(--vp-c-divider);
+}
+.dots {
+  display: flex;
+  gap: 8px;
+}
+.dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--vp-c-divider);
+  transition:
+    width 0.3s ease,
+    background-color 0.3s ease;
+}
+.dots button.on {
+  width: 24px;
+  background: var(--vp-c-brand-1);
+}
+.dots button:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .layer,
+  .layer:not(.active),
+  .layer.active ~ .layer:not(.active),
+  .banner.active {
+    transform: none;
+    filter: none;
+  }
 }
 .section {
   padding-top: 96px;
@@ -409,6 +530,12 @@ h1 span {
 @media (max-width: 640px) {
   .home {
     padding: 0 16px 64px;
+  }
+  .banner.active {
+    transform: none;
+  }
+  .banner img {
+    border-radius: 16px;
   }
   .pillars,
   .grid,

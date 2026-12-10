@@ -9,7 +9,7 @@ export default defineConfig({
   title: "yomimi",
   titleTemplate: ":title · yomimi",
   description:
-    "A desktop app for Windows, macOS and Linux to read manga and stream anime, with AniList sync. It ships without content sources: you add them as Lua extensions.",
+    "A desktop app for Windows, macOS and Linux to read manga and stream anime, with AniList sync. It includes a built-in MangaDex source through MangaDex's official API, and other sites come through Lua extensions.",
   base,
   cleanUrls: true,
   lastUpdated: true,

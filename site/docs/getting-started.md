@@ -7,8 +7,8 @@ description: Install yomimi on Windows, macOS or Linux, connect AniList and add 
 
 This page takes you from a fresh download to reading your first chapter. It covers installing yomimi on each system, the first launch, connecting AniList and adding sources.
 
-::: info yomimi ships without sources
-yomimi is a client. It does not host or include any anime or manga. Chapters and streams come from Lua extensions that you install yourself. Read the [disclaimer](./disclaimer) before you add any.
+::: info Where content comes from
+yomimi is a client. It does not host any anime or manga. It includes a built-in MangaDex source that uses MangaDex's official API; other chapters and all streams come from Lua extensions that you install yourself. Read the [disclaimer](./disclaimer) before you add any.
 :::
 
 ## Install
@@ -75,9 +75,9 @@ If there is no build for your system, or you'd rather compile it yourself, follo
 
 ## First launch
 
-yomimi opens on **Home**. The rail on the left has Home, Anime, Manga, Library, Schedule, History, Local files, Downloads and Settings. It expands when you hover it.
+yomimi opens on **Home**. The rail on the left has Home, Anime, Manga, Library, Schedule, History, Local files, Downloader, Downloads and Settings. It expands when you hover it.
 
-You don't need an account or any sources to look around:
+You don't need an account or any extensions to look around:
 
 - **Anime** and **Manga** list trending, popular, this season's and top rated titles from AniList.
 - Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on macOS) anywhere to search anime, manga and your library.
@@ -117,7 +117,9 @@ Your AniList lists are pulled when you log in and each time yomimi starts. Chang
 
 ## Add sources {#add-sources}
 
-Sources are Lua extensions. There are three ways to install them, all in **Settings → Extensions**:
+MangaDex is built in and turned on from the start, so you can read and download from it straight away. It uses MangaDex's official API and only shows chapters in English unless you change **MangaDex languages** in **Settings → Downloads**, where you can also turn it off.
+
+Every other source is a Lua extension. There are three ways to install them, all in **Settings → Extensions**:
 
 - **From a repository.** Paste the URL of a repository's `index.json` into the **Repository** field. Its extensions are listed with an **Install** button, and an **Update** button appears when a newer version is published.
 - **From a URL.** Paste a link to a `.lua` file into the field under **Installed** and click **Install**.
@@ -132,7 +134,7 @@ The repository has a local demo server that generates numbered test pages and sh
 ## Read or watch something
 
 1. Open a manga or anime from Home, Browse or search.
-2. Choose a source in the **Source** menu on the details page. The first time, yomimi may ask **Which of these is the right series?** Pick the matching result. You can change it later with **Change match**.
+2. Choose a source in the **Source** menu on the details page, such as **MangaDex** for manga. The first time, yomimi may ask **Which of these is the right series?** Pick the matching result. You can change it later with **Change match**.
 3. For manga, click **Start reading** or **Continue**, or click any chapter. For anime, click an episode, then **Play** next to one of the streams that the source found.
 
 Your progress is saved as you go. Next, read the guides for [reading manga](./guides/reading) and [watching anime](./guides/watching).

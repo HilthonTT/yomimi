@@ -7,7 +7,7 @@ description: Reading modes, direction, zoom, auto-scroll, auto-next, chapter sel
 
 The reader has three layouts, works right-to-left or left-to-right, and remembers where you stopped. This page covers the reader itself and the chapter list on a manga's details page.
 
-To read anything you need a manga extension (see [Extensions](./extensions)) or manga files in a [local folder](./local-files).
+To read anything you need a manga source: the built-in [MangaDex](./downloads#built-in-mangadex) source, a manga extension (see [Extensions](./extensions)), or manga files in a [local folder](./local-files).
 
 ## Opening a chapter
 
@@ -106,12 +106,12 @@ On a manga's details page you can act on several chapters at once:
 
 ## Downloading chapters
 
-Chapters download as CBZ files with a `ComicInfo.xml` inside, so other comic readers can open them too.
+Chapters download as CBZ files with a `ComicInfo.xml` inside by default, so other comic readers can open them too. Change the format, or bundle chapters by volume, in **Settings → Downloads**, or use the [Downloader](./downloads#the-downloader) page for one batch.
 
 - **Download unread** on the details page queues every chapter after your current progress.
 - **Select**, then **Download**, queues the chapters you picked.
 
-When a chapter has been downloaded, the reader opens it from disk instead of the source. **Settings → Data → Offline mode** limits yomimi to downloaded chapters and local files, with no network requests. Follow the queue on the **Downloads** page, under **Manga chapters**. See [Downloads and storage](./downloads).
+When a chapter has been downloaded as CBZ or images, the reader opens it from disk instead of the source. **Settings → Data → Offline mode** limits yomimi to downloaded chapters and local files, with no network requests. Follow the queue on the **Downloads** page, under **Manga chapters**. See [Downloads and storage](./downloads).
 
 ## Page cache
 
