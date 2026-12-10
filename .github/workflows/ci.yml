@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libdbus-1-dev libssl-dev libxdo-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Fetch ffmpeg sidecars
+        run: ./scripts/fetch-ffmpeg.sh && mkdir -p dist
+
+      - name: Test
+        run: cargo test --workspace --exclude yomimi-ui
+
+      - name: Pipeline test (real ffmpeg)
+        run: cargo test -p yomimi-media --test pipeline -- --ignored
+
+      - name: Clippy
+        run: cargo clippy --workspace --exclude yomimi-ui --all-targets -- -D warnings
+
+      - name: Frontend
+        run: cargo clippy -p yomimi-ui --target wasm32-unknown-unknown -- -D warnings
