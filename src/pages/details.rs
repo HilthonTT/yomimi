@@ -4,7 +4,7 @@ use yomimi_core::{
     Chapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry, SourceLink, StreamCandidate, StreamResults,
 };
 
-use crate::app::{AppSettings, DebridProgress, LibraryVersion, LocalVersion, Playback, ReaderCtx, ReaderState};
+use crate::app::{AppSettings, DebridProgress, LibraryVersion, LocalVersion, Playback, ReaderCtx, ReaderState, ResumeRequest};
 use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
@@ -640,8 +640,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             let e = entry.get_untracked();
             let start_page = e
                 .filter(|e| all.get(index).is_some_and(|c| c.number > e.progress))
-                .and_then(|e| e.position)
-                .map(|p| p as usize);
+                .and_then(|e| e.position);
             reader.set(Some(ReaderState {
                 media_id: Some(media_id),
                 title: title.clone(),
@@ -649,10 +648,86 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 chapters: all,
                 index,
                 start_page,
+                autoscroll: false,
             }));
             navigate("/read", Default::default());
         }
     };
+
+    let selecting = RwSignal::new(false);
+    let selected = RwSignal::new(std::collections::BTreeSet::<usize>::new());
+    let all_chapters = move || chapters.get().and_then(|r| r.ok()).flatten().unwrap_or_default();
+    let resume_index = move |all: &[Chapter]| {
+        let progress = entry.get().map(|e| e.progress).unwrap_or(0.0);
+        all.iter()
+            .enumerate()
+            .filter(|(_, c)| c.number > progress)
+            .min_by(|a, b| a.1.number.total_cmp(&b.1.number))
+            .map(|(i, _)| (i, progress > 0.0))
+            .or_else(|| all.iter().enumerate().min_by(|a, b| a.1.number.total_cmp(&b.1.number)).map(|(i, _)| (i, false)))
+    };
+    let resume_request = expect_context::<ResumeRequest>().0;
+    {
+        let open_chapter = open_chapter.clone();
+        Effect::new(move |_| {
+            if resume_request.get() != Some(media_id) {
+                return;
+            }
+            let all = all_chapters();
+            if all.is_empty() {
+                return;
+            }
+            resume_request.set(None);
+            if let Some((i, _)) = resume_index(&all) {
+                open_chapter(i, all);
+            }
+        });
+    }
+    let apply_progress = move |value: f64| {
+        leptos::task::spawn_local(async move {
+            match ipc::set_progress(media_id, value).await {
+                Ok(e) => {
+                    entry.set(Some(e));
+                    selected.set(Default::default());
+                    selecting.set(false);
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let mark_read = move |_| {
+        let all = all_chapters();
+        let top = selected.with_untracked(|s| s.iter().filter_map(|&i| all.get(i)).map(|c| c.number).fold(f64::NEG_INFINITY, f64::max));
+        if top.is_finite() {
+            apply_progress(top.max(entry.get_untracked().map(|e| e.progress).unwrap_or(0.0)));
+        }
+    };
+    let mark_unread = move |_| {
+        let all = all_chapters();
+        let low = selected.with_untracked(|s| s.iter().filter_map(|&i| all.get(i)).map(|c| c.number).fold(f64::INFINITY, f64::min));
+        if !low.is_finite() {
+            return;
+        }
+        let current = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
+        if current < low {
+            toast.info("Those chapters are already unread");
+            return;
+        }
+        let before = all.iter().map(|c| c.number).filter(|n| *n < low).fold(0.0, f64::max);
+        apply_progress(before);
+    };
+    let select_where = move |unread_only: bool| {
+        let all = all_chapters();
+        let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
+        selected.set((0..all.len()).filter(|&i| !unread_only || all[i].number > progress).collect());
+    };
+    let esc = window_event_listener(leptos::ev::keydown, move |e| {
+        if e.key() == "Escape" && selecting.get_untracked() {
+            selecting.set(false);
+            selected.set(Default::default());
+        }
+    });
+    on_cleanup(move || esc.remove());
 
     let download = move |list: Vec<Chapter>| {
         let Some(l) = link.get_untracked() else { return };
@@ -668,11 +743,53 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         });
     };
 
+    let open_resume = open_chapter.clone();
+    let download_selected = move |_| {
+        let all = all_chapters();
+        let done = downloaded.get_untracked().and_then(|r| r.ok()).unwrap_or_default();
+        let list: Vec<Chapter> = selected.with_untracked(|s| s.iter().filter_map(|&i| all.get(i).cloned()).filter(|c| !done.contains(&c.number)).collect());
+        download(list);
+        selecting.set(false);
+        selected.set(Default::default());
+    };
+
     view! {
         <div class="max-w-4xl">
+            {move || {
+                let all = all_chapters();
+                let open_resume = open_resume.clone();
+                resume_index(&all).map(|(i, started)| {
+                    let c = all[i].clone();
+                    let label = if started { format!("Continue · Ch {}", fmt_num(c.number)) } else { format!("Start reading · Ch {}", fmt_num(c.number)) };
+                    view! {
+                        <button class=format!("{BTN_PRIMARY} mb-5") on:click=move |_| open_resume(i, all.clone())>
+                            <Icon name="book" class="h-4 w-4"/>{label}
+                        </button>
+                    }
+                })
+            }}
+            <Show when=move || selecting.get()>
+                <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-card bg-raised/95 px-3 py-2 shadow-lg backdrop-blur">
+                    <span class="mr-2 text-sm font-medium tabular-nums">{move || format!("{} selected", selected.with(|s| s.len()))}</span>
+                    <button class=BTN_GHOST on:click=move |_| select_where(false)>"All"</button>
+                    <button class=BTN_GHOST on:click=move |_| select_where(true)>"Unread"</button>
+                    <span class="flex-1"></span>
+                    <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_read><Icon name="check" class="h-4 w-4"/>"Mark read"</button>
+                    <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_unread><Icon name="refresh" class="h-4 w-4"/>"Mark unread"</button>
+                    <Show when=move || !is_local()>
+                        <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=download_selected><Icon name="download" class="h-4 w-4"/>"Download"</button>
+                    </Show>
+                    <button class=BTN on:click=move |_| { selecting.set(false); selected.set(Default::default()); }>"Done"</button>
+                </div>
+            </Show>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-lg font-semibold tracking-tight">{t("details.chapters")}</h2>
                 <div class="flex flex-wrap items-center gap-2">
+                    <Show when=move || !all_chapters().is_empty() && !selecting.get()>
+                        <button class=BTN_GHOST title="Select chapters to mark or download (Esc to leave)" on:click=move |_| selecting.set(true)>
+                            <Icon name="check" class="h-4 w-4"/>"Select"
+                        </button>
+                    </Show>
                     {move || {
                         let mut srcs: Vec<(String, String)> = sources.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().map(|s| (s.id, s.name)).collect();
                         if has_local() {
@@ -760,9 +877,29 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                 let read = move || entry.get().is_some_and(|e| e.progress >= c.number);
                                 let is_dl = done.contains(&c.number);
                                 let c_dl = c.clone();
+                                let is_selected = move || selected.with(|s| s.contains(&i));
                                 view! {
-                                    <div class="flex items-center gap-3 rounded-xl px-4 py-2.5 transition-colors duration-150 hover:bg-surface">
-                                        <button class="flex min-w-0 flex-1 items-center gap-4 text-left" on:click=move |_| open_chapter(i, all2.clone())>
+                                    <div class=move || if selecting.get() && is_selected() { "flex items-center gap-3 rounded-xl bg-accent-bg px-4 py-2.5 transition-colors duration-150" } else { "flex items-center gap-3 rounded-xl px-4 py-2.5 transition-colors duration-150 hover:bg-surface" }>
+                                        <Show when=move || selecting.get()>
+                                            <input type="checkbox" class="h-4 w-4 shrink-0 accent-[var(--accent-9)]" prop:checked=is_selected
+                                                on:change=move |_| selected.update(|s| if !s.remove(&i) { s.insert(i); })/>
+                                        </Show>
+                                        <button class="flex min-w-0 flex-1 items-center gap-4 text-left"
+                                            on:click=move |e| {
+                                                if selecting.get_untracked() {
+                                                    selected.update(|s| if !s.remove(&i) { s.insert(i); });
+                                                } else if e.shift_key() {
+                                                    selecting.set(true);
+                                                    selected.update(|s| { s.insert(i); });
+                                                } else {
+                                                    open_chapter(i, all2.clone());
+                                                }
+                                            }
+                                            on:contextmenu=move |e| {
+                                                e.prevent_default();
+                                                selecting.set(true);
+                                                selected.update(|s| { s.insert(i); });
+                                            }>
                                             <span class=move || if read() { "w-14 shrink-0 text-sm tabular-nums text-faint" } else { "w-14 shrink-0 text-sm tabular-nums text-accent-fg" }>{fmt_num(c.number)}</span>
                                             <span class=move || if read() { "min-w-0 flex-1 truncate text-sm text-faint" } else { "min-w-0 flex-1 truncate text-sm" }>
                                                 {c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| format!("Chapter {}", fmt_num(c.number)))}

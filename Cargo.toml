@@ -23,6 +23,7 @@ web-sys = { version = "0.3", features = [
   "KeyboardEvent", "MouseEvent", "Storage", "Window", "Document", "Element",
   "TimeRanges", "Request", "RequestInit", "Response", "Headers", "FocusEvent", "Event",
   "EventTarget", "HtmlElement", "CssStyleDeclaration", "DomRect", "ScrollIntoViewOptions", "ScrollBehavior", "ScrollLogicalPosition",
+  "PointerEvent", "WheelEvent",
 ] }
 
 [workspace]

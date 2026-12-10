@@ -2,6 +2,10 @@ use leptos::prelude::*;
 
 fn paths(name: &str) -> &'static str {
     match name {
+        "list" => r#"<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>"#,
+        "history" => r#"<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>"#,
+        "zoom" => r#"<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/>"#,
+        "scroll" => r#"<path d="M12 3v18"/><path d="m6 15 6 6 6-6"/><path d="M6 3h12"/>"#,
         "home" => r#"<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>"#,
         "tv" => r#"<rect x="2.5" y="6" width="19" height="14" rx="2.5"/><path d="m8 2.5 4 3.5 4-3.5"/>"#,
         "book" => r#"<path d="M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2z"/><path d="M12 6.5v14"/>"#,

@@ -7,7 +7,7 @@ use yomimi_core::{ACCENTS, Appearance, AuthState, Chapter, PartyState, PlaybackS
 use crate::components::palette::Palette;
 use crate::components::rail::Rail;
 use crate::components::toasts::{Toasts, ToastHost};
-use crate::pages::{browse::Browse, details::Details, downloads::Downloads, home::Home, library::Library, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage};
+use crate::pages::{browse::Browse, details::Details, downloads::Downloads, home::Home, library::Library, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History};
 use crate::{i18n, ipc};
 
 /// Bumped whenever the backend says the library changed, so views refetch.
@@ -101,11 +101,15 @@ pub struct ReaderState {
     pub source_id: String,
     pub chapters: Vec<Chapter>,
     pub index: usize,
-    pub start_page: Option<usize>,
+    pub start_page: Option<f64>,
+    pub autoscroll: bool,
 }
 
 #[derive(Clone, Copy)]
 pub struct ReaderCtx(pub RwSignal<Option<ReaderState>>);
+
+#[derive(Clone, Copy)]
+pub struct ResumeRequest(pub RwSignal<Option<i64>>);
 
 fn apply_accent(appearance: &Appearance) {
     let (_, c9, c10, c11) = ACCENTS.iter().find(|a| a.0 == appearance.accent).unwrap_or(&ACCENTS[0]);
@@ -182,6 +186,7 @@ pub fn App() -> impl IntoView {
         })
     };
     provide_context(ReaderCtx(RwSignal::new(None)));
+    provide_context(ResumeRequest(RwSignal::new(None)));
 
     let (ready, set_ready) = signal(false);
     leptos::task::spawn_local(async move {
@@ -248,6 +253,7 @@ pub fn App() -> impl IntoView {
                             <Route path=path!("/local") view=Local/>
                             <Route path=path!("/schedule") view=Schedule/>
                             <Route path=path!("/downloads") view=Downloads/>
+                            <Route path=path!("/history") view=History/>
                             <Route path=path!("/settings") view=SettingsPage/>
                             <Route path=path!("/media/:id") view=Details/>
                             <Route path=path!("/watch") view=Player/>

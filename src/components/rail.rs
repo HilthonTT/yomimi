@@ -12,12 +12,13 @@ pub fn Rail() -> impl IntoView {
     let palette = expect_context::<PaletteOpen>();
     let auth = expect_context::<Auth>();
     let location = use_location();
-    let items: [(&str, &str, &str); 8] = [
+    let items: [(&str, &str, &str); 9] = [
         ("/", "home", "nav.home"),
         ("/anime", "tv", "nav.anime"),
         ("/manga", "book", "nav.manga"),
         ("/library", "library", "nav.library"),
         ("/schedule", "calendar", "nav.schedule"),
+        ("/history", "history", "nav.history"),
         ("/local", "folder", "nav.local"),
         ("/downloads", "download", "nav.downloads"),
         ("/settings", "settings", "nav.settings"),

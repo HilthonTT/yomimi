@@ -620,6 +620,15 @@ fn ReaderSection() -> impl IntoView {
                     <option value="ltr" selected=move || prefs.get().direction == ReadingDirection::Ltr>{t("reader.ltr")}</option>
                 </select>
             </Row>
+            <SwitchRow label="Auto-next chapter" hint="At the end of a chapter, open the next one after a 3-second countdown." value=setting(|s| s.default_reader.auto_next) set=|s, v| s.default_reader.auto_next = v/>
+            <Row label="Auto-scroll speed" hint="Long strip only. Press P in the reader to start or stop.">
+                <span class="w-10 text-right text-xs tabular-nums text-muted">{move || format!("{} / 10", prefs.get().scroll_speed)}</span>
+                <input type="range" min="1" max="10" class="w-40 accent-[var(--accent-9)]" prop:value=move || prefs.get().scroll_speed.to_string()
+                    on:change=move |e| {
+                        let v = event_target_value(&e).parse::<u8>().unwrap_or(4).clamp(1, 10);
+                        update_settings(move |s| s.default_reader.scroll_speed = v)
+                    }/>
+            </Row>
         </Card>
     }
 }
@@ -970,6 +979,208 @@ fn DataSection() -> impl IntoView {
                 </select>
                 <button class=BTN on:click=clear>"Clear"</button>
             </Row>
+        </Card>
+        <StorageCard on_clear_cache=Callback::new(move |_| cache.refetch())/>
+        <DnsCard/>
+    }
+}
+
+#[component]
+fn StorageCard(on_clear_cache: Callback<()>) -> impl IntoView {
+    let toast = toasts();
+    let usage = LocalResource::new(ipc::storage_usage);
+    let confirm = RwSignal::new(None::<String>);
+    let busy = RwSignal::new(false);
+    let delete_series = move |name: String| {
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::delete_manga_series(&name).await {
+                Ok(_) => {
+                    toast.info(format!("Deleted {name}"));
+                    confirm.set(None);
+                    usage.refetch();
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.set(false);
+        });
+    };
+    let prune = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::prune_downloads().await {
+                Ok(0) => toast.info("Every download still has its file"),
+                Ok(n) => toast.info(format!("Removed {n} missing download(s) from the list")),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let clear_cache = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::clear_page_cache().await {
+                Ok(()) => {
+                    usage.refetch();
+                    on_clear_cache.run(());
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    view! {
+        <Card title="Storage" hint="What yomimi keeps on this computer. Your library and history live in the database and are never removed here.">
+            {move || match usage.get() {
+                None => view! { <div class="grid h-16 place-items-center"><Spinner/></div> }.into_any(),
+                Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
+                Some(Ok(u)) => {
+                    let manga_total: u64 = u.manga.iter().map(|m| m.bytes).sum();
+                    let parts = [
+                        ("Saved chapters", manga_total, "bg-accent"),
+                        ("Page cache", u.page_cache, "bg-sky-400"),
+                        ("Other downloads", u.other_downloads, "bg-emerald-400"),
+                        ("Database", u.database, "bg-amber-400"),
+                    ];
+                    let total: u64 = parts.iter().map(|p| p.1).sum::<u64>().max(1);
+                    view! {
+                        <div>
+                            <div class="flex h-2.5 overflow-hidden rounded-full bg-raised">
+                                {parts.iter().filter(|p| p.1 > 0).map(|(_, b, c)| view! {
+                                    <div class=*c style=format!("width: {:.2}%", *b as f64 / total as f64 * 100.0)></div>
+                                }).collect_view()}
+                            </div>
+                            <div class="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-4">
+                                {parts.into_iter().map(|(label, b, c)| view! {
+                                    <div class="flex items-center gap-2">
+                                        <span class=format!("h-2 w-2 shrink-0 rounded-full {c}")></span>
+                                        <span class="text-muted">{label}</span>
+                                        <span class="ml-auto tabular-nums">{fmt_bytes(b)}</span>
+                                    </div>
+                                }).collect_view()}
+                            </div>
+                        </div>
+                        <Row label="Page cache" hint="Pages read online, kept to open faster next time.">
+                            <button class=BTN on:click=clear_cache>"Clear cache"</button>
+                        </Row>
+                        <Row label="Download list" hint="Forget finished downloads whose files were moved or deleted.">
+                            <button class=BTN on:click=prune>"Clean up"</button>
+                        </Row>
+                        <div>
+                            <p class="mb-2 text-sm">"Saved chapters by series"</p>
+                            {if u.manga.is_empty() {
+                                view! { <p class="text-xs text-faint">"No downloaded chapters yet."</p> }.into_any()
+                            } else {
+                                view! {
+                                    <div class="flex max-h-80 flex-col overflow-y-auto rounded-xl ring-1 ring-border">
+                                        {u.manga.into_iter().map(|m| {
+                                            let name = m.name.clone();
+                                            let n2 = name.clone();
+                                            let n3 = name.clone();
+                                            let asking = move || confirm.get().as_deref() == Some(name.as_str());
+                                            view! {
+                                                <div class="flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0">
+                                                    <span class="min-w-0 flex-1 truncate">{m.name.clone()}</span>
+                                                    <span class="text-xs text-faint">{format!("{} file{}", m.files, if m.files == 1 { "" } else { "s" })}</span>
+                                                    <span class="w-20 text-right text-xs tabular-nums text-muted">{fmt_bytes(m.bytes)}</span>
+                                                    {move || if asking() {
+                                                        let n = n2.clone();
+                                                        view! {
+                                                            <span class="flex items-center gap-1">
+                                                                <button class="rounded-pill bg-danger px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50" disabled=move || busy.get() on:click=move |_| delete_series(n.clone())>"Delete"</button>
+                                                                <button class="rounded-pill px-2 py-1 text-xs text-muted hover:text-text" on:click=move |_| confirm.set(None)>"Keep"</button>
+                                                            </span>
+                                                        }.into_any()
+                                                    } else {
+                                                        let n = n3.clone();
+                                                        view! {
+                                                            <button class="grid h-7 w-7 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete this series' downloads" on:click=move |_| confirm.set(Some(n.clone()))>
+                                                                <Icon name="trash" class="h-4 w-4"/>
+                                                            </button>
+                                                        }.into_any()
+                                                    }}
+                                                </div>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                }.into_any()
+                            }}
+                        </div>
+                    }.into_any()
+                }
+            }}
+        </Card>
+    }
+}
+
+#[component]
+fn DnsCard() -> impl IntoView {
+    let toast = toasts();
+    let dns = setting(|s| s.dns.clone());
+    let saved = StoredValue::new(None::<yomimi_core::Dns>);
+    Effect::new(move |_| {
+        if saved.get_value().is_none()
+            && let Some(d) = expect_context::<AppSettings>().0.with(|s| s.as_ref().map(|s| s.dns.clone()))
+        {
+            saved.set_value(Some(d));
+        }
+    });
+    let changed = move || saved.get_value().is_some_and(|d| d != dns.get());
+    let custom = RwSignal::new(String::new());
+    Effect::new(move |_| custom.set(dns.get().custom));
+    let result = RwSignal::new(None::<Result<yomimi_core::DnsTest, String>>);
+    let testing = RwSignal::new(false);
+    let test = move |_| {
+        testing.set(true);
+        result.set(None);
+        let d = dns.get_untracked();
+        leptos::task::spawn_local(async move {
+            result.set(Some(ipc::test_dns(&d, None).await));
+            testing.set(false);
+        });
+    };
+    let providers = [
+        ("system", "System resolver"),
+        ("cloudflare", "Cloudflare (1.1.1.1)"),
+        ("google", "Google"),
+        ("adguard", "AdGuard"),
+        ("custom", "Custom"),
+    ];
+    view! {
+        <Card title="Network" hint="DNS-over-HTTPS looks up sources and AniList over an encrypted connection, which gets around DNS blocking by some networks. If it fails, yomimi falls back to the system resolver. Torrents aren't affected.">
+            <Row label="DNS-over-HTTPS">
+                <select class=SELECT on:change=move |e| {
+                    let v = event_target_value(&e);
+                    result.set(None);
+                    update_settings(move |s| s.dns.provider = v)
+                }>
+                    {providers.into_iter().map(|(id, name)| view! {
+                        <option value=id selected=move || dns.get().provider == id>{name}</option>
+                    }).collect_view()}
+                </select>
+                <button class=BTN disabled=move || testing.get() on:click=test>{move || if testing.get() { "Testing…" } else { "Test" }}</button>
+            </Row>
+            <Show when=move || dns.get().provider == "custom">
+                <Row label="Server" hint="A JSON DoH endpoint, like https://dns.example/resolve">
+                    <input class=format!("{INPUT} w-72") placeholder="https://" prop:value=move || custom.get()
+                        on:input=move |e| custom.set(event_target_value(&e))
+                        on:change=move |_| {
+                            let v = custom.get_untracked().trim().to_string();
+                            if !v.is_empty() && !v.starts_with("https://") {
+                                toast.error("The address must start with https://");
+                                return;
+                            }
+                            update_settings(move |s| s.dns.custom = v)
+                        }/>
+                </Row>
+            </Show>
+            {move || result.get().map(|r| match r {
+                Ok(t) => view! {
+                    <p class="text-xs text-success">
+                        {format!("{} answered in {} ms: {}", if t.via_doh { "DNS-over-HTTPS" } else { "System resolver" }, t.millis, t.addresses.into_iter().take(3).collect::<Vec<_>>().join(", "))}
+                    </p>
+                }.into_any(),
+                Err(e) => view! { <p class="text-xs text-danger">{e}</p> }.into_any(),
+            })}
+            <Show when=changed>
+                <p class="rounded-xl bg-accent-bg px-3 py-2 text-xs text-accent-fg">"Restart yomimi to use the new DNS setting."</p>
+            </Show>
         </Card>
     }
 }

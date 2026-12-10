@@ -173,7 +173,7 @@ pub async fn open_chapter(media_id: Option<i64>, source_id: &str, chapter_id: &s
     call("open_chapter", &json!({ "media_id": media_id, "source_id": source_id, "chapter_id": chapter_id, "chapter": chapter })).await
 }
 
-pub async fn reader_progress(media_id: i64, chapter: f64, page: usize, pages: usize) -> Result<Option<LibraryEntry>, String> {
+pub async fn reader_progress(media_id: i64, chapter: f64, page: f64, pages: usize) -> Result<Option<LibraryEntry>, String> {
     call("reader_progress", &json!({ "media_id": media_id, "chapter": chapter, "page": page, "pages": pages })).await
 }
 
@@ -501,3 +501,27 @@ pub async fn page_cache_size() -> Result<u64, String> {
     call0("page_cache_size").await
 }
 
+
+pub async fn history(kind: Option<MediaKind>) -> Result<Vec<HistoryEntry>, String> {
+    call("history", &json!({ "kind": kind })).await
+}
+
+pub async fn delete_history(media_id: Option<i64>) -> Result<(), String> {
+    call("delete_history", &json!({ "media_id": media_id })).await
+}
+
+pub async fn storage_usage() -> Result<StorageUsage, String> {
+    call0("storage_usage").await
+}
+
+pub async fn delete_manga_series(name: &str) -> Result<usize, String> {
+    call("delete_manga_series", &json!({ "name": name })).await
+}
+
+pub async fn prune_downloads() -> Result<usize, String> {
+    call0("prune_downloads").await
+}
+
+pub async fn test_dns(dns: &Dns, host: Option<&str>) -> Result<DnsTest, String> {
+    call("test_dns", &json!({ "dns": dns, "host": host })).await
+}
