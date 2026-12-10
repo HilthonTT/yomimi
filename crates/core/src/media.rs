@@ -153,6 +153,15 @@ pub struct LibraryEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub media: MediaSummary,
+    pub unit: f64,
+    pub position: Option<f64>,
+    pub total: Option<f64>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Viewer {
     pub id: i64,
     pub name: String,
@@ -174,6 +183,28 @@ pub struct PaletteResults {
     pub anime: Vec<MediaSummary>,
     pub manga: Vec<MediaSummary>,
     pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeriesUsage {
+    pub name: String,
+    pub bytes: u64,
+    pub files: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StorageUsage {
+    pub page_cache: u64,
+    pub manga: Vec<SeriesUsage>,
+    pub other_downloads: u64,
+    pub database: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DnsTest {
+    pub addresses: Vec<String>,
+    pub millis: u64,
+    pub via_doh: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,3 +1,4 @@
+mod history;
 mod airing;
 mod local;
 mod playlists;

@@ -26,11 +26,26 @@ pub enum ReadingDirection {
     Ltr,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ReaderPrefs {
     pub mode: ReaderMode,
     pub fit: ReaderFit,
     pub direction: ReadingDirection,
+    pub auto_next: bool,
+    pub scroll_speed: u8,
+}
+
+impl Default for ReaderPrefs {
+    fn default() -> Self {
+        Self {
+            mode: ReaderMode::default(),
+            fit: ReaderFit::default(),
+            direction: ReadingDirection::default(),
+            auto_next: true,
+            scroll_speed: 4,
+        }
+    }
 }
 
 pub const ACCENTS: &[(&str, &str, &str, &str)] = &[
@@ -170,6 +185,19 @@ impl DebridSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct Dns {
+    pub provider: String,
+    pub custom: String,
+}
+
+impl Default for Dns {
+    fn default() -> Self {
+        Self { provider: "system".into(), custom: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RemoteAccess {
     pub enabled: bool,
     pub port: u16,
@@ -223,6 +251,7 @@ pub struct Settings {
     pub torrent_client: TorrentClient,
     pub debrid: DebridSettings,
     pub remote: RemoteAccess,
+    pub dns: Dns,
 }
 
 impl Default for Settings {
@@ -254,6 +283,7 @@ impl Default for Settings {
             torrent_client: TorrentClient::default(),
             debrid: DebridSettings::default(),
             remote: RemoteAccess::default(),
+            dns: Dns::default(),
         }
     }
 }

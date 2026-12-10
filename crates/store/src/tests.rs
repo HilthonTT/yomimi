@@ -150,3 +150,31 @@ async fn playlists_round_trip() {
     s.delete_playlist(p.id).await.unwrap();
     assert!(s.playlists().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn history_keeps_one_row_per_title_newest_first() {
+    let s = Store::in_memory().await.unwrap();
+    s.record_history(&manga(1, None), 2.0, Some(3.5), Some(20.0)).await.unwrap();
+    s.record_history(&manga(2, None), 7.0, None, None).await.unwrap();
+    s.record_history(&manga(1, None), 3.0, Some(0.25), Some(18.0)).await.unwrap();
+    sqlx::query("UPDATE history SET updated_at = updated_at + 10 WHERE media_id = 1").execute(&s.pool).await.unwrap();
+
+    let h = s.history(10).await.unwrap();
+    assert_eq!(h.len(), 2);
+    assert_eq!(h[0].media.id, 1);
+    assert_eq!(h[0].unit, 3.0);
+    assert_eq!(h[0].position, Some(0.25));
+
+    s.delete_history(Some(1)).await.unwrap();
+    assert_eq!(s.history(10).await.unwrap().len(), 1);
+    s.delete_history(None).await.unwrap();
+    assert!(s.history(10).await.unwrap().is_empty());
+}
+
+#[test]
+fn old_reader_prefs_still_parse() {
+    let p: ReaderPrefs = serde_json::from_str(r#"{"mode":"strip","fit":"width","direction":"rtl"}"#).unwrap();
+    assert_eq!(p.mode, yomimi_core::ReaderMode::Strip);
+    assert!(p.auto_next);
+    assert_eq!(p.scroll_speed, 4);
+}
