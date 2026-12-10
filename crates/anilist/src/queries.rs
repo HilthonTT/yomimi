@@ -1,0 +1,63 @@
+const MEDIA_FIELDS: &str = "
+  id idMal type isAdult
+  title { romaji english native }
+  coverImage { extraLarge large color }
+  bannerImage episodes chapters status format averageScore seasonYear
+  startDate { year }
+";
+
+fn with_fields(q: &str) -> String {
+    q.replace("{FIELDS}", MEDIA_FIELDS)
+}
+
+pub static SEARCH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($q: String, $type: MediaType, $adult: Boolean) {
+          Page(perPage: 30) {
+            media(search: $q, type: $type, sort: SEARCH_MATCH, isAdult: $adult) { {FIELDS} }
+          }
+        }"
+    )
+});
+
+pub static BROWSE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($type: MediaType, $sort: [MediaSort], $page: Int, $season: MediaSeason, $year: Int) {
+          Page(page: $page, perPage: 30) {
+            media(type: $type, sort: $sort, season: $season, seasonYear: $year, isAdult: false) { {FIELDS} }
+          }
+        }"
+    )
+});
+
+pub static DETAILS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($id: Int) {
+          Media(id: $id) {
+            {FIELDS}
+            description(asHtml: false) genres synonyms season duration volumes
+            nextAiringEpisode { episode }
+            studios(isMain: true) { nodes { name } }
+            relations { edges { relationType node { {FIELDS} } } }
+            recommendations(perPage: 12, sort: RATING_DESC) { nodes { mediaRecommendation { {FIELDS} } } }
+            mediaListEntry { status progress score(format: POINT_10_DECIMAL) updatedAt }
+          }
+        }"
+    )
+});
+
+pub const VIEWER: &str = "query { Viewer { id name avatar { large } } }";
+
+pub static USER_LIST: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($user: Int, $type: MediaType) {
+          MediaListCollection(userId: $user, type: $type) {
+            lists { entries { status progress score(format: POINT_10_DECIMAL) updatedAt media { {FIELDS} } } }
+          }
+        }"
+    )
+});
+
+pub const SAVE_ENTRY: &str = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $score: Float) {
+  SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, score: $score) { id }
+}";
