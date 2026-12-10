@@ -180,6 +180,43 @@ async fn fetch_page(state: &AppState, page: &PageUrl, retries: u8, cancel: &Atom
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn chapter_images(
+    app: &AppHandle,
+    state: &AppState,
+    source: &dyn MangaSource,
+    id: &str,
+    i: usize,
+    item: &JobItem,
+    options: &yomimi_core::DownloadSettings,
+    cancel: &AtomicBool,
+) -> anyhow::Result<Vec<Vec<u8>>> {
+    let retries = options.retries;
+    let pages = chapter_pages(source, item, retries, cancel).await?;
+    let total = pages.len() as i64;
+    state.store.set_job_progress(id, i as i64, Some(item.number), 0, Some(total)).await?;
+    let done = AtomicI64::new(0);
+    futures::stream::iter(pages.into_iter().enumerate())
+        .map(|(n, p)| async move {
+            fetch_page(state, &p, retries, cancel)
+                .await
+                .with_context(|| format!("chapter {}, page {}", num_str(item.number), n + 1))
+        })
+        .buffered(options.page_concurrency as usize)
+        .and_then(|bytes| {
+            let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+            async move {
+                if n == total || n % 3 == 0 {
+                    state.store.set_job_progress(id, i as i64, Some(item.number), n, Some(total)).await?;
+                    state.jobs.emit_throttled(app);
+                }
+                Ok(bytes)
+            }
+        })
+        .try_collect()
+        .await
+}
+
 async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: &AtomicBool) -> anyhow::Result<()> {
     let d = &job.download;
     let path = PathBuf::from(&d.path);
@@ -188,35 +225,19 @@ async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: 
     }
     let source = state.manga_source(&job.source_id)?;
     let options = job.options.clone().clamped();
-    let retries = options.retries;
     let mut chapters = Vec::with_capacity(job.items.len());
     for (i, item) in job.items.iter().enumerate() {
         still_wanted(state, &d.id, cancel).await?;
         state.store.set_job_progress(&d.id, i as i64, Some(item.number), 0, None).await?;
         state.jobs.emit_throttled(app);
-        let pages = chapter_pages(source.as_ref(), item, retries, cancel).await?;
-        let total = pages.len() as i64;
-        state.store.set_job_progress(&d.id, i as i64, Some(item.number), 0, Some(total)).await?;
-        let done = AtomicI64::new(0);
-        let images: Vec<Vec<u8>> = futures::stream::iter(pages.into_iter().enumerate())
-            .map(|(n, p)| async move {
-                fetch_page(state, &p, retries, cancel)
-                    .await
-                    .with_context(|| format!("chapter {}, page {}", num_str(item.number), n + 1))
-            })
-            .buffered(options.page_concurrency as usize)
-            .and_then(|bytes| {
-                let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                async move {
-                    if n == total || n % 3 == 0 {
-                        state.store.set_job_progress(&d.id, i as i64, Some(item.number), n, Some(total)).await?;
-                        state.jobs.emit_throttled(app);
-                    }
-                    Ok(bytes)
-                }
-            })
-            .try_collect()
-            .await?;
+        let images = match chapter_images(app, state, source.as_ref(), &d.id, i, item, &options, cancel).await {
+            Ok(images) => images,
+            Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
+            Err(e) => {
+                tracing::debug!("chapter download failed, retrying with fresh page links: {e:#}");
+                chapter_images(app, state, source.as_ref(), &d.id, i, item, &options, cancel).await?
+            }
+        };
         chapters.push(BookChapter { title: chapter_title(item), pages: images });
     }
     still_wanted(state, &d.id, cancel).await?;

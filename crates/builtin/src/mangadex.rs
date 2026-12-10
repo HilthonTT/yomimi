@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::RwLock;
 use std::time::Duration;
 
@@ -179,7 +179,8 @@ fn map_chapter(c: &Resource<ChapterAttrs>) -> Option<Chapter> {
     if a.external_url.as_deref().is_some_and(|u| !u.is_empty()) || a.pages == 0 || a.unavailable {
         return None;
     }
-    let number = match a.chapter.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let chapter = a.chapter.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let number = match chapter {
         None => 0.0,
         Some(s) => s.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0)?,
     };
@@ -189,7 +190,7 @@ fn map_chapter(c: &Resource<ChapterAttrs>) -> Option<Chapter> {
         .filter(|r| r.kind == "scanlation_group")
         .filter_map(|r| r.attributes.as_ref()?.get("name")?.as_str().map(str::to_string))
         .collect();
-    let title = a.title.clone().filter(|t| !t.trim().is_empty()).or_else(|| a.chapter.is_none().then(|| "Oneshot".into()));
+    let title = a.title.clone().filter(|t| !t.trim().is_empty()).or_else(|| chapter.is_none().then(|| "Oneshot".into()));
     Some(Chapter {
         id: c.id.clone(),
         number,
@@ -254,10 +255,11 @@ impl MangaDex {
     }
 
     fn ratings(&self, q: &mut Vec<(&'static str, String)>) {
-        for r in ["safe", "suggestive", "erotica"] {
+        for r in ["safe", "suggestive"] {
             q.push(("contentRating[]", r.into()));
         }
         if self.config().adult {
+            q.push(("contentRating[]", "erotica".into()));
             q.push(("contentRating[]", "pornographic".into()));
         }
     }
@@ -317,8 +319,10 @@ impl MangaSource for MangaDex {
     }
 
     async fn search(&self, query: &str) -> anyhow::Result<Vec<SourceEntry>> {
-        if let Some(UrlTarget::Series(id)) = parse_url(query) {
-            return Ok(vec![self.entry(&id).await?]);
+        match parse_url(query) {
+            Some(UrlTarget::Series(id)) => return Ok(vec![self.entry(&id).await?]),
+            Some(UrlTarget::Chapter(id)) => return Ok(vec![self.chapter_series(&id).await?]),
+            None => {}
         }
         let mut q: Vec<(&str, String)> = vec![
             ("title", query.trim().to_string()),
@@ -337,6 +341,7 @@ impl MangaSource for MangaDex {
         }
         let config = self.config();
         let mut out = vec![];
+        let mut seen = HashSet::new();
         let mut offset = 0;
         loop {
             let mut q: Vec<(&str, String)> = vec![
@@ -345,6 +350,8 @@ impl MangaSource for MangaDex {
                 ("order[chapter]", "asc".into()),
                 ("includes[]", "scanlation_group".into()),
                 ("includeExternalUrl", "0".into()),
+                ("includeFuturePublishAt", "0".into()),
+                ("includeEmptyPages", "0".into()),
             ];
             for l in &config.languages {
                 q.push(("translatedLanguage[]", l.clone()));
@@ -352,7 +359,11 @@ impl MangaSource for MangaDex {
             self.ratings(&mut q);
             let body: Collection<Resource<ChapterAttrs>> = self.get(&format!("/manga/{entry_id}/feed"), &q, false).await?;
             let got = body.data.len();
-            out.extend(map_feed(&body));
+            for c in map_feed(&body) {
+                if seen.insert(c.id.clone()) {
+                    out.push(c);
+                }
+            }
             offset += got;
             if got == 0 || offset >= body.total || offset + FEED_LIMIT > 10_000 {
                 break;
@@ -406,7 +417,7 @@ impl BuiltinSource for MangaDex {
 
     fn configure(&self, settings: &Settings) {
         let next = Config {
-            languages: settings.mangadex.language_list(),
+            languages: settings.mangadex.language_list().into_iter().map(|l| l.to_ascii_lowercase()).collect(),
             data_saver: settings.mangadex.data_saver,
             adult: settings.show_adult,
         };
@@ -530,7 +541,7 @@ mod tests {
     fn configure_reads_settings() {
         let md = MangaDex::new(reqwest::Client::new());
         let mut s = Settings::default();
-        s.mangadex.languages = "en, es-la ,".into();
+        s.mangadex.languages = "en, ES-la ,".into();
         s.mangadex.data_saver = true;
         s.show_adult = true;
         md.configure(&s);
