@@ -57,6 +57,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { torrent_id, file } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::anime::play_torrent_file(app.clone(), app.state(), torrent_id, file).await)
         }
+        "candidate_files" => {
+            #[derive(Deserialize)]
+            struct A { candidate: StreamCandidate }
+            let A { candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::downloads::candidate_files(app.state(), candidate).await)
+        }
         "play_local_file" => Err(HOST_ONLY.into()),
         "skip_times" => {
             #[derive(Deserialize)]

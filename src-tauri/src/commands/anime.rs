@@ -7,6 +7,7 @@ use yomimi_core::{
     StreamCandidate, StreamKind, StreamResults, TorrentSite, rank,
 };
 use yomimi_media::Input;
+use yomimi_media::torrent::Want;
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -126,6 +127,11 @@ pub async fn test_torrent_site(state: State<'_, AppState>, site: TorrentSite) ->
     Ok(items.len())
 }
 
+pub(crate) async fn season_of(state: &AppState, media_id: Option<i64>) -> Option<u32> {
+    let media = state.store.cached_media(media_id?).await.ok()??;
+    [media.title.romaji, media.title.english].into_iter().flatten().find_map(|t| yomimi_media::torrent::season_in_name(&t))
+}
+
 pub(crate) async fn resume_point(state: &AppState, media_id: i64, episode: f64) -> anyhow::Result<Option<f64>> {
     Ok(state
         .store
@@ -156,7 +162,8 @@ pub async fn play_episode(
     }
     let input = match candidate.kind {
         StreamKind::Magnet | StreamKind::Torrent => {
-            let added = state.hub.torrents.add(&candidate.url, candidate.file_hint.as_deref(), Some(episode)).await?;
+            let want = Want { hint: candidate.file_hint.as_deref(), episode: Some(episode), season: season_of(&state, Some(media_id)).await };
+            let added = state.hub.torrents.add(&candidate.url, want).await?;
             state.store.tag_torrent(&added.handle.info_hash().as_string(), Some(media_id), Some(episode)).await?;
             Input::Torrent { id: added.handle.id(), file: added.file }
         }
@@ -169,8 +176,8 @@ pub async fn play_episode(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn play_torrent_file(app: AppHandle, state: State<'_, AppState>, torrent_id: usize, file: usize) -> Result<PlaybackSession> {
     let tags = state.store.torrent_tags().await?;
-    state.hub.torrents.select(torrent_id, file).await?;
-    let h = state.hub.torrents.get(torrent_id)?;
+    let h = state.hub.torrents.select(torrent_id, file).await?;
+    let torrent_id = h.id();
     let hash = h.info_hash().as_string();
     let (media_id, episode) = tags.into_iter().find(|t| t.0 == hash).map(|t| (t.1, t.2)).unwrap_or((None, None));
     let name = yomimi_media::torrent::status(&h)

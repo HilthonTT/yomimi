@@ -5,6 +5,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 use yomimi_core::{AutoRule, ListStatus, MediaKind, MediaSummary, ReleasePrefs, StreamCandidate, StreamKind, rank};
+use yomimi_media::torrent::Want;
 use yomimi_store::now;
 
 use crate::AppState;
@@ -162,14 +163,17 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
     let client = settings.torrent_client;
     match pick.kind {
         StreamKind::Magnet if settings.debrid.enabled() && settings.debrid.use_for_auto => {
-            crate::debrid::download(app.clone(), pick.url.clone(), pick.file_hint.clone(), Some(episode), media.title.display());
+            let season = crate::commands::anime::season_of(state, Some(rule.media_id)).await;
+            crate::debrid::download(app.clone(), pick.url.clone(), pick.file_hint.clone(), Some(episode), season, media.title.display());
         }
         StreamKind::Magnet | StreamKind::Torrent if client.enabled() && client.use_for_auto => {
             crate::clients::send(state, &pick.url, Some(rule.media_id), Some(episode)).await?;
             let _ = app.emit("client-changed", ());
         }
         StreamKind::Magnet | StreamKind::Torrent => {
-            let added = state.hub.torrents.add(&pick.url, pick.file_hint.as_deref(), Some(episode)).await?;
+            let season = crate::commands::anime::season_of(state, Some(rule.media_id)).await;
+            let want = Want { hint: pick.file_hint.as_deref(), episode: Some(episode), season };
+            let added = state.hub.torrents.add(&pick.url, want).await?;
             state.store.tag_torrent(&added.handle.info_hash().as_string(), Some(rule.media_id), Some(episode)).await?;
             let _ = app.emit("downloads-changed", ());
         }

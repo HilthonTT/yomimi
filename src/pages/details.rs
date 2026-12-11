@@ -9,7 +9,7 @@ use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
-use crate::i18n::{status_key, t};
+use crate::i18n::{status_key, t, tf};
 use crate::ipc;
 use crate::util::{fmt_bytes, fmt_num, pretty_enum};
 
@@ -359,21 +359,27 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let results = LocalResource::new(move || ipc::find_streams(media_id, episode));
     let starting = RwSignal::new(None::<String>);
     let slow = RwSignal::new(false);
+    let choosing = RwSignal::new(None::<String>);
+    let failed = RwSignal::new(None::<(String, String)>);
     let toast = toasts();
     let playback = expect_context::<Playback>().0;
     let navigate = use_navigate();
-
+    let settings = expect_context::<AppSettings>();
     let debrid_progress = expect_context::<DebridProgress>().0;
-    let play = move |c: StreamCandidate| {
+
+    let play = Callback::new(move |(c, slot): (StreamCandidate, String)| {
         let navigate = navigate.clone();
         debrid_progress.set(None);
-        starting.set(Some(c.url.clone()));
+        failed.set(None);
+        choosing.set(None);
+        starting.set(Some(slot.clone()));
         slow.set(false);
-        if c.kind != yomimi_core::StreamKind::Direct {
-            let url = c.url.clone();
+        let torrent = c.kind != yomimi_core::StreamKind::Direct;
+        if torrent {
+            let slot = slot.clone();
             leptos::task::spawn_local(async move {
                 gloo_timers::future::TimeoutFuture::new(4_000).await;
-                if starting.try_get_untracked().flatten().as_deref() == Some(url.as_str()) {
+                if starting.try_get_untracked().flatten().as_deref() == Some(slot.as_str()) {
                     slow.try_set(true);
                 }
             });
@@ -384,12 +390,15 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                     playback.set(Some(s));
                     navigate("/watch", Default::default());
                 }
+                Err(e) if torrent => {
+                    failed.try_set(Some((slot, e)));
+                }
                 Err(e) => toast.error(e),
             }
             starting.try_set(None);
             slow.try_set(false);
         });
-    };
+    });
     let download = move |c: StreamCandidate| {
         leptos::task::spawn_local(async move {
             match ipc::add_torrent(&c, media_id, episode).await {
@@ -397,24 +406,6 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                 Err(e) => toast.error(e),
             }
         });
-    };
-    let settings = expect_context::<AppSettings>().0;
-    let client_name = move || {
-        settings.with(|s| {
-            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| match s.torrent_client.kind.as_str() {
-                "qbittorrent" => "qBittorrent",
-                _ => "Transmission",
-            })
-        })
-    };
-    let debrid_name = move || {
-        settings.with(|s| {
-            s.as_ref().filter(|s| s.debrid.enabled()).map(|s| match s.debrid.provider.as_str() {
-                "realdebrid" => "Real-Debrid",
-                "torbox" => "TorBox",
-                _ => "AllDebrid",
-            })
-        })
     };
     let debrid_dl = move |c: StreamCandidate| {
         leptos::task::spawn_local(async move {
@@ -432,6 +423,27 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
             }
         });
     };
+    let extras = move |c: StreamCandidate, slot: String| {
+        let note_slot = slot.clone();
+        let chooser_slot = slot.clone();
+        let c2 = c.clone();
+        view! {
+            {move || failed.get().filter(|(s, _)| *s == note_slot).map(|(_, e)| {
+                let slot = note_slot.clone();
+                view! {
+                    <div class="mt-1.5 flex flex-wrap items-center gap-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
+                        <span class="min-w-0 flex-1">{e}</span>
+                        <button class=BTN on:click=move |_| { failed.set(None); choosing.set(Some(slot.clone())); }>
+                            <Icon name="list" class="h-3.5 w-3.5"/>{t("dl.choose_yourself")}
+                        </button>
+                    </div>
+                }
+            })}
+            <Show when=move || choosing.get().as_deref() == Some(chooser_slot.as_str())>
+                <FileChooser candidate=c2.clone() target=slot.clone() play=play/>
+            </Show>
+        }
+    };
 
     view! {
         <div class="animate-fade-in px-4 pb-4">
@@ -441,27 +453,29 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                 Some(Ok(groups)) => {
                     let any = groups.iter().any(|g| !g.candidates.is_empty());
                     let prefs = settings
+                        .0
                         .get_untracked()
                         .map(|s| yomimi_core::ReleasePrefs::new(&s.preferred_resolution, &s.torrent_search))
                         .unwrap_or_default();
                     let best = yomimi_core::best_candidate(&groups, &prefs);
-                    let play = play.clone();
                     view! {
                         <Show when=move || !any><p class="py-3 text-sm text-muted">{t("details.no_streams")}</p></Show>
                         {best.map(|b| {
-                            let play = play.clone();
-                            let url = b.url.clone();
+                            let slot = "best".to_string();
                             view! {
-                                <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2">
-                                    <button class=BTN_PRIMARY disabled=move || starting.get().is_some() on:click={let b = b.clone(); move |_| play(b.clone())}>
-                                        {move || if starting.get().as_deref() == Some(url.as_str()) {
-                                            view! { <Spinner class="h-4 w-4"/> }.into_any()
-                                        } else {
-                                            view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
-                                        }}
-                                        {t("details.play_best")}
-                                    </button>
-                                    <p class="min-w-0 flex-1 truncate text-xs text-muted" title=b.title.clone()>{b.title.clone()}</p>
+                                <div class="mt-2 rounded-lg bg-raised px-3 py-2">
+                                    <div class="flex items-center gap-3">
+                                        <button class=BTN_PRIMARY disabled=move || starting.get().is_some() on:click={let b = b.clone(); move |_| play.run((b.clone(), "best".into()))}>
+                                            {move || if starting.get().as_deref() == Some("best") {
+                                                view! { <Spinner class="h-4 w-4"/> }.into_any()
+                                            } else {
+                                                view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
+                                            }}
+                                            {t("details.play_best")}
+                                        </button>
+                                        <p class="min-w-0 flex-1 truncate text-xs text-muted" title=b.title.clone()>{b.title.clone()}</p>
+                                    </div>
+                                    {extras(b.clone(), slot)}
                                 </div>
                             }
                         })}
@@ -480,65 +494,77 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                         {move || (slow.get() && starting.get().is_some() && debrid_progress.get().is_none()).then(|| view! {
                             <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
                                 <Spinner class="h-3.5 w-3.5"/>
-                                <span class="min-w-0 flex-1">"Connecting to peers and fetching the torrent… less popular releases can take up to a minute."</span>
+                                <span class="min-w-0 flex-1">{t("dl.slow_start")}</span>
                             </div>
                         })}
                         {groups.into_iter().map(|g: StreamResults| {
-                            let play = play.clone();
                             view! {
                                 <div class="mt-2">
                                     <p class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-faint">{g.source_name.clone()}</p>
                                     {g.error.map(|e| view! { <p class="text-xs text-danger">{e}</p> })}
                                     {g.candidates.into_iter().take(12).map(|c| {
-                                        let (c1, c2) = (c.clone(), c.clone());
-                                        let url = c.url.clone();
-                                        let play = play.clone();
+                                        let slot = c.url.clone();
+                                        let torrent = c.kind != yomimi_core::StreamKind::Direct;
+                                        let magnet = c.kind == yomimi_core::StreamKind::Magnet;
+                                        let (c_play, c_debrid, c_send, c_dl, c_extra) = (c.clone(), c.clone(), c.clone(), c.clone(), c.clone());
+                                        let (slot_play, slot_spin, slot_choose) = (slot.clone(), slot.clone(), slot.clone());
                                         view! {
-                                            <div class="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-raised">
-                                                <div class="min-w-0 flex-1">
-                                                    <p class="truncate text-sm" title=c.title.clone()>{c.title.clone()}</p>
-                                                    <p class="text-xs text-faint">
-                                                        {[c.resolution.clone().map(|r| format!("{r}p").replace("pp", "p")),
-                                                          c.size.map(fmt_bytes),
-                                                          c.seeders.map(|s| format!("{s} seeders"))]
-                                                          .into_iter().flatten().collect::<Vec<_>>().join(" · ")}
-                                                    </p>
-                                                </div>
-                                                <Show when=move || c.kind != yomimi_core::StreamKind::Direct>
-                                                    {
-                                                        let c4 = c2.clone();
-                                                        move || debrid_name().filter(|_| c4.kind == yomimi_core::StreamKind::Magnet).map(|name| {
-                                                            let c4 = c4.clone();
+                                            <div class="rounded-lg px-2 py-1.5 hover:bg-raised">
+                                                <div class="flex items-center gap-3">
+                                                    <div class="min-w-0 flex-1">
+                                                        <p class="truncate text-sm" title=c.title.clone()>{c.title.clone()}</p>
+                                                        <p class="text-xs text-faint">
+                                                            {[c.resolution.clone().map(|r| format!("{r}p").replace("pp", "p")),
+                                                              c.size.map(fmt_bytes),
+                                                              c.seeders.map(|s| format!("{s} seeders"))]
+                                                              .into_iter().flatten().collect::<Vec<_>>().join(" · ")}
+                                                        </p>
+                                                    </div>
+                                                    {torrent.then(|| view! {
+                                                        {move || settings.debrid_name().filter(|_| magnet).map(|name| {
+                                                            let c = c_debrid.clone();
+                                                            let label = tf("dl.download_with", &[name]);
                                                             view! {
-                                                                <button class=BTN_GHOST title=format!("Download with {name}") on:click=move |_| debrid_dl(c4.clone())>
+                                                                <button class=BTN_GHOST title=label.clone() aria-label=label on:click=move |_| debrid_dl(c.clone())>
                                                                     <Icon name="layers" class="h-4 w-4"/>
                                                                 </button>
                                                             }
-                                                        })
-                                                    }
-                                                    {
-                                                        let c3 = c2.clone();
-                                                        move || client_name().map(|name| {
-                                                            let c3 = c3.clone();
+                                                        })}
+                                                        {move || settings.client_name().map(|name| {
+                                                            let c = c_send.clone();
+                                                            let label = tf("dl.send_to", &[name]);
                                                             view! {
-                                                                <button class=BTN_GHOST title=format!("Send to {name}") on:click=move |_| send(c3.clone())>
+                                                                <button class=BTN_GHOST title=label.clone() aria-label=label on:click=move |_| send(c.clone())>
                                                                     <Icon name="upload" class="h-4 w-4"/>
                                                                 </button>
                                                             }
-                                                        })
-                                                    }
-                                                    <button class=BTN_GHOST title=t("details.download") on:click={let c2 = c2.clone(); move |_| download(c2.clone())}>
-                                                        <Icon name="download" class="h-4 w-4"/>
+                                                        })}
+                                                        <button class=BTN_GHOST title=t("details.download") aria-label=t("details.download") on:click={let c = c_dl.clone(); move |_| download(c.clone())}>
+                                                            <Icon name="download" class="h-4 w-4"/>
+                                                        </button>
+                                                        <button
+                                                            class=BTN_GHOST
+                                                            title=t("dl.choose_file_title")
+                                                            aria-label=t("dl.choose_file_title")
+                                                            aria-expanded={let s = slot_choose.clone(); move || (choosing.get().as_deref() == Some(s.as_str())).to_string()}
+                                                            on:click={let s = slot_choose.clone(); move |_| {
+                                                                failed.set(None);
+                                                                choosing.update(|o| *o = if o.as_deref() == Some(s.as_str()) { None } else { Some(s.clone()) });
+                                                            }}
+                                                        >
+                                                            <Icon name="list" class="h-4 w-4"/>
+                                                        </button>
+                                                    })}
+                                                    <button class=BTN disabled=move || starting.get().is_some() on:click=move |_| play.run((c_play.clone(), slot_play.clone()))>
+                                                        {move || if starting.get().as_deref() == Some(slot_spin.as_str()) {
+                                                            view! { <Spinner class="h-4 w-4"/> }.into_any()
+                                                        } else {
+                                                            view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
+                                                        }}
+                                                        {t("details.play")}
                                                     </button>
-                                                </Show>
-                                                <button class=BTN disabled=move || starting.get().is_some() on:click={let play = play.clone(); move |_| play(c1.clone())}>
-                                                    {let url = url.clone(); move || if starting.get().as_deref() == Some(url.as_str()) {
-                                                        view! { <Spinner class="h-4 w-4"/> }.into_any()
-                                                    } else {
-                                                        view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
-                                                    }}
-                                                    {t("details.play")}
-                                                </button>
+                                                </div>
+                                                {extras(c_extra, slot)}
                                             </div>
                                         }
                                     }).collect_view()}
@@ -547,6 +573,43 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                         }).collect_view()}
                     }.into_any()
                 }
+            }}
+        </div>
+    }
+}
+
+#[component]
+fn FileChooser(candidate: StreamCandidate, target: String, play: Callback<(StreamCandidate, String)>) -> impl IntoView {
+    let query = candidate.clone();
+    let files = LocalResource::new(move || {
+        let c = query.clone();
+        async move { ipc::candidate_files(&c).await }
+    });
+    view! {
+        <div class="mt-1.5 rounded-lg border border-border bg-surface p-2">
+            <p class="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-faint">{t("dl.choose_file")}</p>
+            {move || match files.get() {
+                None => view! { <div class="flex items-center gap-3 px-2 py-2 text-xs text-muted"><Spinner class="h-3.5 w-3.5"/>{t("dl.loading_files")}</div> }.into_any(),
+                Some(Err(e)) => view! { <p class="px-2 py-2 text-xs text-danger">{e}</p> }.into_any(),
+                Some(Ok(list)) => view! {
+                    <div class="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+                        {list.into_iter().map(|f| {
+                            let mut chosen = candidate.clone();
+                            chosen.file_hint = Some(f.name.clone());
+                            let slot = target.clone();
+                            view! {
+                                <button
+                                    class="flex items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hover"
+                                    on:click=move |_| play.run((chosen.clone(), slot.clone()))
+                                >
+                                    <Icon name="play" class="h-3.5 w-3.5 shrink-0 text-muted"/>
+                                    <span class="min-w-0 flex-1 truncate" title=f.name.clone()>{f.name.clone()}</span>
+                                    <span class="shrink-0 text-xs tabular-nums text-faint">{fmt_bytes(f.size)}</span>
+                                </button>
+                            }
+                        }).collect_view()}
+                    </div>
+                }.into_any(),
             }}
         </div>
     }

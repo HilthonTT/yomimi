@@ -231,6 +231,19 @@ fn AccountSection() -> impl IntoView {
 
 // ---- playback & torrents -----------------------------------------------------------------
 
+fn ratio_input() -> impl IntoView {
+    let value = setting(|s| s.seed_ratio_limit);
+    view! {
+        <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" step="0.1" placeholder="No limit"
+            prop:value=move || value.get().map(|v| v.to_string()).unwrap_or_default()
+            on:change=move |e| {
+                let v = event_target_value(&e).trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
+                update_settings(move |s| s.seed_ratio_limit = v);
+            }/>
+        <span class="text-xs text-faint">"× size"</span>
+    }
+}
+
 fn limit_input(value: Signal<Option<u32>>, set: fn(&mut Settings, Option<u32>)) -> impl IntoView {
     view! {
         <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" placeholder="Unlimited"
@@ -301,6 +314,11 @@ fn PlaybackSection() -> impl IntoView {
         <DiscordCard/>
         <Card title=t("settings.torrents") hint="Seeding shares finished episodes back with the swarm while yomimi is open.">
             <SwitchRow label="Seed after downloading" value=setting(|s| s.seeding_enabled) set=|s, v| s.seeding_enabled = v/>
+            <Show when=move || setting(|s| s.seeding_enabled).get()>
+                <Row label="Stop seeding at ratio" hint="Pauses a finished torrent once it has uploaded this many times its size. Leave empty to seed until you pause it.">
+                    {ratio_input()}
+                </Row>
+            </Show>
             <SwitchRow label="Keep files after watching" hint="Off removes a torrent's files once you finish the episode." value=setting(|s| s.keep_torrents_after_watch) set=|s, v| s.keep_torrents_after_watch = v/>
             <Row label="Download limit">{limit_input(setting(|s| s.download_limit_kbps), |s, v| s.download_limit_kbps = v)}</Row>
             <Row label="Upload limit">{limit_input(setting(|s| s.upload_limit_kbps), |s, v| s.upload_limit_kbps = v)}</Row>

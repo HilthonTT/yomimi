@@ -30,6 +30,27 @@ pub struct Immersive(pub RwSignal<bool>);
 #[derive(Clone, Copy)]
 pub struct AppSettings(pub RwSignal<Option<Settings>>);
 
+impl AppSettings {
+    pub fn client_name(&self) -> Option<&'static str> {
+        self.0.with(|s| {
+            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| match s.torrent_client.kind.as_str() {
+                "qbittorrent" => "qBittorrent",
+                _ => "Transmission",
+            })
+        })
+    }
+
+    pub fn debrid_name(&self) -> Option<&'static str> {
+        self.0.with(|s| {
+            s.as_ref().filter(|s| s.debrid.enabled()).map(|s| match s.debrid.provider.as_str() {
+                "realdebrid" => "Real-Debrid",
+                "torbox" => "TorBox",
+                _ => "AllDebrid",
+            })
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MediaBase(pub RwSignal<String>);
 

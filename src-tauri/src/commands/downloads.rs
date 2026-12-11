@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
-use yomimi_core::{MangaDownload, TorrentStatus};
+use yomimi_core::{CandidateFile, MangaDownload, StreamCandidate, StreamKind, TorrentStatus};
+use yomimi_media::torrent::Want;
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -35,9 +36,19 @@ pub async fn add_torrent(
     media_id: Option<i64>,
     episode: Option<f64>,
 ) -> Result<usize> {
-    let added = state.hub.torrents.add(&url, file_hint.as_deref(), episode).await?;
+    let season = super::anime::season_of(&state, media_id).await;
+    let added = state.hub.torrents.add(&url, Want { hint: file_hint.as_deref(), episode, season }).await?;
     state.store.tag_torrent(&added.handle.info_hash().as_string(), media_id, episode).await?;
     Ok(added.handle.id())
+}
+
+#[tauri::command]
+pub async fn candidate_files(state: State<'_, AppState>, candidate: StreamCandidate) -> Result<Vec<CandidateFile>> {
+    if candidate.kind == StreamKind::Direct {
+        return err("This release isn't a torrent.");
+    }
+    let files = state.hub.torrents.files(&candidate.url).await?;
+    Ok(files.into_iter().map(|f| CandidateFile { name: f.name, size: f.len }).collect())
 }
 
 #[tauri::command(rename_all = "snake_case")]

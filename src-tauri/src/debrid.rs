@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 use yomimi_core::DebridTorrent;
 use yomimi_debrid::Debrid;
-use yomimi_media::torrent::FileEntry;
+use yomimi_media::torrent::{FileEntry, Want};
 
 use crate::AppState;
 use crate::worker::safe_name;
@@ -45,12 +45,12 @@ async fn require(state: &AppState) -> anyhow::Result<Debrid> {
     }
 }
 
-fn pick(t: &DebridTorrent, hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<String> {
+fn pick(t: &DebridTorrent, want: Want<'_>) -> anyhow::Result<String> {
     let files: Vec<FileEntry> = t.files.iter().map(|f| FileEntry::new(f.name.clone(), f.size)).collect();
-    yomimi_media::torrent::pick_file(&files, hint, episode).map(|i| t.files[i].id.clone())
+    yomimi_media::torrent::pick_file(&files, want).map(|i| t.files[i].id.clone())
 }
 
-pub async fn resolve(app: &AppHandle, magnet: &str, hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<(String, String)> {
+pub async fn resolve(app: &AppHandle, magnet: &str, want: Want<'_>) -> anyhow::Result<(String, String)> {
     let state = app.state::<AppState>();
     let d = require(&state).await?;
     let wait = Duration::from_secs(state.settings().await.debrid.wait_seconds.max(10) as u64);
@@ -77,13 +77,13 @@ pub async fn resolve(app: &AppHandle, magnet: &str, hint: Option<&str>, episode:
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     };
-    let file = pick(&torrent, hint, episode)?;
+    let file = pick(&torrent, want)?;
     let name = torrent.files.iter().find(|f| f.id == file).map(|f| f.name.clone()).unwrap_or_default();
     let url = d.link(&torrent, &file).await?;
     Ok((url, name))
 }
 
-pub fn download(app: AppHandle, magnet: String, hint: Option<String>, episode: Option<f64>, folder: String) {
+pub fn download(app: AppHandle, magnet: String, hint: Option<String>, episode: Option<f64>, season: Option<u32>, folder: String) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let result = async {
@@ -103,7 +103,7 @@ pub fn download(app: AppHandle, magnet: String, hint: Option<String>, episode: O
                 }
                 tokio::time::sleep(Duration::from_secs(30)).await;
             };
-            fetch_files(&state, &d, &torrent, hint.as_deref(), episode, &folder).await
+            fetch_files(&state, &d, &torrent, Want { hint: hint.as_deref(), episode, season }, &folder).await
         }
         .await;
         notify_result(&app, result);
@@ -120,7 +120,7 @@ pub fn fetch(app: AppHandle, id: String) {
                 bail!("{} hasn't finished this torrent yet.", d.name());
             }
             let folder = t.name.clone();
-            fetch_files(&state, &d, &t, None, None, &folder).await
+            fetch_files(&state, &d, &t, Want::default(), &folder).await
         }
         .await;
         notify_result(&app, result);
@@ -131,12 +131,11 @@ async fn fetch_files(
     state: &AppState,
     d: &Debrid,
     t: &DebridTorrent,
-    hint: Option<&str>,
-    episode: Option<f64>,
+    want: Want<'_>,
     folder: &str,
 ) -> anyhow::Result<String> {
-    let ids: Vec<String> = match episode {
-        Some(_) => vec![pick(t, hint, episode)?],
+    let ids: Vec<String> = match want.episode {
+        Some(_) => vec![pick(t, want)?],
         None => t.files.iter().filter(|f| yomimi_core::is_video_name(&f.name)).map(|f| f.id.clone()).collect(),
     };
     if ids.is_empty() {

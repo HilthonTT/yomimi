@@ -17,6 +17,12 @@ pub struct TorrentFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CandidateFile {
+    pub name: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TorrentStatus {
     pub id: usize,
     pub info_hash: String,

@@ -177,6 +177,10 @@ pub async fn play_episode(media_id: i64, episode: f64, candidate: &StreamCandida
     call("play_episode", &json!({ "media_id": media_id, "episode": episode, "candidate": candidate })).await
 }
 
+pub async fn candidate_files(candidate: &StreamCandidate) -> Result<Vec<yomimi_core::CandidateFile>, String> {
+    call("candidate_files", &json!({ "candidate": candidate })).await
+}
+
 pub async fn play_torrent_file(torrent_id: usize, file: usize) -> Result<PlaybackSession, String> {
     call("play_torrent_file", &json!({ "torrent_id": torrent_id, "file": file })).await
 }

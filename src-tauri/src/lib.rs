@@ -94,6 +94,7 @@ pub fn run() {
             commands::anime::test_torrent_site,
             commands::anime::play_episode,
             commands::anime::play_torrent_file,
+            commands::downloads::candidate_files,
             commands::anime::play_local_file,
             commands::anime::skip_times,
             commands::player::close_session,

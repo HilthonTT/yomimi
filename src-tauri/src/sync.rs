@@ -24,18 +24,23 @@ pub fn spawn(app: AppHandle) {
             if let Err(e) = push(&state).await {
                 tracing::warn!("AniList push failed: {e:#}");
             }
-            if !state.settings().await.seeding_enabled {
-                state.hub.torrents.pause_finished().await;
-            }
+            enforce_seeding(&state).await;
             // Wake every 30 s for the seeding check, push on the configured interval.
             for _ in 0..(minutes * 2) {
                 tokio::time::sleep(Duration::from_secs(30)).await;
-                if !state.settings().await.seeding_enabled {
-                    state.hub.torrents.pause_finished().await;
-                }
+                enforce_seeding(&state).await;
             }
         }
     });
+}
+
+async fn enforce_seeding(state: &AppState) {
+    let settings = state.settings().await;
+    match (settings.seeding_enabled, settings.seed_ratio_limit.filter(|r| *r > 0.0)) {
+        (false, _) => state.hub.torrents.pause_finished(None).await,
+        (true, Some(ratio)) => state.hub.torrents.pause_finished(Some(ratio)).await,
+        (true, None) => {}
+    }
 }
 
 pub async fn refresh_viewer(state: &AppState) -> anyhow::Result<()> {

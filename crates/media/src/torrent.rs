@@ -1,7 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -17,6 +18,8 @@ pub type Handle = Arc<ManagedTorrent>;
 
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_TORRENT_BYTES: usize = 16 * 1024 * 1024;
+const RESOLVED_CACHE: usize = 32;
+const SPACE_MARGIN: u64 = 512 * 1024 * 1024;
 
 pub fn is_video(name: &str) -> bool {
     yomimi_core::is_video_name(name)
@@ -44,12 +47,20 @@ pub struct TorrentEngine {
     pub session: Arc<Session>,
     pub dir: PathBuf,
     http: reqwest::Client,
+    resolved: Arc<Mutex<HashMap<String, Bytes>>>,
 }
 
 pub struct Added {
     pub handle: Handle,
     pub file: usize,
     pub file_name: String,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Want<'a> {
+    pub hint: Option<&'a str>,
+    pub episode: Option<f64>,
+    pub season: Option<u32>,
 }
 
 enum Source {
@@ -73,6 +84,11 @@ impl Source {
     }
 }
 
+enum Resolved {
+    Managed(Handle),
+    Listed { files: Vec<FileEntry>, bytes: Bytes, peers: Vec<SocketAddr> },
+}
+
 impl TorrentEngine {
     pub async fn new(dir: PathBuf, state_dir: PathBuf, http: reqwest::Client) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)?;
@@ -89,7 +105,7 @@ impl TorrentEngine {
         )
         .await
         .context("starting torrent session")?;
-        Ok(Self { session, dir, http })
+        Ok(Self { session, dir, http, resolved: Default::default() })
     }
 
     pub fn set_limits(&self, upload_kbps: Option<u32>, download_kbps: Option<u32>) {
@@ -98,10 +114,60 @@ impl TorrentEngine {
         self.session.ratelimits.set_download_bps(bps(download_kbps));
     }
 
-    pub async fn add(&self, url: &str, file_hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<Added> {
-        let source = if is_http(url) { self.fetch_torrent(url).await? } else { Source::Link(url.trim().to_string()) };
+    pub async fn files(&self, url: &str) -> anyhow::Result<Vec<FileEntry>> {
+        let files = match self.resolve(url).await? {
+            Resolved::Managed(handle) => managed_files(&handle)?,
+            Resolved::Listed { files, .. } => files,
+        };
+        let mut playable: Vec<FileEntry> = files.into_iter().filter(FileEntry::is_playable).collect();
+        if playable.is_empty() {
+            bail!("No video file found in this torrent.");
+        }
+        playable.sort_by_key(|f| f.name.to_lowercase());
+        Ok(playable)
+    }
+
+    pub async fn add(&self, url: &str, want: Want<'_>) -> anyhow::Result<Added> {
+        let (files, bytes, peers) = match self.resolve(url).await? {
+            Resolved::Managed(handle) => return self.reuse(handle, want).await,
+            Resolved::Listed { files, bytes, peers } => (files, bytes, peers),
+        };
+        let file = pick_file(&files, want)?;
+        self.ensure_space(files[file].len)?;
+        let res = self
+            .session
+            .add_torrent(
+                AddTorrent::TorrentFileBytes(bytes),
+                Some(AddTorrentOptions {
+                    only_files: Some(vec![file]),
+                    initial_peers: Some(peers),
+                    overwrite: true,
+                    ..Default::default()
+                }),
+            )
+            .await?;
+        let handle = match res {
+            AddTorrentResponse::Added(_, handle) => handle,
+            AddTorrentResponse::AlreadyManaged(_, handle) => return self.reuse(handle, want).await,
+            AddTorrentResponse::ListOnly(_) => bail!("torrent was not added"),
+        };
+        self.forget(url);
+        handle.wait_until_initialized().await?;
+        Ok(Added { file_name: files[file].name.clone(), handle, file })
+    }
+
+    async fn resolve(&self, url: &str) -> anyhow::Result<Resolved> {
+        let cached = self.resolved.lock().unwrap().get(url).cloned();
+        let source = match cached {
+            Some(bytes) => {
+                let hash = torrent_info_hash(&bytes)?;
+                Source::File(bytes, hash)
+            }
+            None if is_http(url) => self.fetch_torrent(url).await?,
+            None => Source::Link(url.trim().to_string()),
+        };
         if let Some(handle) = source.known_hash().and_then(|hash| self.session.get(hash)) {
-            return self.reuse(handle, file_hint, episode).await;
+            return Ok(Resolved::Managed(handle));
         }
         let listed = tokio::time::timeout(
             RESOLVE_TIMEOUT,
@@ -111,67 +177,112 @@ impl TorrentEngine {
         .context("timed out fetching torrent metadata (no peers?)")??;
         let AddTorrentResponse::ListOnly(list) = listed else { bail!("unexpected torrent response") };
         if let Some(handle) = self.session.get(TorrentIdOrHash::Hash(list.info_hash)) {
-            return self.reuse(handle, file_hint, episode).await;
+            return Ok(Resolved::Managed(handle));
         }
-        let files: Vec<FileEntry> = list
+        let files = list
             .info
             .iter_file_details()?
             .map(|f| FileEntry { name: f.filename.to_string().unwrap_or_default(), len: f.len, padding: f.attrs().padding })
             .collect();
-        let file = pick_file(&files, file_hint, episode)?;
-        let res = self
-            .session
-            .add_torrent(
-                AddTorrent::TorrentFileBytes(list.torrent_bytes),
-                Some(AddTorrentOptions {
-                    only_files: Some(vec![file]),
-                    initial_peers: Some(list.seen_peers),
-                    overwrite: true,
-                    ..Default::default()
-                }),
-            )
-            .await?;
-        let handle = match res {
-            AddTorrentResponse::Added(_, handle) => handle,
-            AddTorrentResponse::AlreadyManaged(_, handle) => return self.reuse(handle, file_hint, episode).await,
-            AddTorrentResponse::ListOnly(_) => bail!("torrent was not added"),
-        };
-        handle.wait_until_initialized().await?;
-        Ok(Added { file_name: files[file].name.clone(), handle, file })
+        let mut cache = self.resolved.lock().unwrap();
+        if cache.len() >= RESOLVED_CACHE {
+            cache.clear();
+        }
+        cache.insert(url.to_string(), list.torrent_bytes.clone());
+        Ok(Resolved::Listed { files, bytes: list.torrent_bytes, peers: list.seen_peers })
     }
 
-    async fn reuse(&self, handle: Handle, file_hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<Added> {
-        if matches!(handle.stats().state, TorrentStatsState::Error) {
-            self.session.unpause(&handle).await?;
-        }
-        handle.wait_until_initialized().await?;
+    fn forget(&self, url: &str) {
+        self.resolved.lock().unwrap().remove(url);
+    }
+
+    async fn reuse(&self, handle: Handle, want: Want<'_>) -> anyhow::Result<Added> {
+        let handle = self.ready(handle).await?;
         let files = managed_files(&handle)?;
-        let file = pick_file(&files, file_hint, episode)?;
-        self.want(&handle, file).await?;
+        let file = pick_file(&files, want)?;
+        let handle = self.want(handle, file).await?;
         Ok(Added { file_name: files[file].name.clone(), handle, file })
     }
 
-    pub async fn select(&self, id: usize, file: usize) -> anyhow::Result<()> {
-        let handle = self.get(id)?;
+    pub async fn select(&self, id: usize, file: usize) -> anyhow::Result<Handle> {
+        let handle = self.ready(self.get(id)?).await?;
+        self.want(handle, file).await
+    }
+
+    async fn ready(&self, handle: Handle) -> anyhow::Result<Handle> {
         if matches!(handle.stats().state, TorrentStatsState::Error) {
             self.session.unpause(&handle).await?;
         }
         handle.wait_until_initialized().await?;
-        self.want(&handle, file).await
+        Ok(self.repair(&handle).await?.unwrap_or(handle))
     }
 
-    async fn want(&self, handle: &Handle, file: usize) -> anyhow::Result<()> {
+    async fn want(&self, handle: Handle, file: usize) -> anyhow::Result<Handle> {
         if let Some(only) = handle.only_files()
             && !only.contains(&file)
         {
+            let len = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?.context("file not found")?;
+            let done = handle.stats().file_progress.get(file).copied().unwrap_or(0);
+            self.ensure_space(len.saturating_sub(done))?;
             let mut only: HashSet<usize> = only.into_iter().collect();
             only.insert(file);
-            self.session.update_only_files(handle, &only).await?;
+            self.session.update_only_files(&handle, &only).await?;
         }
         if matches!(handle.stats().state, TorrentStatsState::Paused) {
-            self.session.unpause(handle).await?;
+            self.session.unpause(&handle).await?;
+        }
+        Ok(handle)
+    }
+
+    fn ensure_space(&self, needed: u64) -> anyhow::Result<()> {
+        let Ok(free) = fs4::available_space(&self.dir) else { return Ok(()) };
+        if free < needed.saturating_add(SPACE_MARGIN) {
+            bail!(
+                "Not enough disk space: this needs {} but only {} is free in {}.",
+                fmt_size(needed),
+                fmt_size(free),
+                self.dir.display()
+            );
         }
         Ok(())
+    }
+
+    fn missing_files(&self, handle: &Handle) -> Vec<usize> {
+        let progress = handle.stats().file_progress;
+        let Ok(files) = managed_files(handle) else { return Vec::new() };
+        let only = handle.only_files();
+        files
+            .iter()
+            .enumerate()
+            .filter(|(i, f)| {
+                !f.padding
+                    && f.len > 0
+                    && only.as_ref().is_none_or(|o| o.contains(i))
+                    && progress.get(*i).copied() == Some(f.len)
+                    && self.path_of(handle, *i).is_ok_and(|p| !p.exists())
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    async fn repair(&self, handle: &Handle) -> anyhow::Result<Option<Handle>> {
+        if self.missing_files(handle).is_empty() {
+            return Ok(None);
+        }
+        tracing::info!("re-downloading missing files of torrent {}", handle.id());
+        let bytes = handle.with_metadata(|m| m.torrent_bytes.clone())?;
+        let only = handle.only_files();
+        self.session.delete(TorrentIdOrHash::Id(handle.id()), false).await?;
+        let res = self
+            .session
+            .add_torrent(
+                AddTorrent::TorrentFileBytes(bytes),
+                Some(AddTorrentOptions { only_files: only, overwrite: true, ..Default::default() }),
+            )
+            .await?;
+        let fresh = res.into_handle().context("torrent was not added back")?;
+        fresh.wait_until_initialized().await?;
+        Ok(Some(fresh))
     }
 
     async fn fetch_torrent(&self, url: &str) -> anyhow::Result<Source> {
@@ -214,7 +325,11 @@ impl TorrentEngine {
     }
 
     pub fn local_path(&self, id: usize, file: usize) -> anyhow::Result<PathBuf> {
-        let (rel, base, multi) = self.get(id)?.with_metadata(|m| {
+        self.path_of(&self.get(id)?, file)
+    }
+
+    fn path_of(&self, handle: &Handle, file: usize) -> anyhow::Result<PathBuf> {
+        let (rel, base, multi) = handle.with_metadata(|m| {
             (m.file_infos.get(file).map(|f| f.relative_filename.clone()), m.name.clone(), m.file_infos.len() > 1)
         })?;
         let rel = rel.context("file not found")?;
@@ -225,7 +340,16 @@ impl TorrentEngine {
     }
 
     pub fn list(&self) -> Vec<TorrentStatus> {
-        self.handles().iter().map(status).collect()
+        self.handles()
+            .iter()
+            .map(|h| {
+                let mut s = status(h);
+                if s.error.is_none() && !self.missing_files(h).is_empty() {
+                    s.error = Some(MISSING_FILES.into());
+                }
+                s
+            })
+            .collect()
     }
 
     fn handles(&self) -> Vec<Handle> {
@@ -237,17 +361,23 @@ impl TorrentEngine {
     }
 
     pub async fn resume(&self, id: usize) -> anyhow::Result<()> {
-        self.session.unpause(&self.get(id)?).await
+        let handle = self.get(id)?;
+        if !matches!(handle.stats().state, TorrentStatsState::Initializing) && self.repair(&handle).await?.is_some() {
+            return Ok(());
+        }
+        self.session.unpause(&handle).await
     }
 
     pub async fn remove(&self, id: usize, delete_files: bool) -> anyhow::Result<()> {
         self.session.delete(TorrentIdOrHash::Id(id), delete_files).await
     }
 
-    pub async fn pause_finished(&self) {
+    pub async fn pause_finished(&self, min_ratio: Option<f64>) {
         for h in self.handles() {
             let s = h.stats();
+            let reached = min_ratio.is_none_or(|r| s.total_bytes > 0 && s.uploaded_bytes as f64 >= r * s.total_bytes as f64);
             if s.finished
+                && reached
                 && matches!(s.state, TorrentStatsState::Live)
                 && let Err(e) = self.session.pause(&h).await
             {
@@ -255,6 +385,13 @@ impl TorrentEngine {
             }
         }
     }
+}
+
+const MISSING_FILES: &str = "Downloaded files are missing from disk. Resume or play to download them again.";
+
+fn fmt_size(bytes: u64) -> String {
+    let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    if gib >= 1.0 { format!("{gib:.1} GB") } else { format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0)) }
 }
 
 fn is_http(url: &str) -> bool {
@@ -327,46 +464,94 @@ pub fn status(h: &Handle) -> TorrentStatus {
     }
 }
 
-pub fn pick_file(files: &[FileEntry], hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<usize> {
+pub fn pick_file(files: &[FileEntry], want: Want<'_>) -> anyhow::Result<usize> {
     let videos: Vec<usize> = (0..files.len()).filter(|&i| files[i].is_playable()).collect();
     let largest = |set: &[usize]| set.iter().copied().max_by_key(|&i| files[i].len);
     if videos.is_empty() {
         bail!("No video file found in this torrent.");
     }
-    if let Some(h) = hint.filter(|h| !h.is_empty()) {
+    if let Some(h) = want.hint.map(str::trim).filter(|h| !h.is_empty()) {
         let h = h.to_lowercase();
-        if let Some(&i) = videos.iter().find(|&&i| files[i].name.to_lowercase().contains(&h)) {
+        let exact = videos.iter().find(|&&i| files[i].name.to_lowercase() == h);
+        if let Some(&i) = exact.or_else(|| videos.iter().find(|&&i| files[i].name.to_lowercase().contains(&h))) {
             return Ok(i);
         }
     }
     let main: Vec<usize> = videos.iter().copied().filter(|&i| !is_extra(&files[i].name)).collect();
     let main = if main.is_empty() { videos } else { main };
-    let Some(ep) = episode.filter(|_| main.len() > 1) else {
+    let Some(ep) = want.episode.filter(|_| main.len() > 1) else {
         return largest(&main).context("No video file found in this torrent.");
     };
-    let numbered: Vec<(usize, f64)> = main.iter().filter_map(|&i| episode_in_name(&files[i].name).map(|n| (i, n))).collect();
+    let mut numbered: Vec<(usize, Option<u32>, f64)> = main
+        .iter()
+        .filter_map(|&i| episode_in_name(&files[i].name).map(|n| (i, season_in_name(&files[i].name), n)))
+        .collect();
     if numbered.is_empty() {
         return largest(&main).context("No video file found in this torrent.");
     }
-    let find = |n: f64| numbered.iter().find(|(_, e)| *e == n).map(|(i, _)| *i);
-    if let Some(i) = find(ep) {
-        return Ok(i);
+    if let Some(season) = want.season
+        && numbered.iter().any(|n| n.1 == Some(season))
+    {
+        numbered.retain(|n| n.1 == Some(season));
     }
-    let first = numbered.iter().map(|(_, e)| *e).filter(|e| e.fract() == 0.0).fold(f64::INFINITY, f64::min);
+    let matching = |n: f64| numbered.iter().filter(|e| e.2 == n).collect::<Vec<_>>();
+    let found = matching(ep);
+    match found.as_slice() {
+        [one] => return Ok(one.0),
+        [] => {}
+        many => {
+            let season = want.season.unwrap_or(1);
+            let in_season: Vec<_> = many.iter().filter(|e| e.1 == Some(season)).collect();
+            if let [one] = in_season.as_slice() {
+                return Ok(one.0);
+            }
+            bail!(
+                "Episode {} matches {} files in this torrent, so it's not clear which one to play. Choose the file yourself.",
+                crate::cbz::trim_num(ep),
+                many.len()
+            );
+        }
+    }
+    let first = numbered.iter().map(|e| e.2).filter(|e| e.fract() == 0.0).fold(f64::INFINITY, f64::min);
     if first.is_finite()
         && first > 1.0
-        && let Some(i) = find(first + ep - 1.0)
+        && let [one] = matching(first + ep - 1.0).as_slice()
     {
-        return Ok(i);
+        return Ok(one.0);
     }
-    let last = numbered.iter().map(|(_, e)| *e).fold(f64::NEG_INFINITY, f64::max);
-    let lowest = numbered.iter().map(|(_, e)| *e).fold(f64::INFINITY, f64::min);
+    let last = numbered.iter().map(|e| e.2).fold(f64::NEG_INFINITY, f64::max);
+    let lowest = numbered.iter().map(|e| e.2).fold(f64::INFINITY, f64::min);
     bail!(
-        "Episode {} isn't in this torrent (it has episodes {}–{}).",
+        "Episode {} isn't in this torrent (it has episodes {}–{}). Choose the file yourself.",
         crate::cbz::trim_num(ep),
         crate::cbz::trim_num(lowest),
         crate::cbz::trim_num(last)
     )
+}
+
+pub fn season_in_name(name: &str) -> Option<u32> {
+    let lower = name.to_lowercase();
+    let tokens: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|t| !t.is_empty()).collect();
+    for (i, t) in tokens.iter().enumerate() {
+        if let Some(rest) = t.strip_prefix('s') {
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            let after = &rest[digits.len()..];
+            if (1..=2).contains(&digits.len()) && (after.is_empty() || after.starts_with('e')) {
+                return digits.parse().ok();
+            }
+        }
+        if *t == "season"
+            && let Some(n) = tokens.get(i + 1).and_then(|n| n.parse().ok())
+        {
+            return Some(n);
+        }
+        if tokens.get(i + 1) == Some(&"season")
+            && let Some(n) = ["st", "nd", "rd", "th"].iter().find_map(|s| t.strip_suffix(s)).and_then(|n| n.parse().ok())
+        {
+            return Some(n);
+        }
+    }
+    None
 }
 
 const EXTRA_WORDS: &[&str] = &[
@@ -506,10 +691,34 @@ mod tests {
             FileEntry { name: "_____padding".into(), len: 5000, padding: true },
             FileEntry::new("extras.txt", 9999),
         ];
-        assert_eq!(pick_file(&files, None, Some(1.0)).unwrap(), 0);
-        assert_eq!(pick_file(&files, None, None).unwrap(), 1);
-        assert_eq!(pick_file(&files, Some("- 01"), Some(2.0)).unwrap(), 0);
-        assert!(pick_file(&files[2..], None, None).is_err());
+        assert_eq!(pick_file(&files, ep(1.0)).unwrap(), 0);
+        assert_eq!(pick_file(&files, Want::default()).unwrap(), 1);
+        assert_eq!(pick_file(&files, Want { hint: Some("- 01"), episode: Some(2.0), season: None }).unwrap(), 0);
+        assert_eq!(pick_file(&files, Want { hint: Some("show - 02.mkv"), ..ep(1.0) }).unwrap(), 1);
+        assert!(pick_file(&files[2..], Want::default()).is_err());
+    }
+
+    fn ep(n: f64) -> Want<'static> {
+        Want { episode: Some(n), ..Default::default() }
+    }
+
+    #[test]
+    fn picks_seasons() {
+        let batch = vec![
+            FileEntry::new("Show/Season 1/Show S01E05.mkv", 900),
+            FileEntry::new("Show/Season 1/Show S01E06.mkv", 900),
+            FileEntry::new("Show/Season 2/Show S02E05.mkv", 900),
+            FileEntry::new("Show/Season 2/Show S02E06.mkv", 900),
+        ];
+        assert_eq!(pick_file(&batch, Want { season: Some(2), ..ep(5.0) }).unwrap(), 2);
+        assert_eq!(pick_file(&batch, ep(5.0)).unwrap(), 0);
+        let unlabeled = vec![FileEntry::new("A/Show - 05.mkv", 900), FileEntry::new("B/Show - 05.mkv", 900)];
+        assert!(pick_file(&unlabeled, ep(5.0)).unwrap_err().to_string().contains("matches 2 files"));
+        assert_eq!(season_in_name("Sousou no Frieren 2nd Season"), Some(2));
+        assert_eq!(season_in_name("Attack on Titan Season 3"), Some(3));
+        assert_eq!(season_in_name("Show S02E05 1080p.mkv"), Some(2));
+        assert_eq!(season_in_name("[SubsPlease] Show - 05 (1080p).mkv"), None);
+        assert_eq!(season_in_name("Sp1"), None);
     }
 
     #[test]
@@ -520,9 +729,9 @@ mod tests {
             FileEntry::new("Show/[Grp] Show - 02.mkv", 900),
             FileEntry::new("Show/[Grp] Show - 03.mkv", 900),
         ];
-        assert_eq!(pick_file(&batch, None, Some(1.0)).unwrap(), 1);
-        assert_eq!(pick_file(&batch, None, Some(3.0)).unwrap(), 3);
-        let err = pick_file(&batch, None, Some(7.0)).unwrap_err().to_string();
+        assert_eq!(pick_file(&batch, ep(1.0)).unwrap(), 1);
+        assert_eq!(pick_file(&batch, ep(3.0)).unwrap(), 3);
+        let err = pick_file(&batch, ep(7.0)).unwrap_err().to_string();
         assert!(err.contains("Episode 7") && err.contains("1–3"), "{err}");
 
         let season2 = vec![
@@ -530,15 +739,15 @@ mod tests {
             FileEntry::new("[Grp] Show - 14.mkv", 900),
             FileEntry::new("[Grp] Show - 15.mkv", 900),
         ];
-        assert_eq!(pick_file(&season2, None, Some(2.0)).unwrap(), 1);
-        assert_eq!(pick_file(&season2, None, Some(14.0)).unwrap(), 1);
-        assert!(pick_file(&season2, None, Some(9.0)).is_err());
+        assert_eq!(pick_file(&season2, ep(2.0)).unwrap(), 1);
+        assert_eq!(pick_file(&season2, ep(14.0)).unwrap(), 1);
+        assert!(pick_file(&season2, ep(9.0)).is_err());
 
         let single = vec![FileEntry::new("[Grp] Show - 13.mkv", 900), FileEntry::new("[Grp] Show - NCED.mkv", 200)];
-        assert_eq!(pick_file(&single, None, Some(1.0)).unwrap(), 0);
+        assert_eq!(pick_file(&single, ep(1.0)).unwrap(), 0);
 
         let unnumbered = vec![FileEntry::new("Show Movie.mkv", 900), FileEntry::new("Show Movie Part B.mkv", 1200)];
-        assert_eq!(pick_file(&unnumbered, None, Some(1.0)).unwrap(), 1);
+        assert_eq!(pick_file(&unnumbered, ep(1.0)).unwrap(), 1);
     }
 
 }

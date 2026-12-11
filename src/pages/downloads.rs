@@ -1,5 +1,7 @@
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use yomimi_core::{ClientTorrent, DebridTorrent, Grouping, MangaDownload, TorrentStatus};
@@ -8,7 +10,7 @@ use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, Empty, Loading, PageHeader, Spinner, Tabs};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{fmt_bytes, fmt_num};
 
@@ -20,70 +22,82 @@ enum Tab {
     Debrid,
 }
 
+const FAST_MS: u32 = 2_000;
+const CLIENT_MS: u32 = 3_000;
+const IDLE_MS: u32 = 10_000;
+
 #[component]
 pub fn Downloads() -> impl IntoView {
     let toast = toasts();
+    let settings = expect_context::<AppSettings>();
     let tab = RwSignal::new(Tab::Torrents);
     let torrents = RwSignal::new(None::<Vec<TorrentStatus>>);
     let manga = RwSignal::new(None::<Vec<MangaDownload>>);
-    let settings = expect_context::<AppSettings>().0;
     let client = RwSignal::new(None::<Result<Vec<ClientTorrent>, String>>);
     let debrid = RwSignal::new(None::<Result<Vec<DebridTorrent>, String>>);
-    let debrid_name = move || {
-        settings.with(|s| {
-            s.as_ref().filter(|s| s.debrid.enabled()).map(|s| match s.debrid.provider.as_str() {
-                "realdebrid" => "Real-Debrid",
-                "torbox" => "TorBox",
-                _ => "AllDebrid",
-            })
-        })
-    };
-    let debrid_tick = StoredValue::new(0u32);
-    let client_name = move || {
-        settings.with(|s| {
-            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| match s.torrent_client.kind.as_str() {
-                "qbittorrent" => "qBittorrent",
-                _ => "Transmission",
-            })
-        })
-    };
 
-    let refresh = move || {
-        leptos::task::spawn_local(async move {
-            match ipc::list_torrents().await {
-                Ok(l) if torrents.try_get_untracked().flatten().as_ref() != Some(&l) => torrents.set(Some(l)),
+    let load = move || async move {
+        match tab.try_get_untracked() {
+            Some(Tab::Torrents) => match ipc::list_torrents().await {
+                Ok(l) if torrents.try_get_untracked().flatten().as_ref() != Some(&l) => {
+                    torrents.try_set(Some(l));
+                }
                 Ok(_) => {}
                 Err(e) => leptos::logging::warn!("torrents: {e}"),
-            }
-            match ipc::list_downloads().await {
-                Ok(l) if manga.try_get_untracked().flatten().as_ref() != Some(&l) => manga.set(Some(l)),
+            },
+            Some(Tab::Manga) => match ipc::list_downloads().await {
+                Ok(l) if manga.try_get_untracked().flatten().as_ref() != Some(&l) => {
+                    manga.try_set(Some(l));
+                }
                 Ok(_) => {}
                 Err(e) => leptos::logging::warn!("downloads: {e}"),
-            }
-            if tab.try_get_untracked() == Some(Tab::Debrid) {
-                let n = debrid_tick.get_value();
-                debrid_tick.set_value(n + 1);
-                if n.is_multiple_of(5) {
-                    let res = ipc::debrid_list().await;
-                    if debrid.try_get_untracked().flatten().as_ref() != Some(&res) {
-                        debrid.set(Some(res));
-                    }
-                }
-            }
-            if tab.try_get_untracked() == Some(Tab::Client) {
+            },
+            Some(Tab::Client) => {
                 let res = ipc::client_torrents().await;
                 if client.try_get_untracked().flatten().as_ref() != Some(&res) {
-                    client.set(Some(res));
+                    client.try_set(Some(res));
                 }
             }
-        });
+            Some(Tab::Debrid) => {
+                let res = ipc::debrid_list().await;
+                if debrid.try_get_untracked().flatten().as_ref() != Some(&res) {
+                    debrid.try_set(Some(res));
+                }
+            }
+            None => {}
+        }
     };
-    refresh();
+    let refresh = move || leptos::task::spawn_local(load());
+    let busy = move || match tab.get_untracked() {
+        Tab::Torrents => torrents.with_untracked(|l| {
+            l.as_ref().is_some_and(|l| l.iter().any(|t| !t.finished && t.error.is_none() && t.state != "paused"))
+        }),
+        Tab::Manga => manga.with_untracked(|l| l.as_ref().is_some_and(|l| l.iter().any(|d| d.state == "queued" || d.state == "active"))),
+        Tab::Client | Tab::Debrid => false,
+    };
+    let delay = move || match tab.get_untracked() {
+        Tab::Client => CLIENT_MS,
+        _ if busy() => FAST_MS,
+        _ => IDLE_MS,
+    };
+
+    Effect::new(move |_| {
+        tab.track();
+        refresh();
+    });
     ipc::on_event_scoped("downloads-changed", move |_| refresh());
-    let timer = set_interval_with_handle(refresh, Duration::from_secs(2)).ok();
-    on_cleanup(move || {
-        if let Some(h) = timer {
-            h.clear();
+    let alive = Arc::new(AtomicBool::new(true));
+    on_cleanup({
+        let alive = alive.clone();
+        move || alive.store(false, Ordering::Relaxed)
+    });
+    leptos::task::spawn_local(async move {
+        while let Some(ms) = tab.try_get_untracked().map(|_| delay()) {
+            TimeoutFuture::new(ms).await;
+            if !alive.load(Ordering::Relaxed) {
+                break;
+            }
+            load().await;
         }
     });
 
@@ -94,6 +108,7 @@ pub fn Downloads() -> impl IntoView {
             }
         });
     };
+    let reload = Callback::new(move |_| refresh());
 
     view! {
         <div class="pb-12">
@@ -104,27 +119,20 @@ pub fn Downloads() -> impl IntoView {
             <div class="mb-6">
                 {move || {
                     let mut options = vec![(Tab::Torrents, t("downloads.torrents").to_string()), (Tab::Manga, t("downloads.manga").to_string())];
-                    if let Some(name) = client_name() {
+                    if let Some(name) = settings.client_name() {
                         options.push((Tab::Client, name.to_string()));
                     }
-                    if let Some(name) = debrid_name() {
+                    if let Some(name) = settings.debrid_name() {
                         options.push((Tab::Debrid, name.to_string()));
                     }
                     view! { <Tabs options=options value=tab/> }
                 }}
             </div>
             {move || match tab.get() {
-                Tab::Torrents => view! { <TorrentList list=torrents refresh=Callback::new(move |_| refresh())/> }.into_any(),
-                Tab::Manga => view! { <MangaList list=manga refresh=Callback::new(move |_| refresh())/> }.into_any(),
-                Tab::Debrid => {
-                    debrid_tick.set_value(0);
-                    refresh();
-                    view! { <DebridList list=debrid refresh=Callback::new(move |_| { debrid_tick.set_value(0); refresh() })/> }.into_any()
-                }
-                Tab::Client => {
-                    refresh();
-                    view! { <ClientList list=client refresh=Callback::new(move |_| refresh())/> }.into_any()
-                }
+                Tab::Torrents => view! { <TorrentList list=torrents refresh=reload/> }.into_any(),
+                Tab::Manga => view! { <MangaList list=manga refresh=reload/> }.into_any(),
+                Tab::Debrid => view! { <DebridList list=debrid refresh=reload/> }.into_any(),
+                Tab::Client => view! { <ClientList list=client refresh=reload/> }.into_any(),
             }}
             </div>
         </div>
@@ -175,7 +183,7 @@ fn speed(mbps: f64) -> String {
 }
 
 fn peers(n: usize) -> String {
-    if n == 1 { "1 peer".into() } else { format!("{n} peers") }
+    if n == 1 { t("dl.peer").to_string() } else { tf("dl.peers", &[&n.to_string()]) }
 }
 
 fn percent(done: u64, total: u64) -> f64 {
@@ -183,25 +191,35 @@ fn percent(done: u64, total: u64) -> f64 {
 }
 
 fn torrent_status(t: &TorrentStatus) -> (String, &'static str) {
-    let pct = percent(t.progress_bytes, t.total_bytes);
+    let pct = format!("{:.0}", percent(t.progress_bytes, t.total_bytes));
     if let Some(e) = &t.error {
         return (e.clone(), "text-danger");
     }
     match (t.state.as_str(), t.finished) {
-        ("initializing", _) => ("Checking files…".into(), "text-muted"),
+        ("initializing", _) => (crate::i18n::t("dl.checking").to_string(), "text-muted"),
         ("live", true) => (
-            format!("Seeding · ↑ {} · {} uploaded · {}", speed(t.up_mbps), fmt_bytes(t.uploaded_bytes), peers(t.peers)),
+            tf("dl.seeding_status", &[&speed(t.up_mbps), &fmt_bytes(t.uploaded_bytes), &peers(t.peers)]),
             "text-muted",
         ),
-        (_, true) => (format!("Downloaded · {} uploaded", fmt_bytes(t.uploaded_bytes)), "text-success"),
-        ("paused", false) => (format!("Paused · {pct:.0}% of {}", fmt_bytes(t.total_bytes)), "text-muted"),
-        _ if t.down_mbps < 0.01 && t.peers == 0 => (format!("{pct:.0}% · Looking for peers…"), "text-muted"),
+        (_, true) => (tf("dl.done_status", &[&fmt_bytes(t.uploaded_bytes)]), "text-success"),
+        ("paused", false) => (tf("dl.paused_status", &[&pct, &fmt_bytes(t.total_bytes)]), "text-muted"),
+        _ if t.down_mbps < 0.01 && t.peers == 0 => (tf("dl.looking", &[&pct]), "text-muted"),
         _ => {
             let left = t.total_bytes.saturating_sub(t.progress_bytes) as f64;
             let bps = t.down_mbps * 1024.0 * 1024.0;
-            let eta = if bps > 1.0 { format!(" · {} left", fmt_eta((left / bps) as i64)) } else { String::new() };
-            (format!("{pct:.0}% · ↓ {}{eta} · {}", speed(t.down_mbps), peers(t.peers)), "text-muted")
+            let eta = if bps > 1.0 { tf("dl.left", &[&fmt_eta((left / bps) as i64)]) } else { String::new() };
+            (format!("{pct}% · ↓ {}{eta} · {}", speed(t.down_mbps), peers(t.peers)), "text-muted")
         }
+    }
+}
+
+fn file_status(f: &yomimi_core::TorrentFile) -> (String, &'static str) {
+    if !f.selected {
+        (t("dl.not_downloaded").to_string(), "text-faint")
+    } else if f.progress >= f.size {
+        (t("dl.downloaded").to_string(), "text-success")
+    } else {
+        (format!("{:.0}%", percent(f.progress, f.size)), "text-muted")
     }
 }
 
@@ -250,7 +268,7 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
     };
     let subtitle = move || {
         status.with(|t| match t.episode {
-            Some(ep) => format!("Episode {} · {}", fmt_num(ep), fmt_bytes(t.total_bytes)),
+            Some(ep) => tf("dl.episode_size", &[&fmt_num(ep), &fmt_bytes(t.total_bytes)]),
             None => fmt_bytes(t.total_bytes),
         })
     };
@@ -287,7 +305,7 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
                         (n, Some(_)) => Some(view! {
                             <button class=BTN aria-expanded=move || expanded.get().to_string() on:click=move |_| expanded.update(|e| *e = !*e)>
                                 <Icon name="list" class="h-3.5 w-3.5"/>
-                                {format!("{n} episodes")}
+                                {tf("dl.episodes", &[&n.to_string()])}
                                 <span class=move || if expanded.get() { "rotate-180 transition-transform" } else { "transition-transform" }><Icon name="down" class="h-3.5 w-3.5"/></span>
                             </button>
                         }.into_any()),
@@ -295,13 +313,13 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
                     {move || {
                         let (s, finished, error) = state.get();
                         let (icon, label, action) = if error {
-                            ("refresh", "Retry", "resume")
+                            ("refresh", t("action.retry"), "resume")
                         } else if s == "paused" {
-                            ("play", if finished { "Seed" } else { "Resume download" }, "resume")
+                            ("play", if finished { t("dl.seed") } else { t("dl.resume_download") }, "resume")
                         } else if finished {
-                            ("pause", "Stop seeding", "pause")
+                            ("pause", t("dl.stop_seeding"), "pause")
                         } else {
-                            ("pause", "Pause download", "pause")
+                            ("pause", t("dl.pause_download"), "pause")
                         };
                         (s != "initializing").then(|| view! {
                             <button class=BTN_GHOST title=label aria-label=label on:click=move |_| act(action)>
@@ -309,17 +327,17 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
                             </button>
                         })
                     }}
-                    <button class=BTN_GHOST title="Remove" aria-label="Remove" on:click=move |_| confirm.set(true)>
+                    <button class=BTN_GHOST title=t("action.remove") aria-label=t("action.remove") on:click=move |_| confirm.set(true)>
                         <Icon name="trash" class="h-4 w-4"/>
                     </button>
                 </div>
             </div>
             <Show when=move || confirm.get()>
                 <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
-                    <span class="mr-auto text-muted">"Remove this torrent?"</span>
-                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
-                    <button class=BTN on:click=move |_| act("remove")>"Keep files"</button>
-                    <button class=BTN_DANGER on:click=move |_| act("delete")>"Delete files"</button>
+                    <span class="mr-auto text-muted">{t("dl.remove_torrent")}</span>
+                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>{t("action.cancel")}</button>
+                    <button class=BTN on:click=move |_| act("remove")>{t("dl.keep_files")}</button>
+                    <button class=BTN_DANGER on:click=move |_| act("delete")>{t("dl.delete_files")}</button>
                 </div>
             </Show>
             <Show when=move || expanded.get() && videos.with(|v| v.len() > 1)>
@@ -327,15 +345,8 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
                     <For each=move || videos.get() key=|f| (f.index, f.progress, f.selected) let:f>
                         {
                             let idx = f.index;
-                            let p = percent(f.progress, f.size);
-                            let (label, class) = if !f.selected {
-                                ("Not downloaded".to_string(), "text-faint")
-                            } else if f.progress >= f.size {
-                                ("Downloaded".to_string(), "text-success")
-                            } else {
-                                (format!("{p:.0}%"), "text-muted")
-                            };
-                            let hint = if f.selected { "Play" } else { "Download and play" };
+                            let (label, class) = file_status(&f);
+                            let hint = if f.selected { t("details.play") } else { t("dl.download_and_play") };
                             view! {
                                 <button
                                     class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-hover disabled:opacity-50"
@@ -363,14 +374,32 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
 
 #[component]
 fn ClientList(list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>, refresh: Callback<()>) -> impl IntoView {
+    let phase = Memo::new(move |_| {
+        list.with(|l| match l {
+            None => None,
+            Some(Err(e)) => Some(Err(e.clone())),
+            Some(Ok(l)) => Some(Ok(l.is_empty())),
+        })
+    });
     view! {
-        {move || match list.get() {
-            None => view! { <p class="text-sm text-muted">"Connecting…"</p> }.into_any(),
+        {move || match phase.get() {
+            None => view! { <p class="text-sm text-muted">{t("dl.connecting")}</p> }.into_any(),
             Some(Err(e)) => view! { <p class="rounded-card bg-surface p-6 text-sm text-danger">{e}</p> }.into_any(),
-            Some(Ok(l)) if l.is_empty() => view! { <Empty message="Nothing sent to your torrent client yet. Use the upload button next to a torrent result."/> }.into_any(),
-            Some(Ok(l)) => view! {
+            Some(Ok(true)) => view! { <Empty message=t("dl.client_empty")/> }.into_any(),
+            Some(Ok(false)) => view! {
                 <div class="flex flex-col gap-3">
-                    {l.into_iter().map(|t| view! { <ClientRow t=t refresh=refresh/> }).collect_view()}
+                    <For
+                        each=move || list.with(|l| l.as_ref().and_then(|l| l.as_ref().ok()).cloned().unwrap_or_default())
+                        key=|t| t.hash.clone()
+                        children=move |first: ClientTorrent| {
+                            let hash = first.hash.clone();
+                            let live = Signal::derive(move || {
+                                list.with(|l| l.as_ref().and_then(|l| l.as_ref().ok()).and_then(|l| l.iter().find(|t| t.hash == hash).cloned()))
+                                    .unwrap_or_else(|| first.clone())
+                            });
+                            view! { <ClientRow item=live refresh=refresh/> }
+                        }
+                    />
                 </div>
             }.into_any(),
         }}
@@ -385,44 +414,44 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refres
             let res = if delete { ipc::debrid_delete(&id).await } else { ipc::debrid_fetch(&id).await };
             match res {
                 Ok(()) if delete => refresh.run(()),
-                Ok(()) => toast.info("Downloading to your computer. You'll get a notification when it's done."),
+                Ok(()) => toast.info(t("dl.debrid_fetching")),
                 Err(e) => toast.error(e),
             }
         });
     });
     view! {
         {move || match list.get() {
-            None => view! { <p class="text-sm text-muted">"Loading…"</p> }.into_any(),
+            None => view! { <p class="text-sm text-muted">{t("dl.loading")}</p> }.into_any(),
             Some(Err(e)) => view! { <p class="rounded-card bg-surface p-6 text-sm text-danger">{e}</p> }.into_any(),
-            Some(Ok(l)) if l.is_empty() => view! { <Empty message="Your debrid account has no torrents."/> }.into_any(),
+            Some(Ok(l)) if l.is_empty() => view! { <Empty message=t("dl.debrid_empty")/> }.into_any(),
             Some(Ok(l)) => view! {
                 <div class="flex flex-col gap-3">
-                    {l.into_iter().map(|t| {
-                        let pct = t.progress * 100.0;
-                        let ready = t.ready();
-                        let (id1, id2) = (t.id.clone(), t.id.clone());
-                        let status = match &t.error {
+                    {l.into_iter().map(|d| {
+                        let pct = d.progress * 100.0;
+                        let ready = d.ready();
+                        let (id1, id2) = (d.id.clone(), d.id.clone());
+                        let status = match &d.error {
                             Some(e) => e.clone(),
-                            None if ready => "Ready".to_string(),
-                            None => format!("{pct:.0}% · {} · ↓ {}/s", crate::util::pretty_enum(&t.status), fmt_bytes(t.speed)),
+                            None if ready => t("dl.ready").to_string(),
+                            None => format!("{pct:.0}% · {} · ↓ {}/s", crate::util::pretty_enum(&d.status), fmt_bytes(d.speed)),
                         };
                         view! {
                             <div class="flex items-center gap-4 rounded-2xl bg-surface p-4 ring-1 ring-border">
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-medium" title=t.name.clone()>{t.name.clone()}</p>
-                                    <p class="mt-0.5 text-xs text-faint">{fmt_bytes(t.size)}</p>
+                                    <p class="truncate text-sm font-medium" title=d.name.clone()>{d.name.clone()}</p>
+                                    <p class="mt-0.5 text-xs text-faint">{fmt_bytes(d.size)}</p>
                                     <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
                                         <div class=if ready { "h-full rounded-full bg-success" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
                                     </div>
-                                    <p class=if t.error.is_some() { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
+                                    <p class=if d.error.is_some() { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
                                 </div>
                                 <div class="flex shrink-0 items-center gap-1">
                                     {ready.then(|| view! {
-                                        <button class=BTN_GHOST title="Download to this computer" on:click=move |_| act.run((id1.clone(), false))>
+                                        <button class=BTN_GHOST title=t("dl.to_computer") aria-label=t("dl.to_computer") on:click=move |_| act.run((id1.clone(), false))>
                                             <Icon name="download" class="h-4 w-4"/>
                                         </button>
                                     })}
-                                    <button class=BTN_GHOST title="Delete from the service" on:click=move |_| act.run((id2.clone(), true))>
+                                    <button class=BTN_GHOST title=t("dl.delete_service") aria-label=t("dl.delete_service") on:click=move |_| act.run((id2.clone(), true))>
                                         <Icon name="trash" class="h-4 w-4"/>
                                     </button>
                                 </div>
@@ -443,11 +472,23 @@ fn fmt_eta(secs: i64) -> String {
     }
 }
 
+fn client_status(c: &ClientTorrent) -> String {
+    let pct = c.progress * 100.0;
+    match &c.error {
+        Some(e) => e.clone(),
+        None if c.finished() => format!("{} · ↑ {}/s", pretty_state(&c.state), fmt_bytes(c.up_speed)),
+        None => {
+            let eta = c.eta.map(|e| tf("dl.left", &[&fmt_eta(e)])).unwrap_or_default();
+            format!("{pct:.0}% · {} · ↓ {}/s · ↑ {}/s{eta}", pretty_state(&c.state), fmt_bytes(c.down_speed), fmt_bytes(c.up_speed))
+        }
+    }
+}
+
 #[component]
-fn ClientRow(t: ClientTorrent, refresh: Callback<()>) -> impl IntoView {
+fn ClientRow(item: Signal<ClientTorrent>, refresh: Callback<()>) -> impl IntoView {
     let toast = toasts();
     let confirm = RwSignal::new(false);
-    let hash = t.hash.clone();
+    let hash = item.with_untracked(|c| c.hash.clone());
     let act = Callback::new(move |action: &'static str| {
         let hash = hash.clone();
         leptos::task::spawn_local(async move {
@@ -457,42 +498,49 @@ fn ClientRow(t: ClientTorrent, refresh: Callback<()>) -> impl IntoView {
             }
         });
     });
-    let paused = matches!(t.state.as_str(), "paused" | "completed");
-    let pct = t.progress * 100.0;
-    let status = match &t.error {
-        Some(e) => e.clone(),
-        None if t.finished() => format!("{} · ↑ {}/s", pretty_state(&t.state), fmt_bytes(t.up_speed)),
-        None => {
-            let eta = t.eta.map(|e| format!(" · {} left", fmt_eta(e))).unwrap_or_default();
-            format!("{pct:.0}% · {} · ↓ {}/s · ↑ {}/s{eta}", pretty_state(&t.state), fmt_bytes(t.down_speed), fmt_bytes(t.up_speed))
-        }
-    };
+    let paused = move || item.with(|c| matches!(c.state.as_str(), "paused" | "completed"));
+    let pct = move || item.with(|c| c.progress * 100.0);
+    let finished = move || item.with(|c| c.finished());
+    let name = move || item.with(|c| c.name.clone());
+    let place = move || item.with(|c| format!("{} · {}", fmt_bytes(c.size), c.save_path));
+    let path = move || item.with(|c| c.save_path.clone());
     view! {
         <div class="rounded-2xl bg-surface p-4 ring-1 ring-border">
             <div class="flex items-center gap-4">
                 <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-medium" title=t.name.clone()>{t.name.clone()}</p>
-                    <p class="mt-0.5 truncate text-xs text-faint" title=t.save_path.clone()>{format!("{} · {}", fmt_bytes(t.size), t.save_path)}</p>
+                    <p class="truncate text-sm font-medium" title=name>{name}</p>
+                    <p class="mt-0.5 truncate text-xs text-faint" title=path>{place}</p>
                     <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
-                        <div class=if t.finished() { "h-full rounded-full bg-success" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
+                        <div
+                            class=move || if finished() { "h-full rounded-full bg-success transition-[width] duration-500" } else { "h-full rounded-full bg-accent transition-[width] duration-500" }
+                            style=move || format!("width:{:.1}%", pct())
+                        ></div>
                     </div>
-                    <p class=if t.error.is_some() { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
+                    {move || {
+                        let (text, error) = item.with(|c| (client_status(c), c.error.is_some()));
+                        view! { <p class=if error { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{text}</p> }
+                    }}
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
-                    <button class=BTN_GHOST title=if paused { "Resume" } else { "Pause" } on:click=move |_| act.run(if paused { "resume" } else { "pause" })>
-                        <Icon name=if paused { "play" } else { "pause" } class="h-4 w-4"/>
-                    </button>
-                    <button class=BTN_GHOST title="Remove" on:click=move |_| confirm.set(true)>
+                    {move || {
+                        let (label, icon, action) = if paused() { (t("action.resume"), "play", "resume") } else { (t("action.pause"), "pause", "pause") };
+                        view! {
+                            <button class=BTN_GHOST title=label aria-label=label on:click=move |_| act.run(action)>
+                                <Icon name=icon class="h-4 w-4"/>
+                            </button>
+                        }
+                    }}
+                    <button class=BTN_GHOST title=t("action.remove") aria-label=t("action.remove") on:click=move |_| confirm.set(true)>
                         <Icon name="trash" class="h-4 w-4"/>
                     </button>
                 </div>
             </div>
             <Show when=move || confirm.get()>
                 <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
-                    <span class="mr-auto text-muted">"Remove this torrent from the client?"</span>
-                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
-                    <button class=BTN on:click=move |_| act.run("remove")>"Keep files"</button>
-                    <button class=BTN_DANGER on:click=move |_| act.run("delete")>"Delete files"</button>
+                    <span class="mr-auto text-muted">{t("dl.remove_client")}</span>
+                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>{t("action.cancel")}</button>
+                    <button class=BTN on:click=move |_| act.run("remove")>{t("dl.keep_files")}</button>
+                    <button class=BTN_DANGER on:click=move |_| act.run("delete")>{t("dl.delete_files")}</button>
                 </div>
             </Show>
         </div>
@@ -501,69 +549,89 @@ fn ClientRow(t: ClientTorrent, refresh: Callback<()>) -> impl IntoView {
 
 fn pretty_state(s: &str) -> String {
     match s {
-        "live" => "Seeding".into(),
-        "paused" => "Paused".into(),
+        "live" => t("dl.state_seeding").into(),
+        "paused" => t("dl.state_paused").into(),
         other => crate::util::pretty_enum(other),
     }
 }
 
 #[component]
 fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, refresh: Callback<()>) -> impl IntoView {
+    let phase = Memo::new(move |_| list.with(|l| l.as_ref().map(|l| l.is_empty())));
+    let active = Memo::new(move |_| list.with(|l| l.as_ref().map_or(0, |l| l.iter().filter(|d| d.state == "queued" || d.state == "active").count())));
     view! {
-        {move || match list.get() {
-            None => view! { <p class="text-sm text-muted">"…"</p> }.into_any(),
-            Some(l) if l.is_empty() => view! { <Empty message=t("downloads.empty")/> }.into_any(),
-            Some(l) => {
-                let active = l.iter().filter(|d| d.state == "queued" || d.state == "active").count();
-                view! {
-                    <Show when=move || { active > 0 }>
-                        <p class="mb-3 text-xs text-muted">{format!("{active} in queue")}</p>
-                    </Show>
-                    <div class="flex flex-col divide-y divide-border overflow-hidden rounded-2xl bg-surface ring-1 ring-border">
-                        <For each=move || l.clone() key=|d| (d.id.clone(), d.state.clone(), d.pages_done, d.items_done, d.error.clone()) let:d>
-                            <MangaRow d=d refresh=refresh/>
-                        </For>
-                    </div>
-                }.into_any()
-            }
+        {move || match phase.get() {
+            None => view! { <Loading/> }.into_any(),
+            Some(true) => view! { <Empty message=t("downloads.empty")/> }.into_any(),
+            Some(false) => view! {
+                <Show when=move || { active.get() > 0 }>
+                    <p class="mb-3 text-xs text-muted">{move || tf("dl.in_queue", &[&active.get().to_string()])}</p>
+                </Show>
+                <div class="flex flex-col divide-y divide-border overflow-hidden rounded-2xl bg-surface ring-1 ring-border">
+                    <For
+                        each=move || list.get().unwrap_or_default()
+                        key=|d| d.id.clone()
+                        children=move |first: MangaDownload| {
+                            let id = first.id.clone();
+                            let live = Signal::derive(move || {
+                                list.with(|l| l.as_ref().and_then(|l| l.iter().find(|d| d.id == id).cloned())).unwrap_or_else(|| first.clone())
+                            });
+                            view! { <MangaRow item=live refresh=refresh/> }
+                        }
+                    />
+                </div>
+            }.into_any(),
         }}
     }
 }
 
-#[component]
-fn MangaRow(d: MangaDownload, refresh: Callback<()>) -> impl IntoView {
-    let toast = toasts();
-    let id = StoredValue::new(d.id.clone());
+fn manga_progress(d: &MangaDownload) -> f64 {
     let total = d.pages_total.unwrap_or(0);
     let items = d.items.max(1);
     let page_part = if total > 0 { d.pages_done as f64 / total as f64 } else { 0.0 };
-    let pct = ((d.items_done as f64 + page_part) / items as f64 * 100.0).clamp(0.0, 100.0);
-    let (status, class) = match d.state.as_str() {
-        "done" => ("Downloaded".to_string(), "text-success"),
-        "failed" => (d.error.clone().unwrap_or_else(|| "Failed".into()), "text-danger"),
+    ((d.items_done as f64 + page_part) / items as f64 * 100.0).clamp(0.0, 100.0)
+}
+
+fn manga_status(d: &MangaDownload) -> (String, &'static str) {
+    let total = d.pages_total.unwrap_or(0).to_string();
+    let items = d.items.max(1);
+    match d.state.as_str() {
+        "done" => (t("dl.downloaded").to_string(), "text-success"),
+        "failed" => (d.error.clone().unwrap_or_else(|| t("dl.failed").into()), "text-danger"),
         "active" if items > 1 => {
-            let current = d.current.map(|c| format!("Ch {} · ", fmt_num(c))).unwrap_or_default();
-            (format!("{current}{} of {items} chapters · {} / {total} pages", (d.items_done + 1).min(items), d.pages_done), "text-accent-fg")
+            let current = d.current.map(|c| tf("dl.chapter_prefix", &[&fmt_num(c)])).unwrap_or_default();
+            let progress = tf(
+                "dl.chapters_progress",
+                &[&(d.items_done + 1).min(items).to_string(), &items.to_string(), &d.pages_done.to_string(), &total],
+            );
+            (format!("{current}{progress}"), "text-accent-fg")
         }
-        "active" => (format!("{} / {} pages", d.pages_done, total), "text-accent-fg"),
-        "paused" => ("Paused".to_string(), "text-muted"),
-        _ => ("Queued".to_string(), "text-muted"),
-    };
-    let kind = match d.kind {
-        Grouping::Chapter => "Chapter".to_string(),
-        Grouping::Bundle => format!("Bundle · {items} chapters"),
-        Grouping::Volume => format!("Volume · {items} chapters"),
-    };
-    let heading = d.series.clone().unwrap_or_else(|| d.title.clone());
-    let failed = d.state == "failed";
-    let active = d.state == "active";
-    let done = d.state == "done";
-    let paused = d.state == "paused";
-    let can_pause = active || d.state == "queued";
+        "active" => (tf("dl.pages", &[&d.pages_done.to_string(), &total]), "text-accent-fg"),
+        "paused" => (t("dl.state_paused").to_string(), "text-muted"),
+        _ => (t("dl.queued").to_string(), "text-muted"),
+    }
+}
+
+fn manga_kind(d: &MangaDownload) -> String {
+    let items = d.items.max(1).to_string();
+    match d.kind {
+        Grouping::Chapter => t("dl.kind_chapter").to_string(),
+        Grouping::Bundle => tf("dl.kind_bundle", &[&items]),
+        Grouping::Volume => tf("dl.kind_volume", &[&items]),
+    }
+}
+
+#[component]
+fn MangaRow(item: Signal<MangaDownload>, refresh: Callback<()>) -> impl IntoView {
+    let toast = toasts();
+    let id = StoredValue::new(item.with_untracked(|d| d.id.clone()));
+    let confirm = RwSignal::new(false);
+    let state = Memo::new(move |_| item.with(|d| d.state.clone()));
 
     let act = move |action: &'static str| {
         leptos::task::spawn_local(async move {
             let id = id.get_value();
+            let done = state.get_untracked() == "done";
             let res = match action {
                 "pause" => ipc::pause_download(&id).await,
                 "retry" => ipc::retry_download(&id).await,
@@ -575,26 +643,116 @@ fn MangaRow(d: MangaDownload, refresh: Callback<()>) -> impl IntoView {
             }
         });
     };
+    let delete = move |_| if state.get_untracked() == "done" { confirm.set(true) } else { act("delete") };
 
     view! {
-        <div class="flex items-center gap-4 px-4 py-3">
-            <div class="min-w-0 flex-1">
-                <p class="flex items-center gap-2 truncate text-sm">
-                    <span class="truncate font-medium" title=heading.clone()>{heading.clone()}</span>
-                    <span class="shrink-0 text-muted">{format!("· {}", d.label)}</span>
-                    <span class="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted">{d.format.label()}</span>
-                </p>
-                <p class=format!("mt-0.5 truncate text-xs {class}") title=status.clone()>{format!("{kind} · {status}")}</p>
-                {(active || (paused && pct > 0.0)).then(|| view! {
-                    <div class="mt-2 h-1 overflow-hidden rounded-full bg-raised">
-                        <div class=if paused { "h-full rounded-full bg-active" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
-                    </div>
+        <div class="px-4 py-3">
+            <div class="flex items-center gap-4">
+                {move || item.with(|d| {
+                    let heading = d.series.clone().unwrap_or_else(|| d.title.clone());
+                    let heading_title = heading.clone();
+                    let (status, class) = manga_status(d);
+                    let pct = manga_progress(d);
+                    let paused = d.state == "paused";
+                    let label = d.label.clone();
+                    let format = d.format.label();
+                    let line = format!("{} · {status}", manga_kind(d));
+                    let status_title = status;
+                    view! {
+                        <div class="min-w-0 flex-1">
+                            <p class="flex items-center gap-2 truncate text-sm">
+                                <span class="truncate font-medium" title=heading_title>{heading}</span>
+                                <span class="shrink-0 text-muted">{format!("· {label}")}</span>
+                                <span class="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted">{format}</span>
+                            </p>
+                            <p class=format!("mt-0.5 truncate text-xs {class}") title=status_title>{line}</p>
+                            {(d.state == "active" || (paused && pct > 0.0)).then(|| view! {
+                                <div class="mt-2 h-1 overflow-hidden rounded-full bg-raised">
+                                    <div class=if paused { "h-full rounded-full bg-active" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
+                                </div>
+                            })}
+                        </div>
+                    }
                 })}
+                {move || {
+                    let s = state.get();
+                    let can_pause = s == "active" || s == "queued";
+                    view! {
+                        {can_pause.then(|| view! { <button class=BTN_GHOST title=t("action.pause") aria-label=t("action.pause") on:click=move |_| act("pause")><Icon name="pause" class="h-4 w-4"/></button> })}
+                        {(s == "paused").then(|| view! { <button class=BTN_GHOST title=t("action.resume") aria-label=t("action.resume") on:click=move |_| act("retry")><Icon name="play" class="h-4 w-4"/></button> })}
+                        {(s == "failed").then(|| view! { <button class=BTN_GHOST title=t("action.retry") aria-label=t("action.retry") on:click=move |_| act("retry")><Icon name="refresh" class="h-4 w-4"/></button> })}
+                        {(s != "active").then(|| {
+                            let label = if s == "done" { t("dl.delete_file") } else { t("action.remove") };
+                            view! { <button class=BTN_GHOST title=label aria-label=label on:click=delete><Icon name="trash" class="h-4 w-4"/></button> }
+                        })}
+                    }
+                }}
             </div>
-            {can_pause.then(|| view! { <button class=BTN_GHOST title=t("action.pause") on:click=move |_| act("pause")><Icon name="pause" class="h-4 w-4"/></button> })}
-            {paused.then(|| view! { <button class=BTN_GHOST title=t("action.resume") on:click=move |_| act("retry")><Icon name="play" class="h-4 w-4"/></button> })}
-            {failed.then(|| view! { <button class=BTN_GHOST title="Retry" on:click=move |_| act("retry")><Icon name="refresh" class="h-4 w-4"/></button> })}
-            {(!active).then(|| view! { <button class=BTN_GHOST title=if done { "Delete file" } else { "Remove" } on:click=move |_| act("delete")><Icon name="trash" class="h-4 w-4"/></button> })}
+            <Show when=move || confirm.get()>
+                <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
+                    <span class="mr-auto text-muted">{t("dl.delete_file_confirm")}</span>
+                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>{t("action.cancel")}</button>
+                    <button class=BTN_DANGER on:click=move |_| act("delete")>{t("action.delete")}</button>
+                </div>
+            </Show>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yomimi_core::TorrentFile;
+
+    fn torrent() -> TorrentStatus {
+        TorrentStatus {
+            id: 1,
+            info_hash: String::new(),
+            name: "Show".into(),
+            state: "live".into(),
+            progress_bytes: 512 * 1024 * 1024,
+            total_bytes: 1024 * 1024 * 1024,
+            uploaded_bytes: 0,
+            down_mbps: 2.0,
+            up_mbps: 0.0,
+            peers: 1,
+            finished: false,
+            error: None,
+            files: Vec::new(),
+            media_id: None,
+            episode: None,
+        }
+    }
+
+    #[test]
+    fn describes_torrents() {
+        assert_eq!(torrent_status(&torrent()).0, "50% · ↓ 2.0 MB/s · 4m left · 1 peer");
+        let looking = TorrentStatus { down_mbps: 0.0, peers: 0, ..torrent() };
+        assert_eq!(torrent_status(&looking).0, "50% · Looking for peers…");
+        let paused = TorrentStatus { state: "paused".into(), ..torrent() };
+        assert_eq!(torrent_status(&paused).0, "Paused · 50% of 1.0 GB");
+        let seeding = TorrentStatus { finished: true, up_mbps: 1.0, peers: 3, uploaded_bytes: 2048, ..torrent() };
+        assert_eq!(torrent_status(&seeding).0, "Seeding · ↑ 1.0 MB/s · 2.0 KB uploaded · 3 peers");
+        let stopped = TorrentStatus { state: "paused".into(), ..seeding };
+        assert_eq!(torrent_status(&stopped), ("Downloaded · 2.0 KB uploaded".to_string(), "text-success"));
+        let checking = TorrentStatus { state: "initializing".into(), ..torrent() };
+        assert_eq!(torrent_status(&checking).0, "Checking files…");
+        let broken = TorrentStatus { error: Some("disk full".into()), ..torrent() };
+        assert_eq!(torrent_status(&broken), ("disk full".to_string(), "text-danger"));
+    }
+
+    #[test]
+    fn describes_files() {
+        let file = |progress, selected| TorrentFile { index: 0, name: "a.mkv".into(), size: 200, progress, is_video: true, selected };
+        assert_eq!(file_status(&file(0, false)).0, "Not downloaded");
+        assert_eq!(file_status(&file(200, true)).0, "Downloaded");
+        assert_eq!(file_status(&file(50, true)).0, "25%");
+    }
+
+    #[test]
+    fn formats_eta() {
+        assert_eq!(fmt_eta(42), "42s");
+        assert_eq!(fmt_eta(600), "10m");
+        assert_eq!(fmt_eta(3_900), "1h 5m");
     }
 }

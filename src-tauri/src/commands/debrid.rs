@@ -1,6 +1,7 @@
 use tauri::{AppHandle, Emitter, State};
 use yomimi_core::{DebridAccount, DebridTorrent, PlaybackSession, StreamCandidate, StreamKind};
 use yomimi_media::Input;
+use yomimi_media::torrent::Want;
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -57,7 +58,8 @@ pub async fn debrid_fetch(app: AppHandle, id: String) -> Result<()> {
 }
 
 pub async fn play(app: &AppHandle, state: &AppState, media_id: i64, episode: f64, candidate: &StreamCandidate) -> anyhow::Result<PlaybackSession> {
-    let (url, name) = crate::debrid::resolve(app, &candidate.url, candidate.file_hint.as_deref(), Some(episode)).await?;
+    let want = Want { hint: candidate.file_hint.as_deref(), episode: Some(episode), season: super::anime::season_of(state, Some(media_id)).await };
+    let (url, name) = crate::debrid::resolve(app, &candidate.url, want).await?;
     let title = state
         .store
         .cached_media(media_id)
@@ -84,7 +86,8 @@ pub async fn debrid_download(app: AppHandle, state: State<'_, AppState>, media_i
     }
     let Some(d) = crate::debrid::service(&state).await? else { return err("No debrid service is set up.") };
     let folder = super::anime::summary(&state, media_id).await?.title.display();
-    crate::debrid::download(app.clone(), candidate.url.clone(), candidate.file_hint.clone(), Some(episode), folder);
+    let season = super::anime::season_of(&state, Some(media_id)).await;
+    crate::debrid::download(app.clone(), candidate.url.clone(), candidate.file_hint.clone(), Some(episode), season, folder);
     let _ = app.emit("debrid-changed", ());
     Ok(d.name().to_string())
 }
