@@ -27,6 +27,20 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
 
+extract_zip() {
+  local zip="$1" dest="$2"
+  mkdir -p "$dest"
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -o "$zip" -d "$dest"
+  elif command -v 7z >/dev/null 2>&1; then
+    7z x -y -bd -o"$dest" "$zip" >/dev/null
+  else
+    local py
+    py="$(command -v python3 || command -v python)" || { echo "Need unzip, 7z or Python to extract $zip" >&2; exit 1; }
+    "$py" -m zipfile -e "$zip" "$dest"
+  fi
+}
+
 btbn() {
   local platform="$1" ext="$2"
   local name="ffmpeg-n${VERSION}-latest-${platform}-${VARIANT}-${VERSION}"
@@ -34,7 +48,7 @@ btbn() {
   echo "Downloading $url"
   curl -fL --retry 3 -o "$TMP/ff.$ext" "$url"
   if [[ "$ext" == "zip" ]]; then
-    unzip -q "$TMP/ff.zip" -d "$TMP"
+    extract_zip "$TMP/ff.zip" "$TMP"
   else
     tar -xf "$TMP/ff.$ext" -C "$TMP"
   fi
@@ -52,7 +66,7 @@ riedl() {
     local url="https://ffmpeg.martin-riedl.de${path}"
     echo "Downloading $url"
     curl -fL --retry 3 -o "$TMP/$tool.zip" "$url"
-    unzip -q -o "$TMP/$tool.zip" -d "$TMP/bin"
+    extract_zip "$TMP/$tool.zip" "$TMP/bin"
   done
   SRC_DIR="$TMP/bin"
 }
