@@ -17,8 +17,13 @@ torrents while they download, and reads manga with paged, double-page or long-st
 |---|---|
 | ![Home](docs/screenshots/home.png) | ![Browse anime](docs/screenshots/anime.png) |
 | ![Anime details](docs/screenshots/details.png) | ![Manga details](docs/screenshots/manga-details.png) |
-| ![Player with ASS subtitles](docs/screenshots/player.png) | ![Search](docs/screenshots/search.png) |
-| ![Library](docs/screenshots/library.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Player streaming a torrent](docs/screenshots/player.png) | ![Reader](docs/screenshots/reader.png) |
+| ![Search](docs/screenshots/search.png) | ![Library](docs/screenshots/library.png) |
+| ![Settings](docs/screenshots/settings.png) | ![Downloads](docs/screenshots/downloads.png) |
+
+The player is streaming [*Sintel*](https://durian.blender.org/) (© Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))
+from its public torrent. The reader shows [*Pepper&Carrot*](https://www.peppercarrot.com/) episode 6 by David Revoy
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), opened from a local folder.
 
 ## Features
 
