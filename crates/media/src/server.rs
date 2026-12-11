@@ -63,6 +63,7 @@ pub fn router(hub: Arc<MediaHub>) -> Router {
         .route("/subs/{session}", get(subtitles))
         .route("/fonts/{session}/{name}", get(font))
         .route("/page/{key}/{index}", get(page))
+        .route("/book/{key}/{*path}", get(book))
         .route("/background", get(background));
     Router::new().nest(&format!("/{}", hub.token), routes).with_state(hub)
 }
@@ -160,6 +161,12 @@ async fn font(State(hub): State<Arc<MediaHub>>, Path((id, name)): Path<(String, 
 async fn page(State(hub): State<Arc<MediaHub>>, Path((key, index)): Path<(String, usize)>) -> Res {
     let bytes = hub.pages.get(&key, index).await?;
     let mime = crate::cbz::mime_for(crate::cbz::image_ext(&bytes));
+    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "max-age=3600")], bytes).into_response())
+}
+
+async fn book(State(hub): State<Arc<MediaHub>>, Path((key, inner)): Path<(String, String)>) -> Res {
+    let path = hub.books.read().unwrap().get(&key).cloned().ok_or_else(|| anyhow::anyhow!("book not open"))?;
+    let (bytes, mime) = tokio::task::spawn_blocking(move || crate::novel::read_resource(&path, &inner)).await??;
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "max-age=3600")], bytes).into_response())
 }
 

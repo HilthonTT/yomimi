@@ -29,6 +29,7 @@ fn paths(name: &str) -> &'static str {
         "down" => r#"<path d="m6 9 6 6 6-6"/>"#,
         "check" => r#"<path d="m4.5 12.5 5 5 10-11"/>"#,
         "x" => r#"<path d="M6 6l12 12"/><path d="M18 6 6 18"/>"#,
+        "chevron-right" => r#"<path d="m9 5.5 6.5 6.5L9 18.5"/>"#,
         "plus" => r#"<path d="M12 5v14"/><path d="M5 12h14"/>"#,
         "minus" => r#"<path d="M5 12h14"/>"#,
         "trash" => r#"<path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/>"#,

@@ -1,4 +1,5 @@
 mod dispatch;
+mod opds;
 mod party;
 
 #[cfg(test)]
@@ -170,7 +171,9 @@ fn router(app: AppHandle) -> Router {
         .nest_service("/media", yomimi_media::server::router(hub))
         .fallback(get(asset))
         .layer(middleware::from_fn_with_state(app.clone(), auth));
+    let opds = opds::routes().layer(middleware::from_fn_with_state(app.clone(), opds::auth));
     Router::new()
+        .merge(opds)
         .route("/login", get(|| async { Html(LOGIN) }))
         .route("/api/login", post(login))
         .route("/mark.svg", get(asset))
@@ -208,25 +211,35 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-async fn login(State(app): State<AppHandle>, axum::Json(body): axum::Json<LoginBody>) -> Response {
+async fn check_password(app: &AppHandle, password: &str) -> Result<(), Response> {
     let state = app.state::<AppState>();
     {
         let f = state.remote.failures.lock().unwrap();
         if f.0 >= 5 && f.1.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
-            return (StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response();
+            return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
         }
     }
     let expected = crate::token::load_secret(&state.paths.data, SECRET).await.unwrap_or_default();
-    if expected.is_empty() || !same(&body.password, &expected) {
-        tokio::time::sleep(Duration::from_millis(800)).await;
-        let mut f = state.remote.failures.lock().unwrap();
-        if f.1.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
-            *f = (0, Some(Instant::now()));
+    if expected.is_empty() || !same(password, &expected) {
+        {
+            let mut f = state.remote.failures.lock().unwrap();
+            if f.1.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
+                *f = (0, Some(Instant::now()));
+            }
+            f.0 += 1;
         }
-        f.0 += 1;
-        return (StatusCode::UNAUTHORIZED, "Wrong password.").into_response();
+        return Err((StatusCode::UNAUTHORIZED, "Wrong password.").into_response());
     }
     *state.remote.failures.lock().unwrap() = (0, None);
+    Ok(())
+}
+
+async fn login(State(app): State<AppHandle>, axum::Json(body): axum::Json<LoginBody>) -> Response {
+    if let Err(r) = check_password(&app, &body.password).await {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        return r;
+    }
+    let state = app.state::<AppState>();
     let token = uuid::Uuid::new_v4().simple().to_string();
     state.remote.sessions.lock().unwrap().insert(token.clone());
     let cookie = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000");

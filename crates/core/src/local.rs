@@ -41,3 +41,31 @@ pub struct ScanProgress {
     pub done: usize,
     pub total: usize,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookTocEntry {
+    pub title: String,
+    pub chapter: usize,
+    pub depth: usize,
+    #[serde(default)]
+    pub anchor: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct BookPosition {
+    pub chapter: usize,
+    pub offset: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookInfo {
+    pub key: String,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub language: Option<String>,
+    pub toc: Vec<BookTocEntry>,
+    pub chapters: usize,
+    pub fixed_layout: bool,
+    pub cover: Option<String>,
+    pub position: Option<BookPosition>,
+}

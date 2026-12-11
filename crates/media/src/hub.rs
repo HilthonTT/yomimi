@@ -45,6 +45,7 @@ pub struct MediaHub {
     encoder: tokio::sync::RwLock<Option<String>>,
     base: OnceLock<String>,
     pub background: RwLock<Option<PathBuf>>,
+    pub books: RwLock<HashMap<String, PathBuf>>,
 }
 
 impl MediaHub {
@@ -58,6 +59,7 @@ impl MediaHub {
             encoder: Default::default(),
             base: OnceLock::new(),
             background: Default::default(),
+            books: Default::default(),
         }
     }
 

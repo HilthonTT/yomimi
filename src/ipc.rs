@@ -324,6 +324,50 @@ pub async fn sync_now() -> Result<AuthState, String> {
     call0("sync_now").await
 }
 
+pub async fn open_book(path: &str) -> Result<BookInfo, String> {
+    call("open_book", &json!({ "path": path })).await
+}
+
+pub async fn book_chapter(key: &str, index: usize) -> Result<String, String> {
+    call("book_chapter", &json!({ "key": key, "index": index })).await
+}
+
+pub async fn set_book_position(path: &str, chapter: usize, offset: f64) -> Result<(), String> {
+    call("set_book_position", &json!({ "path": path, "chapter": chapter, "offset": offset })).await
+}
+
+pub async fn mal_state() -> Result<MalState, String> {
+    call0("mal_state").await
+}
+
+pub async fn mal_login() -> Result<(), String> {
+    call0("mal_login").await
+}
+
+pub async fn mal_login_url() -> Result<String, String> {
+    call0("mal_login_url").await
+}
+
+pub async fn mal_finish_login(input: &str) -> Result<(), String> {
+    call("mal_finish_login", &json!({ "input": input })).await
+}
+
+pub async fn mal_logout() -> Result<(), String> {
+    call0("mal_logout").await
+}
+
+pub async fn mal_sync_now() -> Result<MalState, String> {
+    call0("mal_sync_now").await
+}
+
+pub async fn mal_copy_library() -> Result<MalState, String> {
+    call0("mal_copy_library").await
+}
+
+pub async fn mal_import() -> Result<usize, String> {
+    call0("mal_import").await
+}
+
 // ---- extensions ----------------------------------------------------------------------
 
 pub async fn list_extensions() -> Result<Vec<ExtensionInfo>, String> {

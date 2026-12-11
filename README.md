@@ -20,6 +20,7 @@ torrents while they download, and reads manga with paged, double-page or long-st
 | ![Player streaming a torrent](docs/screenshots/player.png) | ![Reader](docs/screenshots/reader.png) |
 | ![Search](docs/screenshots/search.png) | ![Library](docs/screenshots/library.png) |
 | ![Settings](docs/screenshots/settings.png) | ![Downloads](docs/screenshots/downloads.png) |
+| ![Novel reader](docs/screenshots/novel.png) | |
 
 The player is streaming [*Sintel*](https://durian.blender.org/) (© Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))
 from its public torrent. The reader shows [*Pepper&Carrot*](https://www.peppercarrot.com/) episode 6 by David Revoy
@@ -30,6 +31,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 - **AniList**
   - Browse trending, popular, seasonal and top titles, and search with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>.
   - Library with statuses, scores and progress. Changes work offline and sync in the background.
+- **MyAnimeList:** changes are sent to your MyAnimeList list too, with or without AniList. Import your MyAnimeList titles, or copy your whole library over.
 - **Anime**
   - Plays torrents while they download, or direct links and local files.
   - Searches the torrent sites you add (Nyaa-style or Tokyo Toshokan-style feeds) and ranks releases by resolution, preferred groups and seeders. **Play best release** starts the top one.
@@ -42,6 +44,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Auto-scroll for long strips with adjustable speed, double-click zoom and drag-to-pan for pages, and a chapter panel inside the reader.
   - Auto-next opens the following chapter after a short countdown, and the next chapter is fetched before you reach the end.
   - Select chapters to mark them read or unread, or to download them together. A Continue button picks up where you stopped.
+- **Novels:** EPUB books and light novels from your folders open in a reader made for text, with a table of contents, adjustable size, spacing and width, serif or sans fonts, and dark, black, sepia and light themes. Your position is saved down to the paragraph.
 - **Manga downloader**
   - Paste a MangaDex series or chapter link, or search any manga source, then pick chapters with ranges like `1-10`, `1,3,5-8` or `100-`.
   - Save as CBZ (with ComicInfo.xml), fixed-layout EPUB 3, PDF or a folder of images, right-to-left or left-to-right.
@@ -49,6 +52,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Filter by language and scanlation group. Several files and pages download at once, with retries, pause and resume.
 - **Built-in MangaDex:** search, chapters and pages through the official MangaDex API, credited to MangaDex and each scanlation group.
 - **History:** recently read and watched titles, grouped by day, with resume.
+- **Remote access:** use yomimi from a browser on your network, start watch parties, and read your local library in KOReader, Panels, Chunky or any OPDS app, with page streaming for CBZ files.
 - **Extensions:** sandboxed Lua 5.4 scripts for any other site, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
 - **Other:** a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, backup export and import, English, French and Japanese UI, and in-app updates.
 

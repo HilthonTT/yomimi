@@ -1,6 +1,7 @@
 mod history;
 mod airing;
 mod local;
+mod mal;
 mod playlists;
 
 use std::path::Path;

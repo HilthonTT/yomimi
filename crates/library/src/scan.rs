@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use yomimi_core::MediaKind;
 
 const VIDEO: &[&str] = &["mkv", "mp4", "webm", "avi", "m4v", "mov", "ts", "wmv", "flv"];
-const ARCHIVE: &[&str] = &["cbz", "zip"];
+const ARCHIVE: &[&str] = &["cbz", "zip", "epub"];
 const IMAGE: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"];
 
 #[derive(Debug, Clone, PartialEq)]

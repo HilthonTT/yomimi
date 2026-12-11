@@ -6,6 +6,7 @@ pub mod history;
 pub mod home;
 pub mod library;
 pub mod local;
+pub mod novel;
 pub mod player;
 pub mod playlists;
 pub mod reader;

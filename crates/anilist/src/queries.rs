@@ -85,3 +85,15 @@ pub static AIRING: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         }"
     )
 });
+
+pub const MAL_IDS: &str = "query ($ids: [Int]) {
+  Page(perPage: 50) { media(id_in: $ids) { id idMal } }
+}";
+
+pub static BY_MAL_IDS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($ids: [Int], $type: MediaType) {
+          Page(perPage: 50) { media(idMal_in: $ids, type: $type) { {FIELDS} } }
+        }"
+    )
+});

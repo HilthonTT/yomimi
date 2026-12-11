@@ -124,6 +124,11 @@ impl Store {
         Ok(rows.iter().map(local_file).collect())
     }
 
+    pub async fn is_local_file(&self, path: &str) -> anyhow::Result<bool> {
+        let row: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM local_files WHERE path = ?").bind(path).fetch_optional(&self.pool).await?;
+        Ok(row.is_some())
+    }
+
     pub async fn local_series_files(&self, kind: MediaKind, series_key: &str) -> anyhow::Result<Vec<LocalFile>> {
         let rows = sqlx::query(&format!(
             "SELECT {COLUMNS} FROM local_files WHERE kind = ? AND series_key = ? ORDER BY volume, unit, path"

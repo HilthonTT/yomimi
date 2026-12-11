@@ -22,6 +22,7 @@ yomimi-store = { workspace = true }
 yomimi-library = { workspace = true }
 yomimi-clients = { workspace = true }
 yomimi-debrid = { workspace = true }
+yomimi-mal = { workspace = true }
 tauri = { version = "2", features = [] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
@@ -40,6 +41,12 @@ uuid = { workspace = true }
 futures = "0.3"
 axum = "0.8"
 discord-rich-presence = "1.1.0"
+base64 = "0.22"
+tokio-util = { version = "0.7", features = ["io"] }
+url = { workspace = true }
+
+[dev-dependencies]
+roxmltree = "0.21.2"
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

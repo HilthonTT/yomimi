@@ -267,3 +267,58 @@ fn old_reader_prefs_still_parse() {
     assert!(p.auto_next);
     assert_eq!(p.scroll_speed, 4);
 }
+
+#[tokio::test]
+async fn mal_tracks_what_was_sent() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_progress(&manga(1, None), 3.0, None).await.unwrap();
+    s.set_progress(&manga(2, None), 1.0, None).await.unwrap();
+    s.mal_mark_all_pushed().await.unwrap();
+    assert_eq!(s.mal_pending_count().await.unwrap(), 0);
+
+    s.set_position(1, Some(12.0)).await.unwrap();
+    assert_eq!(s.mal_pending_count().await.unwrap(), 0);
+    s.set_progress(&manga(1, None), 3.5, None).await.unwrap();
+    assert_eq!(s.mal_pending_count().await.unwrap(), 0);
+
+    s.set_progress(&manga(1, None), 4.0, None).await.unwrap();
+    s.set_status(&manga(2, None), ListStatus::Paused, Some(7.5)).await.unwrap();
+    s.set_progress(&manga(3, None), 1.0, None).await.unwrap();
+    let pending: Vec<i64> = s.mal_pending().await.unwrap().iter().map(|e| e.media.id).collect();
+    assert_eq!(pending.len(), 3);
+    for e in s.mal_pending().await.unwrap() {
+        s.mal_mark_pushed(&e).await.unwrap();
+    }
+    assert_eq!(s.mal_pending_count().await.unwrap(), 0);
+
+    s.mal_reset().await.unwrap();
+    assert_eq!(s.mal_pending_count().await.unwrap(), 3);
+}
+
+#[tokio::test]
+async fn mal_ids_and_imports() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_mal_ids(&[(1, Some(11)), (2, None)]).await.unwrap();
+    s.set_mal_ids(&[(1, Some(12))]).await.unwrap();
+    let ids = s.mal_ids(&[1, 2, 3]).await.unwrap();
+    assert_eq!(ids.get(&1), Some(&Some(12)));
+    assert_eq!(ids.get(&2), Some(&None));
+    assert_eq!(ids.get(&3), None);
+
+    s.set_progress(&manga(1, None), 9.0, None).await.unwrap();
+    let mk = |id, progress| LibraryEntry {
+        media: manga(id, None),
+        status: ListStatus::Current,
+        progress,
+        position: None,
+        score: Some(8.0),
+        synced: false,
+        updated_at: 100,
+    };
+    assert_eq!(s.import_missing(&[mk(1, 2.0), mk(5, 4.0)]).await.unwrap(), 1);
+    assert_eq!(s.entry(1).await.unwrap().unwrap().progress, 9.0);
+    let new = s.entry(5).await.unwrap().unwrap();
+    assert_eq!((new.progress, new.synced), (4.0, false));
+    let pending: Vec<i64> = s.mal_pending().await.unwrap().iter().map(|e| e.media.id).collect();
+    assert_eq!(pending, vec![1]);
+}

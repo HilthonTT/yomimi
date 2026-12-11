@@ -22,7 +22,7 @@ web-sys = { version = "0.3", features = [
   "HtmlVideoElement", "HtmlMediaElement", "HtmlInputElement", "HtmlImageElement",
   "KeyboardEvent", "MouseEvent", "Storage", "Window", "Document", "Element",
   "TimeRanges", "Request", "RequestInit", "Response", "Headers", "FocusEvent", "Event",
-  "EventTarget", "HtmlElement", "CssStyleDeclaration", "DomRect", "ScrollIntoViewOptions", "ScrollBehavior", "ScrollLogicalPosition",
+  "EventTarget", "HtmlElement", "CssStyleDeclaration", "DomRect", "ScrollIntoViewOptions", "ScrollToOptions", "ScrollBehavior", "ScrollLogicalPosition",
   "PointerEvent", "WheelEvent",
 ] }
 
@@ -45,6 +45,7 @@ yomimi-store = { path = "crates/store" }
 yomimi-library = { path = "crates/library" }
 yomimi-clients = { path = "crates/clients" }
 yomimi-debrid = { path = "crates/debrid" }
+yomimi-mal = { path = "crates/mal" }
 anyhow = "1"
 thiserror = "2"
 async-trait = "0.1"

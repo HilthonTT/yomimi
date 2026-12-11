@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use yomimi_core::{
     ACCENTS, ExtensionInfo, Grouping, MAX_CHAPTER_CONCURRENCY, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
-    ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings, SiteKind, TorrentSite,
+    MalState, ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings, SiteKind, TorrentSite,
 };
 
 use crate::app::{AppSettings, Auth, refresh_auth};
@@ -201,7 +201,7 @@ fn AccountSection() -> impl IntoView {
                         {v.avatar.clone().map(|a| view! { <img src=a class="h-12 w-12 rounded-full object-cover"/> })}
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{v.name.clone()}</p>
-                            <p class="text-xs text-muted">{if pending > 0 { format!("{pending} change(s) waiting to sync") } else { "Everything is synced".to_string() }}</p>
+                            <p class="text-xs text-muted">{match pending { 0 => "Everything is synced".to_string(), 1 => "1 change waiting to sync".to_string(), n => format!("{n} changes waiting to sync") }}</p>
                         </div>
                         <button class=BTN disabled=move || syncing.get() on:click=sync>
                             {move || if syncing.get() { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name="refresh" class="h-4 w-4"/> }.into_any() }}
@@ -243,6 +243,169 @@ fn AccountSection() -> impl IntoView {
                 </select>
             </Row>
         </Card>
+        <MalCard/>
+    }
+}
+
+#[component]
+fn MalCard() -> impl IntoView {
+    let toast = toasts();
+    let state = RwSignal::new(None::<MalState>);
+    let client_id = setting(|s| s.mal_client_id.clone());
+    let code = RwSignal::new(String::new());
+    let busy = RwSignal::new(None::<&'static str>);
+    let confirm_copy = RwSignal::new(false);
+
+    let load = move || {
+        leptos::task::spawn_local(async move {
+            if let Ok(s) = ipc::mal_state().await {
+                state.try_set(Some(s));
+            }
+        });
+    };
+    load();
+    ipc::on_event_scoped("auth-changed", move |_| load());
+    ipc::on_event_scoped("library-changed", move |_| load());
+
+    let login = move |_| {
+        leptos::task::spawn_local(async move {
+            let res = if ipc::is_tauri() {
+                ipc::mal_login().await
+            } else {
+                ipc::mal_login_url().await.map(|u| {
+                    let _ = window().open_with_url_and_target(&u, "_blank");
+                })
+            };
+            if let Err(e) = res {
+                toast.error(e);
+            }
+        });
+    };
+    let finish = move |_| {
+        let input = code.get_untracked();
+        if input.trim().is_empty() {
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            match ipc::mal_finish_login(&input).await {
+                Ok(()) => {
+                    code.try_set(String::new());
+                    load();
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let logout = move |_| {
+        leptos::task::spawn_local(async move {
+            match ipc::mal_logout().await {
+                Ok(()) => load(),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let sync = move |_| {
+        busy.set(Some("sync"));
+        leptos::task::spawn_local(async move {
+            match ipc::mal_sync_now().await {
+                Ok(s) => {
+                    state.try_set(Some(s));
+                    toast.info("Sent your changes to MyAnimeList");
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.try_set(None);
+        });
+    };
+    let import = move |_| {
+        busy.set(Some("import"));
+        leptos::task::spawn_local(async move {
+            match ipc::mal_import().await {
+                Ok(0) => toast.info("Everything on your MyAnimeList list is already in yomimi"),
+                Ok(n) => toast.info(format!("Added {n} title(s) from MyAnimeList")),
+                Err(e) => toast.error(e),
+            }
+            busy.try_set(None);
+            load();
+        });
+    };
+    let copy = move |_| {
+        confirm_copy.set(false);
+        busy.set(Some("copy"));
+        leptos::task::spawn_local(async move {
+            match ipc::mal_copy_library().await {
+                Ok(s) => {
+                    state.try_set(Some(s));
+                    toast.info("Copied your library to MyAnimeList");
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.try_set(None);
+        });
+    };
+    let open_api = move |_| {
+        let _ = window().open_with_url_and_target("https://myanimelist.net/apiconfig", "_blank");
+    };
+    let spinner_or = move |key: &'static str, icon: &'static str| {
+        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+    };
+
+    view! {
+        {move || match state.get().and_then(|s| s.name.clone().map(|n| (n, s))) {
+            Some((name, s)) => view! {
+                <Card title="MyAnimeList" hint="Changes you make in yomimi are sent to your MyAnimeList list too.">
+                    <div class="flex items-center gap-4">
+                        {s.picture.clone().map(|p| view! { <img src=p class="h-12 w-12 rounded-full object-cover" referrerpolicy="no-referrer"/> })}
+                        <div class="min-w-0 flex-1">
+                            <p class="font-medium">{if name.is_empty() { "Connected".to_string() } else { name }}</p>
+                            <p class="text-xs text-muted">{match s.pending { 0 => "Everything is sent".to_string(), 1 => "1 change waiting to be sent".to_string(), n => format!("{n} changes waiting to be sent") }}</p>
+                        </div>
+                        <button class=BTN disabled=move || busy.get().is_some() on:click=sync>{spinner_or("sync", "refresh")}"Sync now"</button>
+                        <button class=BTN_GHOST on:click=logout>"Log out"</button>
+                    </div>
+                    <div class="border-t border-border pt-4">
+                        <Row label="Import from MyAnimeList" hint="Adds titles from your MyAnimeList list that aren't in yomimi yet. Titles already in yomimi are left alone.">
+                            <button class=BTN disabled=move || busy.get().is_some() on:click=import>{spinner_or("import", "download")}"Import"</button>
+                        </Row>
+                    </div>
+                    <Row label="Copy library to MyAnimeList" hint="Sends every title in yomimi to MyAnimeList, replacing the status, progress and score there.">
+                        {move || if confirm_copy.get() {
+                            view! {
+                                <button class=BTN_GHOST on:click=move |_| confirm_copy.set(false)>{t("action.cancel")}</button>
+                                <button class=BTN_PRIMARY on:click=copy>"Copy everything"</button>
+                            }.into_any()
+                        } else {
+                            view! { <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| confirm_copy.set(true)>{spinner_or("copy", "upload")}"Copy"</button> }.into_any()
+                        }}
+                    </Row>
+                </Card>
+            }.into_any(),
+            None => view! {
+                <Card title="MyAnimeList" hint="Keep a MyAnimeList list in step with yomimi. Works with or without AniList.">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button class=BTN_PRIMARY disabled=move || client_id.get().trim().is_empty() on:click=login>"Log in with MyAnimeList"</button>
+                        <Show when=move || client_id.get().trim().is_empty()>
+                            <span class="text-xs text-muted">"Set a client ID below first."</span>
+                        </Show>
+                    </div>
+                    <div class="border-t border-border pt-4">
+                        <p class="mb-2 text-xs text-muted">"If the browser doesn't hand the login back to yomimi, paste the yomimi://mal?code=… address it tried to open here."</p>
+                        <div class="flex gap-2">
+                            <input class=INPUT placeholder="yomimi://mal?code=…" prop:value=move || code.get() on:input=move |e| code.set(event_target_value(&e))/>
+                            <button class=BTN on:click=finish>"Connect"</button>
+                        </div>
+                    </div>
+                    <div class="border-t border-border pt-4">
+                        <p class="mb-2 text-xs text-muted">"yomimi needs your own MyAnimeList API client. Create one with the app type \"other\" and the redirect URL yomimi://mal, then paste its client ID here."</p>
+                        <div class="flex gap-2">
+                            <input class=INPUT placeholder="Client ID" prop:value=move || client_id.get()
+                                on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.mal_client_id = v); load(); }/>
+                            <button class=BTN on:click=open_api>"Open MyAnimeList"</button>
+                        </div>
+                    </div>
+                </Card>
+            }.into_any(),
+        }}
     }
 }
 
@@ -695,6 +858,7 @@ fn RemoteSection() -> impl IntoView {
                 if let Some(e) = s.error {
                     view! { <p class="text-sm text-danger">{e}</p> }.into_any()
                 } else if s.running {
+                    let opds = s.urls.first().map(|u| format!("{u}/opds"));
                     view! {
                         <div class="rounded-xl bg-raised p-4">
                             <p class="text-sm">"Open one of these on the other device:"</p>
@@ -703,6 +867,13 @@ fn RemoteSection() -> impl IntoView {
                             </div>
                             <p class="mt-3 text-xs text-faint">"Only devices on your network can reach it. Your firewall may ask whether to allow yomimi."</p>
                         </div>
+                        {opds.map(|o| view! {
+                            <div class="rounded-xl bg-raised p-4">
+                                <p class="text-sm">"OPDS catalog for reading apps"</p>
+                                <code class="mt-2 block select-all text-sm text-accent-fg">{o}</code>
+                                <p class="mt-3 text-xs text-faint">"Add this address in KOReader, Panels, Chunky, Moon+ Reader or any other OPDS reader. Use any user name and your remote access password. Your local manga, comics, novels and downloaded chapters are listed there."</p>
+                            </div>
+                        })}
                     }.into_any()
                 } else if enabled.get() && !s.has_password {
                     view! { <p class="text-sm text-muted">"Set a password to start remote access."</p> }.into_any()

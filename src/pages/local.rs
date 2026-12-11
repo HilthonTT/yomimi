@@ -141,7 +141,7 @@ pub fn Local() -> impl IntoView {
                                 {move || if kind.get() == MediaKind::Anime {
                                     "Video files anywhere inside these folders are matched to AniList by their names."
                                 } else {
-                                    "CBZ/ZIP files and folders of images are matched to AniList by their names."
+                                    "CBZ, ZIP and EPUB files and folders of images are matched to AniList by their names."
                                 }}
                             </p>
                         </div>

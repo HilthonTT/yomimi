@@ -1,0 +1,506 @@
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+
+use anyhow::{Context, bail};
+use scraper::{ElementRef, Html, Node};
+use serde::{Deserialize, Serialize};
+
+const MAX_ENTRY: u64 = 64 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TocEntry {
+    pub title: String,
+    pub chapter: usize,
+    pub depth: usize,
+    pub anchor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookIndex {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub language: Option<String>,
+    pub spine: Vec<String>,
+    pub toc: Vec<TocEntry>,
+    pub cover: Option<String>,
+}
+
+fn archive(path: &Path) -> anyhow::Result<zip::ZipArchive<File>> {
+    let f = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    zip::ZipArchive::new(f).context("this file isn't a valid EPUB (not a zip archive)")
+}
+
+fn read_entry(zip: &mut zip::ZipArchive<File>, name: &str) -> anyhow::Result<Vec<u8>> {
+    let mut e = zip.by_name(name).with_context(|| format!("{name} is missing from the EPUB"))?;
+    if e.size() > MAX_ENTRY {
+        bail!("{name} is too large");
+    }
+    let mut buf = Vec::with_capacity(e.size() as usize);
+    e.read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+fn text(bytes: Vec<u8>) -> String {
+    let s = String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    s.trim_start_matches('\u{feff}').to_string()
+}
+
+fn percent_decode(s: &str) -> String {
+    url::form_urlencoded::parse(s.replace('+', "%2B").as_bytes())
+        .map(|(k, v)| if v.is_empty() { k.into_owned() } else { format!("{k}={v}") })
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+pub fn resolve(base_dir: &str, href: &str) -> String {
+    let href = href.split(['#', '?']).next().unwrap_or_default();
+    let href = percent_decode(href);
+    let mut parts: Vec<&str> = if href.starts_with('/') { vec![] } else { base_dir.split('/').filter(|p| !p.is_empty()).collect() };
+    for seg in href.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            s => parts.push(s),
+        }
+    }
+    parts.join("/")
+}
+
+fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
+}
+
+fn local_name(n: &roxmltree::Node) -> String {
+    n.tag_name().name().to_ascii_lowercase()
+}
+
+pub fn open_book(path: &Path) -> anyhow::Result<BookIndex> {
+    let mut zip = archive(path)?;
+    let container = text(read_entry(&mut zip, "META-INF/container.xml")?);
+    let doc = roxmltree::Document::parse(&container).context("the EPUB's container.xml is broken")?;
+    let opf_path = doc
+        .descendants()
+        .find(|n| local_name(n) == "rootfile")
+        .and_then(|n| n.attribute("full-path"))
+        .context("the EPUB doesn't say where its content is")?
+        .to_string();
+    let opf_text = text(read_entry(&mut zip, &opf_path)?);
+    let opf = roxmltree::Document::parse(&opf_text).context("the EPUB's package file is broken")?;
+    let base = dir_of(&opf_path);
+
+    let meta = |name: &str| {
+        opf.descendants()
+            .find(|n| local_name(n) == name && n.text().is_some_and(|t| !t.trim().is_empty()))
+            .and_then(|n| n.text())
+            .map(|t| t.trim().to_string())
+    };
+    let title = meta("title");
+    let author = meta("creator");
+    let language = meta("language");
+
+    let mut manifest: HashMap<String, (String, String, String)> = HashMap::new();
+    for item in opf.descendants().filter(|n| local_name(n) == "item") {
+        let (Some(id), Some(href)) = (item.attribute("id"), item.attribute("href")) else { continue };
+        manifest.insert(
+            id.to_string(),
+            (resolve(base, href), item.attribute("media-type").unwrap_or_default().to_string(), item.attribute("properties").unwrap_or_default().to_string()),
+        );
+    }
+
+    let spine_node = opf.descendants().find(|n| local_name(n) == "spine");
+    let spine: Vec<String> = spine_node
+        .iter()
+        .flat_map(|s| s.children().filter(|n| local_name(n) == "itemref"))
+        .filter(|n| n.attribute("linear") != Some("no"))
+        .filter_map(|n| manifest.get(n.attribute("idref")?))
+        .filter(|(_, mt, _)| mt.contains("html") || mt.is_empty())
+        .map(|(href, _, _)| href.clone())
+        .collect();
+    if spine.is_empty() {
+        bail!("this EPUB has no readable chapters");
+    }
+
+    let cover = manifest
+        .values()
+        .find(|(_, mt, props)| props.split_whitespace().any(|p| p == "cover-image") && mt.starts_with("image/"))
+        .map(|(h, _, _)| h.clone())
+        .or_else(|| {
+            let id = opf.descendants().find(|n| local_name(n) == "meta" && n.attribute("name") == Some("cover"))?.attribute("content")?;
+            manifest.get(id).filter(|(_, mt, _)| mt.starts_with("image/")).map(|(h, _, _)| h.clone())
+        });
+
+    let index_of: HashMap<&str, usize> = spine.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+    let mut toc = vec![];
+    if let Some((nav, _, _)) = manifest.values().find(|(_, _, props)| props.split_whitespace().any(|p| p == "nav"))
+        && let Ok(bytes) = read_entry(&mut zip, nav)
+    {
+        toc = nav_toc(&text(bytes), dir_of(nav), &index_of);
+    }
+    if toc.is_empty() {
+        let ncx = spine_node
+            .and_then(|s| s.attribute("toc"))
+            .and_then(|id| manifest.get(id))
+            .or_else(|| manifest.values().find(|(_, mt, _)| mt == "application/x-dtbncx+xml"))
+            .map(|(h, _, _)| h.clone());
+        if let Some(ncx) = ncx
+            && let Ok(bytes) = read_entry(&mut zip, &ncx)
+        {
+            toc = ncx_toc(&text(bytes), dir_of(&ncx), &index_of);
+        }
+    }
+    Ok(BookIndex { title, author, language, spine, toc, cover })
+}
+
+fn nav_toc(html: &str, base: &str, index_of: &HashMap<&str, usize>) -> Vec<TocEntry> {
+    let doc = Html::parse_document(html);
+    let nav_sel = scraper::Selector::parse("nav").expect("static selector");
+    let navs: Vec<ElementRef> = doc.select(&nav_sel).collect();
+    let toc_nav = navs
+        .iter()
+        .find(|n| n.value().attrs().any(|(k, v)| k.ends_with("type") && v.split_whitespace().any(|t| t == "toc")))
+        .or(navs.first());
+    let Some(nav) = toc_nav else { return vec![] };
+    let a_sel = scraper::Selector::parse("a[href]").expect("static selector");
+    nav.select(&a_sel)
+        .filter_map(|a| {
+            let href = a.value().attr("href")?;
+            let chapter = *index_of.get(resolve(base, href).as_str())?;
+            let title = a.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+            let depth = a.ancestors().filter(|n| n.value().as_element().is_some_and(|e| e.name() == "ol" || e.name() == "ul")).count().saturating_sub(1);
+            (!title.is_empty()).then_some(TocEntry { title, chapter, depth, anchor: fragment(href) })
+        })
+        .collect()
+}
+
+fn fragment(href: &str) -> Option<String> {
+    href.split_once('#').map(|(_, f)| percent_decode(f)).filter(|f| !f.is_empty())
+}
+
+fn ncx_toc(xml: &str, base: &str, index_of: &HashMap<&str, usize>) -> Vec<TocEntry> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return vec![] };
+    doc.descendants()
+        .filter(|n| local_name(n) == "navpoint")
+        .filter_map(|p| {
+            let title = p
+                .children()
+                .find(|c| local_name(c) == "navlabel")?
+                .descendants()
+                .find(|c| local_name(c) == "text")?
+                .text()?
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let src = p.children().find(|c| local_name(c) == "content")?.attribute("src")?;
+            let chapter = *index_of.get(resolve(base, src).as_str())?;
+            let depth = p.ancestors().filter(|a| local_name(a) == "navpoint").count().saturating_sub(1);
+            (!title.is_empty()).then_some(TocEntry { title, chapter, depth, anchor: fragment(src) })
+        })
+        .collect()
+}
+
+const DROP: &[&str] = &[
+    "script", "style", "iframe", "object", "embed", "form", "input", "button", "select", "textarea", "link", "meta", "head",
+    "title", "noscript", "template", "audio", "video", "canvas", "math", "frame", "frameset", "base",
+];
+const KEEP: &[&str] = &[
+    "p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "b", "i", "u", "s", "sub", "sup", "br", "hr",
+    "blockquote", "pre", "code", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "th", "td",
+    "caption", "figure", "figcaption", "img", "a", "section", "article", "aside", "header", "footer", "ruby", "rt", "rp",
+    "small", "big", "center", "cite", "q", "abbr", "mark", "del", "ins", "nav", "main",
+];
+const VOID: &[&str] = &["br", "hr", "img"];
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+struct Ctx<'a> {
+    doc_dir: &'a str,
+    doc_path: &'a str,
+    resources: &'a str,
+    index_of: HashMap<&'a str, usize>,
+}
+
+impl Ctx<'_> {
+    fn image_url(&self, href: &str) -> Option<String> {
+        if href.starts_with("data:image/") {
+            return Some(href.to_string());
+        }
+        if href.contains("://") || href.starts_with("javascript:") {
+            return None;
+        }
+        let p = resolve(self.doc_dir, href);
+        let encoded: Vec<String> = p.split('/').map(|s| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")).collect();
+        Some(format!("{}{}", self.resources, encoded.join("/")))
+    }
+
+    fn link_attrs(&self, href: &str) -> String {
+        let href = href.trim();
+        if href.starts_with("http://") || href.starts_with("https://") {
+            return format!(" data-external=\"{}\"", escape(href));
+        }
+        if let Some(anchor) = href.strip_prefix('#') {
+            return format!(" data-anchor=\"{}\"", escape(anchor));
+        }
+        if href.contains("://") || href.starts_with("javascript:") || href.starts_with("mailto:") {
+            return String::new();
+        }
+        let target = resolve(self.doc_dir, href);
+        let anchor = href.split_once('#').map(|(_, a)| a).unwrap_or_default();
+        if target == self.doc_path {
+            return if anchor.is_empty() { String::new() } else { format!(" data-anchor=\"{}\"", escape(anchor)) };
+        }
+        match self.index_of.get(target.as_str()) {
+            Some(i) if anchor.is_empty() => format!(" data-chapter=\"{i}\""),
+            Some(i) => format!(" data-chapter=\"{i}\" data-anchor=\"{}\"", escape(anchor)),
+            None => String::new(),
+        }
+    }
+
+    fn walk(&self, node: ego_tree::NodeRef<Node>, out: &mut String) {
+        match node.value() {
+            Node::Text(t) => out.push_str(&escape(t)),
+            Node::Element(e) => {
+                let name = e.name().to_ascii_lowercase();
+                if DROP.contains(&name.as_str()) {
+                    return;
+                }
+                if name == "svg" {
+                    let href = node
+                        .descendants()
+                        .filter_map(|d| d.value().as_element())
+                        .find(|d| d.name().eq_ignore_ascii_case("image"))
+                        .and_then(|img| img.attrs().find(|(k, _)| *k == "href" || k.ends_with(":href") || k.ends_with("href")).map(|(_, v)| v.to_string()));
+                    if let Some(src) = href.and_then(|h| self.image_url(&h)) {
+                        out.push_str(&format!("<img src=\"{}\" alt=\"\">", escape(&src)));
+                    }
+                    return;
+                }
+                if !KEEP.contains(&name.as_str()) {
+                    for c in node.children() {
+                        self.walk(c, out);
+                    }
+                    return;
+                }
+                let mut attrs = String::new();
+                if let Some(id) = e.attr("id") {
+                    attrs.push_str(&format!(" id=\"{}\"", escape(id)));
+                }
+                for k in ["lang", "dir", "colspan", "rowspan", "alt", "title"] {
+                    if let Some(v) = e.attr(k) {
+                        attrs.push_str(&format!(" {k}=\"{}\"", escape(v)));
+                    }
+                }
+                if name == "img" {
+                    match e.attr("src").and_then(|s| self.image_url(s)) {
+                        Some(src) => attrs.push_str(&format!(" src=\"{}\" loading=\"lazy\"", escape(&src))),
+                        None => return,
+                    }
+                }
+                let tag = if name == "a" { "span" } else { name.as_str() };
+                if name == "a"
+                    && let Some(href) = e.attr("href")
+                {
+                    let link = self.link_attrs(href);
+                    if !link.is_empty() {
+                        attrs.push_str(&link);
+                        attrs.push_str(" class=\"novel-link\" role=\"link\" tabindex=\"0\"");
+                    }
+                }
+                out.push_str(&format!("<{tag}{attrs}>"));
+                if VOID.contains(&tag) {
+                    return;
+                }
+                for c in node.children() {
+                    self.walk(c, out);
+                }
+                out.push_str(&format!("</{tag}>"));
+            }
+            _ => {
+                for c in node.children() {
+                    self.walk(c, out);
+                }
+            }
+        }
+    }
+}
+
+pub fn chapter_html(path: &Path, book: &BookIndex, index: usize, resources: &str) -> anyhow::Result<String> {
+    let doc_path = book.spine.get(index).context("that chapter doesn't exist")?;
+    let mut zip = archive(path)?;
+    let raw = text(read_entry(&mut zip, doc_path)?);
+    Ok(sanitize(&raw, doc_path, &book.spine, resources))
+}
+
+pub fn sanitize(raw: &str, doc_path: &str, spine: &[String], resources: &str) -> String {
+    let doc = Html::parse_document(raw);
+    let ctx = Ctx {
+        doc_dir: dir_of(doc_path),
+        doc_path,
+        resources,
+        index_of: spine.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect(),
+    };
+    let body_sel = scraper::Selector::parse("body").expect("static selector");
+    let mut out = String::new();
+    match doc.select(&body_sel).next() {
+        Some(body) => {
+            for c in body.children() {
+                ctx.walk(c, &mut out);
+            }
+        }
+        None => ctx.walk(doc.tree.root(), &mut out),
+    }
+    out
+}
+
+pub fn read_resource(path: &Path, inner: &str) -> anyhow::Result<(Vec<u8>, &'static str)> {
+    let mut zip = archive(path)?;
+    let bytes = read_entry(&mut zip, inner)?;
+    let ext = inner.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        _ => "application/octet-stream",
+    };
+    Ok((bytes, mime))
+}
+
+pub fn is_fixed_layout(path: &Path) -> bool {
+    let Ok(mut zip) = archive(path) else { return false };
+    let Ok(container) = read_entry(&mut zip, "META-INF/container.xml").map(text) else { return false };
+    let Some(opf) = roxmltree::Document::parse(&container)
+        .ok()
+        .and_then(|d| d.descendants().find(|n| local_name(n) == "rootfile").and_then(|n| n.attribute("full-path")).map(String::from))
+    else {
+        return false;
+    };
+    read_entry(&mut zip, &opf).map(text).is_ok_and(|t| t.contains("pre-paginated"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    fn build(dir: &Path, files: &[(&str, &str)]) -> std::path::PathBuf {
+        let path = dir.join("book.epub");
+        let mut z = zip::ZipWriter::new(File::create(&path).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        for (name, body) in files {
+            z.start_file(*name, opts).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        path
+    }
+
+    const CONTAINER: &str = r#"<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("yomimi-novel-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn reads_epub3_books() {
+        let dir = tmp("epub3");
+        let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>The Lantern Keeper</dc:title><dc:creator>A. Writer</dc:creator><dc:language>en</dc:language></metadata>
+<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="text/ch%201.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/><item id="cov" href="img/cover.jpg" media-type="image/jpeg" properties="cover-image"/><item id="notes" href="text/notes.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine><itemref idref="c1"/><itemref idref="c2"/><itemref idref="notes" linear="no"/></spine></package>"#;
+        let nav = r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="landmarks"><ol><li><a href="text/ch2.xhtml">Skip</a></li></ol></nav><nav epub:type="toc"><ol><li><a href="text/ch%201.xhtml">Chapter  One</a><ol><li><a href="text/ch%201.xhtml#part">Part</a></li></ol></li><li><a href="text/ch2.xhtml">Chapter Two</a></li></ol></nav></body></html>"#;
+        let c1 = r##"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title><style>p{color:red}</style><script>alert(1)</script></head>
+<body onload="evil()"><h1 class="t" style="x">One &amp; only</h1><p>Hello <em>world</em><script>bad()</script></p><img src="../img/cover.jpg" onerror="x()"/><a href="ch2.xhtml#top">next</a><a href="#part" id="part">self</a><a href="https://example.com/a">site</a><a href="javascript:alert(1)">js</a><svg><image xlink:href="../img/cover.jpg"/></svg><unknown><b>kept</b></unknown><iframe src="x">gone</iframe></body></html>"##;
+        let path = build(&dir, &[
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/content.opf", opf),
+            ("OEBPS/nav.xhtml", nav),
+            ("OEBPS/text/ch 1.xhtml", c1),
+            ("OEBPS/text/ch2.xhtml", "<html><body><p>Two</p></body></html>"),
+            ("OEBPS/text/notes.xhtml", "<html><body>n</body></html>"),
+            ("OEBPS/img/cover.jpg", "JPEG"),
+        ]);
+        let book = open_book(&path).unwrap();
+        assert_eq!(book.title.as_deref(), Some("The Lantern Keeper"));
+        assert_eq!(book.author.as_deref(), Some("A. Writer"));
+        assert_eq!(book.spine, vec!["OEBPS/text/ch 1.xhtml", "OEBPS/text/ch2.xhtml"]);
+        assert_eq!(book.cover.as_deref(), Some("OEBPS/img/cover.jpg"));
+        assert_eq!(
+            book.toc,
+            vec![
+                TocEntry { title: "Chapter One".into(), chapter: 0, depth: 0, anchor: None },
+                TocEntry { title: "Part".into(), chapter: 0, depth: 1, anchor: Some("part".into()) },
+                TocEntry { title: "Chapter Two".into(), chapter: 1, depth: 0, anchor: None },
+            ]
+        );
+
+        let html = chapter_html(&path, &book, 0, "http://h/book/k/").unwrap();
+        assert!(html.contains("<h1>One &amp; only</h1>"), "{html}");
+        assert!(html.contains("<p>Hello <em>world</em></p>"), "{html}");
+        assert!(html.contains(r#"<img src="http://h/book/k/OEBPS/img/cover.jpg" loading="lazy">"#), "{html}");
+        assert!(html.contains(r#"data-chapter="1" data-anchor="top""#), "{html}");
+        assert!(html.contains(r#"<span id="part" data-anchor="part""#), "{html}");
+        assert!(html.contains(r#"data-external="https://example.com/a""#), "{html}");
+        assert!(html.contains("<span>js</span>"), "{html}");
+        assert!(html.contains(r#"<img src="http://h/book/k/OEBPS/img/cover.jpg" alt="">"#), "{html}");
+        assert!(html.contains("<b>kept</b>"), "{html}");
+        for bad in ["script", "alert", "evil", "onerror", "style", "iframe", "gone", "class=\"t\"", "javascript"] {
+            assert!(!html.contains(bad), "{bad} leaked: {html}");
+        }
+        assert_eq!(read_resource(&path, "OEBPS/img/cover.jpg").unwrap(), (b"JPEG".to_vec(), "image/jpeg"));
+        assert!(!is_fixed_layout(&path));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reads_epub2_tables_of_contents() {
+        let dir = tmp("epub2");
+        let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Old</dc:title><meta name="cover" content="c"/></metadata>
+<manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="a" href="a.html" media-type="application/xhtml+xml"/><item id="b" href="b.html" media-type="application/xhtml+xml"/><item id="c" href="c.png" media-type="image/png"/></manifest>
+<spine toc="ncx"><itemref idref="a"/><itemref idref="b"/></spine></package>"#;
+        let ncx = r#"<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint id="1"><navLabel><text>First</text></navLabel><content src="a.html"/><navPoint id="2"><navLabel><text>Inner</text></navLabel><content src="a.html#x"/></navPoint></navPoint><navPoint id="3"><navLabel><text>Second</text></navLabel><content src="b.html"/></navPoint></navMap></ncx>"#;
+        let path = build(&dir, &[
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/content.opf", opf),
+            ("OEBPS/toc.ncx", ncx),
+            ("OEBPS/a.html", "<p>A</p>"),
+            ("OEBPS/b.html", "<p>B</p>"),
+        ]);
+        let book = open_book(&path).unwrap();
+        assert_eq!(book.cover.as_deref(), Some("OEBPS/c.png"));
+        let titles: Vec<(&str, usize, usize, Option<&str>)> = book.toc.iter().map(|t| (t.title.as_str(), t.chapter, t.depth, t.anchor.as_deref())).collect();
+        assert_eq!(titles, vec![("First", 0, 0, None), ("Inner", 0, 1, Some("x")), ("Second", 1, 0, None)]);
+        assert_eq!(chapter_html(&path, &book, 1, "/r/").unwrap(), "<p>B</p>");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rejects_broken_files() {
+        let dir = tmp("broken");
+        let p = dir.join("x.epub");
+        std::fs::write(&p, b"not a zip").unwrap();
+        assert!(open_book(&p).unwrap_err().to_string().contains("not a zip"));
+        let path = build(&dir, &[("META-INF/container.xml", CONTAINER), ("OEBPS/content.opf", "<package><manifest/><spine/></package>")]);
+        assert!(open_book(&path).unwrap_err().to_string().contains("no readable chapters"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn resolves_paths() {
+        assert_eq!(resolve("OEBPS/text", "../img/a%20b.jpg#x"), "OEBPS/img/a b.jpg");
+        assert_eq!(resolve("", "a.html"), "a.html");
+        assert_eq!(resolve("a/b", "/c.html"), "c.html");
+        assert_eq!(resolve("a", "./b/../c.html?q=1"), "a/c.html");
+    }
+}

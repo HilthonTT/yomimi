@@ -352,6 +352,37 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::local::local_chapters(app.state(), media_id).await)
         }
+        "open_book" => {
+            #[derive(Deserialize)]
+            struct A { path: String }
+            let A { path } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::novel::open_book(app.state(), path).await)
+        }
+        "book_chapter" => {
+            #[derive(Deserialize)]
+            struct A { key: String, index: usize }
+            let A { key, index } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::novel::book_chapter(app.state(), key, index).await)
+        }
+        "set_book_position" => {
+            #[derive(Deserialize)]
+            struct A { path: String, chapter: usize, offset: f64 }
+            let A { path, chapter, offset } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::novel::set_book_position(app.state(), path, chapter, offset).await)
+        }
+        "mal_state" => to_json(crate::commands::mal::mal_state(app.state()).await),
+        "mal_login" => Err(HOST_ONLY.into()),
+        "mal_login_url" => to_json(crate::commands::mal::mal_login_url(app.state()).await),
+        "mal_finish_login" => {
+            #[derive(Deserialize)]
+            struct A { input: String }
+            let A { input } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::mal::mal_finish_login(app.clone(), input).await)
+        }
+        "mal_logout" => to_json(crate::commands::mal::mal_logout(app.clone(), app.state()).await),
+        "mal_sync_now" => to_json(crate::commands::mal::mal_sync_now(app.state()).await),
+        "mal_copy_library" => to_json(crate::commands::mal::mal_copy_library(app.state()).await),
+        "mal_import" => to_json(crate::commands::mal::mal_import(app.clone(), app.state()).await),
         "local_series_chapters" => {
             #[derive(Deserialize)]
             struct A { series_key: String }

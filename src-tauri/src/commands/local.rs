@@ -246,10 +246,11 @@ pub async fn local_series_chapters(state: State<'_, AppState>, series_key: Strin
 fn chapters_of(files: Vec<LocalFile>) -> Vec<Chapter> {
     files
         .into_iter()
-        .filter_map(|f| {
-            let number = f.unit.or(f.volume)?;
+        .enumerate()
+        .map(|(i, f)| {
+            let number = f.unit.or(f.volume).unwrap_or((i + 1) as f64);
             let name = PathBuf::from(&f.path).file_name().map(|n| n.to_string_lossy().into_owned());
-            Some(Chapter {
+            Chapter {
                 id: f.path,
                 number,
                 title: name,
@@ -257,7 +258,7 @@ fn chapters_of(files: Vec<LocalFile>) -> Vec<Chapter> {
                 group: Some("Local".into()),
                 date: None,
                 language: None,
-            })
+            }
         })
         .collect()
 }

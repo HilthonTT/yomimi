@@ -49,6 +49,11 @@ pub struct AppState {
     pub queue: std::sync::Mutex<Option<crate::external::Queue>>,
     pub client: tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
     pub remote: crate::remote::Remote,
+    pub mal: yomimi_mal::Mal,
+    pub mal_login: std::sync::Mutex<Option<crate::mal::PendingLogin>>,
+    pub mal_user: RwLock<Option<yomimi_mal::MalUser>>,
+    pub mal_lock: tokio::sync::Mutex<()>,
+    pub novels: std::sync::Mutex<std::collections::HashMap<String, (std::path::PathBuf, Arc<yomimi_media::novel::BookIndex>)>>,
 }
 
 impl AppState {
@@ -164,6 +169,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     yomimi_media::server::start(hub.clone()).await?;
 
     let token = token::load(&data).await;
+    let http_mal = http.clone();
     Ok(AppState {
         store,
         anilist: AniList::new(http.clone()),
@@ -187,5 +193,10 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         queue: Default::default(),
         client: Default::default(),
         remote: Default::default(),
+        mal: yomimi_mal::Mal::new(http_mal),
+        mal_login: Default::default(),
+        mal_user: RwLock::new(None),
+        mal_lock: tokio::sync::Mutex::new(()),
+        novels: Default::default(),
     })
 }

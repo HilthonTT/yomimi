@@ -226,6 +226,7 @@ impl Default for Notifications {
 #[serde(default)]
 pub struct Settings {
     pub anilist_client_id: String,
+    pub mal_client_id: String,
     pub language: String,
     pub download_dir: Option<String>,
     pub seeding_enabled: bool,
@@ -243,6 +244,7 @@ pub struct Settings {
     pub extension_repo: String,
     pub sync_interval_min: u64,
     pub default_reader: ReaderPrefs,
+    pub novel: NovelPrefs,
     pub appearance: Appearance,
     pub local: LocalLibrary,
     pub notifications: Notifications,
@@ -262,6 +264,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             anilist_client_id: String::new(),
+            mal_client_id: String::new(),
             language: "en".into(),
             download_dir: None,
             seeding_enabled: true,
@@ -279,6 +282,7 @@ impl Default for Settings {
             extension_repo: String::new(),
             sync_interval_min: 5,
             default_reader: ReaderPrefs::default(),
+            novel: NovelPrefs::default(),
             appearance: Appearance::default(),
             local: LocalLibrary::default(),
             notifications: Notifications::default(),
@@ -304,3 +308,36 @@ pub struct AuthState {
 }
 
 use crate::Viewer;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MalState {
+    pub name: Option<String>,
+    pub picture: Option<String>,
+    pub client_id_set: bool,
+    pub pending: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NovelTheme {
+    Dark,
+    Black,
+    Sepia,
+    Light,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NovelPrefs {
+    pub font_size: u32,
+    pub line_height: f64,
+    pub width: u32,
+    pub theme: NovelTheme,
+    pub serif: bool,
+}
+
+impl Default for NovelPrefs {
+    fn default() -> Self {
+        Self { font_size: 19, line_height: 1.7, width: 720, theme: NovelTheme::Dark, serif: true }
+    }
+}

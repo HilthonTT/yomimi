@@ -24,6 +24,9 @@ pub fn spawn(app: AppHandle) {
             if let Err(e) = push(&state).await {
                 tracing::warn!("AniList push failed: {e:#}");
             }
+            if let Err(e) = crate::mal::push(&state).await {
+                tracing::warn!("MyAnimeList push failed: {e:#}");
+            }
             enforce_seeding(&state).await;
             // Wake every 30 s for the seeding check, push on the configured interval.
             for _ in 0..(minutes * 2) {

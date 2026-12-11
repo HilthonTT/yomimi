@@ -173,6 +173,33 @@ impl AniList {
         Ok(out)
     }
 
+    pub async fn mal_ids(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Option<i64>)>> {
+        let mut out = vec![];
+        for chunk in ids.chunks(50) {
+            let data = self.gql(queries::MAL_IDS, json!({ "ids": chunk }), None).await?;
+            for m in data["Page"]["media"].as_array().into_iter().flatten() {
+                if let Some(id) = m["id"].as_i64() {
+                    out.push((id, m["idMal"].as_i64()));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn by_mal_ids(&self, kind: MediaKind, mal_ids: &[i64]) -> anyhow::Result<Vec<(i64, MediaSummary)>> {
+        let mut out = vec![];
+        for chunk in mal_ids.chunks(50) {
+            let vars = json!({ "ids": chunk, "type": kind.anilist_type() });
+            let data = self.gql(&queries::BY_MAL_IDS, vars, None).await?;
+            for m in data["Page"]["media"].as_array().into_iter().flatten() {
+                if let Some(mal) = m["idMal"].as_i64() {
+                    out.push((mal, model::to_summary(m)?));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     pub async fn save_entry(
         &self,
         media_id: i64,

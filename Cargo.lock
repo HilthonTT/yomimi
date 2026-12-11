@@ -8899,10 +8899,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.22.1",
  "discord-rich-presence",
  "futures",
  "keyring",
  "reqwest 0.12.28",
+ "roxmltree",
  "serde",
  "serde_json",
  "tauri",
@@ -8914,8 +8916,10 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid 1.29.3",
  "yomimi-anilist",
  "yomimi-builtin",
@@ -8923,6 +8927,7 @@ dependencies = [
  "yomimi-core",
  "yomimi-debrid",
  "yomimi-library",
+ "yomimi-mal",
  "yomimi-media",
  "yomimi-sources",
  "yomimi-store",
@@ -9001,12 +9006,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "yomimi-mal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+ "yomimi-core",
+]
+
+[[package]]
 name = "yomimi-media"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
  "bytes",
+ "ego-tree",
  "flate2",
  "fs4",
  "futures",
@@ -9014,6 +9034,7 @@ dependencies = [
  "librqbit",
  "reqwest 0.12.28",
  "roxmltree",
+ "scraper",
  "serde",
  "serde_json",
  "tokio",

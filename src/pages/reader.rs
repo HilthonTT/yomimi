@@ -31,6 +31,9 @@ pub fn Reader() -> impl IntoView {
     view! {
         <div class="fixed inset-0 z-50 bg-[#0b0b0c]">
             {move || match ctx.get() {
+                Some(s) if crate::pages::novel::is_book(&s) => view! {
+                    <crate::pages::novel::BookGate state=s fallback=Callback::new(|s: ReaderState| view! { <ReaderView state=s/> }.into_any())/>
+                }.into_any(),
                 Some(s) => view! { <ReaderView state=s/> }.into_any(),
                 None => {
                     let navigate = navigate.clone();

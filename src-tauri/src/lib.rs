@@ -5,6 +5,7 @@ mod debrid;
 mod dns;
 mod error;
 mod external;
+mod mal;
 mod presence;
 mod remote;
 mod state;
@@ -61,7 +62,11 @@ pub fn run() {
                 for url in event.urls() {
                     let h = h.clone();
                     tauri::async_runtime::spawn(async move {
-                        if let Err(e) = commands::auth::handle_redirect(&h, url.as_str()).await {
+                        if url.as_str().starts_with("yomimi://mal") {
+                            if let Err(e) = commands::mal::handle_redirect(&h, url.as_str()).await {
+                                let _ = h.emit("toast", format!("MyAnimeList login failed: {e:#}"));
+                            }
+                        } else if let Err(e) = commands::auth::handle_redirect(&h, url.as_str()).await {
                             let _ = h.emit("toast", format!("AniList login failed: {e}"));
                         }
                     });
@@ -164,6 +169,17 @@ pub fn run() {
             commands::local::match_local_series,
             commands::local::play_local_episode,
             commands::local::local_chapters,
+            commands::novel::open_book,
+            commands::novel::book_chapter,
+            commands::novel::set_book_position,
+            commands::mal::mal_state,
+            commands::mal::mal_login,
+            commands::mal::mal_login_url,
+            commands::mal::mal_finish_login,
+            commands::mal::mal_logout,
+            commands::mal::mal_sync_now,
+            commands::mal::mal_copy_library,
+            commands::mal::mal_import,
             commands::local::local_series_chapters,
             commands::auth::auth_state,
             commands::auth::anilist_login,
@@ -215,8 +231,11 @@ pub fn run() {
         {
             state.hub.close_all();
             tauri::async_runtime::block_on(async {
-                let push = sync::push(&state);
-                if tokio::time::timeout(std::time::Duration::from_secs(5), push).await.is_err() {
+                let push = async {
+                    let _ = sync::push(&state).await;
+                    let _ = mal::push(&state).await;
+                };
+                if tokio::time::timeout(std::time::Duration::from_secs(8), push).await.is_err() {
                     tracing::warn!("sync on exit timed out");
                 }
             });
