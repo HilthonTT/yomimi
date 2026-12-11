@@ -118,7 +118,7 @@ impl TorrentEngine {
             .iter_file_details()?
             .map(|f| FileEntry { name: f.filename.to_string().unwrap_or_default(), len: f.len, padding: f.attrs().padding })
             .collect();
-        let file = pick_file(&files, file_hint, episode).context("torrent has no video files")?;
+        let file = pick_file(&files, file_hint, episode)?;
         let res = self
             .session
             .add_torrent(
@@ -146,7 +146,7 @@ impl TorrentEngine {
         }
         handle.wait_until_initialized().await?;
         let files = managed_files(&handle)?;
-        let file = pick_file(&files, file_hint, episode).context("torrent has no video files")?;
+        let file = pick_file(&files, file_hint, episode)?;
         if let Some(only) = handle.only_files()
             && !only.contains(&file)
         {
@@ -311,21 +311,58 @@ pub fn status(h: &Handle) -> TorrentStatus {
     }
 }
 
-pub fn pick_file(files: &[FileEntry], hint: Option<&str>, episode: Option<f64>) -> Option<usize> {
+pub fn pick_file(files: &[FileEntry], hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<usize> {
     let videos: Vec<usize> = (0..files.len()).filter(|&i| files[i].is_playable()).collect();
+    let largest = |set: &[usize]| set.iter().copied().max_by_key(|&i| files[i].len);
+    if videos.is_empty() {
+        bail!("No video file found in this torrent.");
+    }
     if let Some(h) = hint.filter(|h| !h.is_empty()) {
         let h = h.to_lowercase();
         if let Some(&i) = videos.iter().find(|&&i| files[i].name.to_lowercase().contains(&h)) {
-            return Some(i);
+            return Ok(i);
         }
     }
-    if videos.len() > 1
-        && let Some(ep) = episode
-        && let Some(&i) = videos.iter().find(|&&i| episode_in_name(&files[i].name) == Some(ep))
-    {
-        return Some(i);
+    let main: Vec<usize> = videos.iter().copied().filter(|&i| !is_extra(&files[i].name)).collect();
+    let main = if main.is_empty() { videos } else { main };
+    let Some(ep) = episode.filter(|_| main.len() > 1) else {
+        return largest(&main).context("No video file found in this torrent.");
+    };
+    let numbered: Vec<(usize, f64)> = main.iter().filter_map(|&i| episode_in_name(&files[i].name).map(|n| (i, n))).collect();
+    if numbered.is_empty() {
+        return largest(&main).context("No video file found in this torrent.");
     }
-    videos.into_iter().max_by_key(|&i| files[i].len)
+    let find = |n: f64| numbered.iter().find(|(_, e)| *e == n).map(|(i, _)| *i);
+    if let Some(i) = find(ep) {
+        return Ok(i);
+    }
+    let first = numbered.iter().map(|(_, e)| *e).filter(|e| e.fract() == 0.0).fold(f64::INFINITY, f64::min);
+    if first.is_finite()
+        && first > 1.0
+        && let Some(i) = find(first + ep - 1.0)
+    {
+        return Ok(i);
+    }
+    let last = numbered.iter().map(|(_, e)| *e).fold(f64::NEG_INFINITY, f64::max);
+    let lowest = numbered.iter().map(|(_, e)| *e).fold(f64::INFINITY, f64::min);
+    bail!(
+        "Episode {} isn't in this torrent (it has episodes {}–{}).",
+        crate::cbz::trim_num(ep),
+        crate::cbz::trim_num(lowest),
+        crate::cbz::trim_num(last)
+    )
+}
+
+const EXTRA_WORDS: &[&str] = &[
+    "nc", "ncop", "nced", "creditless", "extra", "extras", "special", "specials", "bonus", "menu", "menus", "trailer",
+    "trailers", "pv", "cm", "preview", "previews", "sp",
+];
+
+fn is_extra(name: &str) -> bool {
+    name.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).any(|t| {
+        let word = t.trim_end_matches(|c: char| c.is_ascii_digit());
+        !word.is_empty() && EXTRA_WORDS.contains(&word)
+    })
 }
 
 const AUDIO_WORDS: &[&str] = &["aac", "ac3", "eac3", "dd", "ddp", "dts", "flac", "opus", "truehd", "atmos", "mp3"];
@@ -453,9 +490,39 @@ mod tests {
             FileEntry { name: "_____padding".into(), len: 5000, padding: true },
             FileEntry::new("extras.txt", 9999),
         ];
-        assert_eq!(pick_file(&files, None, Some(1.0)), Some(0));
-        assert_eq!(pick_file(&files, None, None), Some(1));
-        assert_eq!(pick_file(&files, Some("- 01"), Some(2.0)), Some(0));
-        assert_eq!(pick_file(&files[2..], None, None), None);
+        assert_eq!(pick_file(&files, None, Some(1.0)).unwrap(), 0);
+        assert_eq!(pick_file(&files, None, None).unwrap(), 1);
+        assert_eq!(pick_file(&files, Some("- 01"), Some(2.0)).unwrap(), 0);
+        assert!(pick_file(&files[2..], None, None).is_err());
     }
+
+    #[test]
+    fn picks_episodes_from_batches() {
+        let batch = vec![
+            FileEntry::new("Show/Extras/[Grp] Show - NCOP 01.mkv", 300),
+            FileEntry::new("Show/[Grp] Show - 01.mkv", 900),
+            FileEntry::new("Show/[Grp] Show - 02.mkv", 900),
+            FileEntry::new("Show/[Grp] Show - 03.mkv", 900),
+        ];
+        assert_eq!(pick_file(&batch, None, Some(1.0)).unwrap(), 1);
+        assert_eq!(pick_file(&batch, None, Some(3.0)).unwrap(), 3);
+        let err = pick_file(&batch, None, Some(7.0)).unwrap_err().to_string();
+        assert!(err.contains("Episode 7") && err.contains("1–3"), "{err}");
+
+        let season2 = vec![
+            FileEntry::new("[Grp] Show - 13.mkv", 900),
+            FileEntry::new("[Grp] Show - 14.mkv", 900),
+            FileEntry::new("[Grp] Show - 15.mkv", 900),
+        ];
+        assert_eq!(pick_file(&season2, None, Some(2.0)).unwrap(), 1);
+        assert_eq!(pick_file(&season2, None, Some(14.0)).unwrap(), 1);
+        assert!(pick_file(&season2, None, Some(9.0)).is_err());
+
+        let single = vec![FileEntry::new("[Grp] Show - 13.mkv", 900), FileEntry::new("[Grp] Show - NCED.mkv", 200)];
+        assert_eq!(pick_file(&single, None, Some(1.0)).unwrap(), 0);
+
+        let unnumbered = vec![FileEntry::new("Show Movie.mkv", 900), FileEntry::new("Show Movie Part B.mkv", 1200)];
+        assert_eq!(pick_file(&unnumbered, None, Some(1.0)).unwrap(), 1);
+    }
+
 }

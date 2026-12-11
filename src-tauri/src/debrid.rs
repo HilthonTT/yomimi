@@ -45,7 +45,7 @@ async fn require(state: &AppState) -> anyhow::Result<Debrid> {
     }
 }
 
-fn pick(t: &DebridTorrent, hint: Option<&str>, episode: Option<f64>) -> Option<String> {
+fn pick(t: &DebridTorrent, hint: Option<&str>, episode: Option<f64>) -> anyhow::Result<String> {
     let files: Vec<FileEntry> = t.files.iter().map(|f| FileEntry::new(f.name.clone(), f.size)).collect();
     yomimi_media::torrent::pick_file(&files, hint, episode).map(|i| t.files[i].id.clone())
 }
@@ -77,9 +77,7 @@ pub async fn resolve(app: &AppHandle, magnet: &str, hint: Option<&str>, episode:
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     };
-    let Some(file) = pick(&torrent, hint, episode) else {
-        bail!("No video file found in this torrent.");
-    };
+    let file = pick(&torrent, hint, episode)?;
     let name = torrent.files.iter().find(|f| f.id == file).map(|f| f.name.clone()).unwrap_or_default();
     let url = d.link(&torrent, &file).await?;
     Ok((url, name))
@@ -138,7 +136,7 @@ async fn fetch_files(
     folder: &str,
 ) -> anyhow::Result<String> {
     let ids: Vec<String> = match episode {
-        Some(_) => pick(t, hint, episode).into_iter().collect(),
+        Some(_) => vec![pick(t, hint, episode)?],
         None => t.files.iter().filter(|f| yomimi_core::is_video_name(&f.name)).map(|f| f.id.clone()).collect(),
     };
     if ids.is_empty() {
