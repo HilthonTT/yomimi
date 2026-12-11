@@ -9,7 +9,7 @@ use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
-use crate::i18n::{status_key, t, tf};
+use crate::i18n::{status_label, t, tf};
 use crate::ipc;
 use crate::util::{fmt_bytes, fmt_num, pretty_enum};
 
@@ -63,7 +63,7 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
     .into_iter()
     .flatten()
     .collect();
-    let description = details.description.clone().unwrap_or_default();
+    let description = details.description.as_deref().map(crate::util::plain_text).unwrap_or_default();
     let relations = details.relations.clone();
     let recs = details.recommendations.clone();
 
@@ -190,7 +190,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                 Some(e) => view! {
                     <select class=SELECT disabled=move || busy.get() on:change=move |ev| set_status(event_target_value(&ev))>
                         {ListStatus::ALL.iter().map(|s| view! {
-                            <option value=s.as_str() selected=e.status == *s>{t(status_key(*s))}</option>
+                            <option value=s.as_str() selected=e.status == *s>{status_label(*s, kind)}</option>
                         }).collect_view()}
                         <option value="REMOVE">{t("details.remove")}</option>
                     </select>
@@ -596,6 +596,10 @@ fn FileChooser(candidate: StreamCandidate, target: String, play: Callback<(Strea
                         {list.into_iter().map(|f| {
                             let mut chosen = candidate.clone();
                             chosen.file_hint = Some(f.name.clone());
+                            let (folder, base) = match f.name.rsplit_once(['/', '\\']) {
+                                Some((d, b)) => (Some(d.to_string()), b.to_string()),
+                                None => (None, f.name.clone()),
+                            };
                             let slot = target.clone();
                             view! {
                                 <button
@@ -603,7 +607,10 @@ fn FileChooser(candidate: StreamCandidate, target: String, play: Callback<(Strea
                                     on:click=move |_| play.run((chosen.clone(), slot.clone()))
                                 >
                                     <Icon name="play" class="h-3.5 w-3.5 shrink-0 text-muted"/>
-                                    <span class="min-w-0 flex-1 truncate" title=f.name.clone()>{f.name.clone()}</span>
+                                    <span class="min-w-0 flex-1 truncate" title=f.name.clone()>
+                                        {base}
+                                        {folder.map(|d| view! { <span class="ml-2 text-xs text-faint">{d}</span> })}
+                                    </span>
                                     <span class="shrink-0 text-xs tabular-nums text-faint">{fmt_bytes(f.size)}</span>
                                 </button>
                             }

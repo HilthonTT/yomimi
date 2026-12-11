@@ -187,6 +187,10 @@ const EN: &[(&str, &str)] = &[
     ("dl.slow_start", "Connecting to peers and fetching the torrent… less popular releases can take up to a minute."),
     ("dl.send_to", "Send to {0}"),
     ("dl.download_with", "Download with {0}"),
+    ("status.CURRENT.anime", "Watching"),
+    ("status.CURRENT.manga", "Reading"),
+    ("status.REPEATING.anime", "Rewatching"),
+    ("status.REPEATING.manga", "Rereading"),
 ];
 
 const FR: &[(&str, &str)] = &[
@@ -339,6 +343,10 @@ const FR: &[(&str, &str)] = &[
     ("dl.slow_start", "Connexion aux pairs et récupération du torrent… les sorties peu partagées peuvent prendre jusqu'à une minute."),
     ("dl.send_to", "Envoyer à {0}"),
     ("dl.download_with", "Télécharger avec {0}"),
+    ("status.CURRENT.anime", "En cours de visionnage"),
+    ("status.CURRENT.manga", "En cours de lecture"),
+    ("status.REPEATING.anime", "En revisionnage"),
+    ("status.REPEATING.manga", "En relecture"),
 ];
 
 const JA: &[(&str, &str)] = &[
@@ -462,7 +470,22 @@ const JA: &[(&str, &str)] = &[
     ("dl.slow_start", "ピアに接続してトレントを取得中… あまり共有されていないリリースは最大 1 分かかることがあります。"),
     ("dl.send_to", "{0} に送信"),
     ("dl.download_with", "{0} でダウンロード"),
+    ("status.CURRENT.anime", "視聴中"),
+    ("status.CURRENT.manga", "読書中"),
+    ("status.REPEATING.anime", "再視聴中"),
+    ("status.REPEATING.manga", "再読中"),
 ];
+
+pub fn status_label(s: yomimi_core::ListStatus, kind: yomimi_core::MediaKind) -> &'static str {
+    use yomimi_core::{ListStatus::*, MediaKind::*};
+    match (s, kind) {
+        (Current, Anime) => t("status.CURRENT.anime"),
+        (Current, Manga) => t("status.CURRENT.manga"),
+        (Repeating, Anime) => t("status.REPEATING.anime"),
+        (Repeating, Manga) => t("status.REPEATING.manga"),
+        _ => t(status_key(s)),
+    }
+}
 
 pub fn status_key(s: yomimi_core::ListStatus) -> &'static str {
     use yomimi_core::ListStatus::*;

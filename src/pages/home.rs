@@ -65,6 +65,16 @@ pub fn Home() -> impl IntoView {
     let hero = move || {
         trending_anime.get().and_then(|r| r.ok()).and_then(|v| v.into_iter().find(|m| m.banner.is_some())).map(|m| {
             let href = format!("/media/{}", m.id);
+            let meta = [
+                m.format.as_deref().map(crate::util::fmt_format),
+                m.year.map(|y| y.to_string()),
+                m.episodes.map(|e| format!("{e} {}", t("details.episodes").to_lowercase())),
+                m.score.map(|s| format!("★ {s}%")),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("  ·  ");
             view! {
                 <div class="relative mb-10 h-[340px] overflow-hidden">
                     <img src=m.banner.clone().unwrap_or_default() class="banner-fade absolute inset-0 h-full w-full object-cover opacity-60"/>
@@ -72,6 +82,7 @@ pub fn Home() -> impl IntoView {
                     <div class="relative flex h-full max-w-2xl flex-col justify-end gap-3 px-10 pb-10">
                         <span class="text-xs font-semibold uppercase tracking-widest text-accent-fg">{t("browse.trending")}</span>
                         <h1 class="line-clamp-2 text-4xl font-bold tracking-tight">{m.title.display()}</h1>
+                        <p class="text-sm text-muted">{meta}</p>
                         <a href=href class="mt-2 inline-flex w-fit items-center gap-2 rounded-pill bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hi">
                             {t("home.details")}
                         </a>

@@ -39,3 +39,65 @@ pub fn fmt_format(s: &str) -> String {
         other => pretty_enum(other),
     }
 }
+
+pub fn plain_text(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find('>') else {
+            out.push_str(&rest[start..]);
+            rest = "";
+            break;
+        };
+        let tag = rest[start + 1..start + end].trim().to_ascii_lowercase();
+        if tag.starts_with("br") || tag == "/p" {
+            out.push('\n');
+        }
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    let decoded = [
+        ("&amp;", "&"),
+        ("&quot;", "\""),
+        ("&#039;", "'"),
+        ("&#39;", "'"),
+        ("&apos;", "'"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&nbsp;", " "),
+        ("&mdash;", "—"),
+        ("&ndash;", "–"),
+        ("&hellip;", "…"),
+    ]
+    .iter()
+    .fold(out, |s, (from, to)| s.replace(from, to));
+    let mut text = String::new();
+    let mut blank = 0;
+    for line in decoded.lines().map(str::trim_end) {
+        if line.trim().is_empty() {
+            blank += 1;
+            if blank > 1 || text.is_empty() {
+                continue;
+            }
+        } else {
+            blank = 0;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    text.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_text;
+
+    #[test]
+    fn strips_anilist_markup() {
+        assert_eq!(plain_text("One.<br><br>Two &amp; <i>three</i>.<br>\n<br>\n(Source: X)"), "One.\n\nTwo & three.\n\n(Source: X)");
+        assert_eq!(plain_text("A &quot;quote&quot; &#039;here&#039;"), "A \"quote\" 'here'");
+        assert_eq!(plain_text("no tags"), "no tags");
+        assert_eq!(plain_text("broken <b"), "broken <b");
+    }
+}

@@ -112,7 +112,7 @@ pub fn Downloads() -> impl IntoView {
 
     view! {
         <div class="pb-12">
-            <PageHeader title=t("nav.downloads")>
+            <PageHeader title=t("nav.downloads") width="max-w-5xl">
                 <button class=BTN on:click=open_folder><Icon name="folder" class="h-4 w-4"/>{t("downloads.open_folder")}</button>
             </PageHeader>
             <div class="max-w-5xl px-10">

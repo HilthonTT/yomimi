@@ -68,7 +68,7 @@ pub fn Playlists() -> impl IntoView {
             {move || {
                 let play = play.clone();
                 lists.get().and_then(|r| r.ok()).filter(|l| !l.is_empty()).map(|list| view! {
-                    <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
                         {list.into_iter().map(|p| {
                             let play = play.clone();
                             let id = p.id;
@@ -80,30 +80,35 @@ pub fn Playlists() -> impl IntoView {
                                         seen.push(c);
                                     }
                                 }
-                                seen.into_iter().take(4).collect()
+                                seen.into_iter().take(3).collect()
                             };
                             let p2 = p.clone();
                             view! {
-                                <div class="flex items-center gap-3 rounded-xl bg-surface p-3">
-                                    <div class="flex shrink-0 -space-x-4">
-                                        {covers.into_iter().map(|c| view! { <img src=c class="h-14 w-10 rounded-md bg-raised object-cover ring-2 ring-surface" loading="lazy"/> }).collect_view()}
+                                <div class="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-border">
+                                    <div class="flex items-center gap-4">
+                                        <div class="flex shrink-0 -space-x-6">
+                                            {covers.into_iter().map(|c| view! { <img src=c class="h-16 w-11 rounded-md bg-raised object-cover shadow-lg shadow-black/40 ring-2 ring-surface" loading="lazy"/> }).collect_view()}
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <p class="truncate text-sm font-semibold" title=p.name.clone()>{p.name.clone()}</p>
+                                            <p class="mt-0.5 text-xs text-faint">
+                                                {format!("{} episode{}", p.items.len(), if p.items.len() == 1 { "" } else { "s" })}
+                                                {(ready < p.items.len()).then(|| format!(" · {} not on disk", p.items.len() - ready))}
+                                            </p>
+                                        </div>
                                     </div>
-                                    <div class="min-w-0 flex-1">
-                                        <p class="truncate text-sm font-medium">{p.name.clone()}</p>
-                                        <p class="text-xs text-faint">
-                                            {format!("{} episode{}", p.items.len(), if p.items.len() == 1 { "" } else { "s" })}
-                                            {(ready < p.items.len()).then(|| format!(" · {} not on disk", p.items.len() - ready))}
-                                        </p>
+                                    <div class="flex items-center gap-1 border-t border-border pt-3">
+                                        <button class="inline-flex items-center gap-2 rounded-pill bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hi disabled:opacity-40" disabled=ready == 0 on:click=move |_| play(id)>
+                                            <Icon name="play" class="h-3.5 w-3.5"/>"Play"
+                                        </button>
+                                        <span class="flex-1"></span>
+                                        <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" title="Edit" aria-label="Edit" on:click=move |_| editing.set(Some(p2.clone()))>
+                                            <Icon name="settings" class="h-4 w-4"/>
+                                        </button>
+                                        <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete" aria-label="Delete" on:click=move |_| remove(id)>
+                                            <Icon name="trash" class="h-4 w-4"/>
+                                        </button>
                                     </div>
-                                    <button class="grid h-9 w-9 place-items-center rounded-full bg-accent text-white hover:bg-accent-hi disabled:opacity-40" title="Play" disabled=ready == 0 on:click=move |_| play(id)>
-                                        <Icon name="play" class="h-4 w-4"/>
-                                    </button>
-                                    <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" title="Edit" on:click=move |_| editing.set(Some(p2.clone()))>
-                                        <Icon name="settings" class="h-4 w-4"/>
-                                    </button>
-                                    <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete" on:click=move |_| remove(id)>
-                                        <Icon name="trash" class="h-4 w-4"/>
-                                    </button>
                                 </div>
                             }
                         }).collect_view()}

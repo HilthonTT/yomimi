@@ -96,7 +96,7 @@ pub fn History() -> impl IntoView {
 
     view! {
         <div class="pb-12">
-            <PageHeader title=t("nav.history")>
+            <PageHeader title=t("nav.history") width="max-w-4xl">
                 <div class="flex items-center gap-3">
                     <Tabs options=kinds value=kind/>
                     {move || if confirm_clear.get() {

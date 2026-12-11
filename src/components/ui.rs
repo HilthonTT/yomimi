@@ -80,9 +80,13 @@ where
 }
 
 #[component]
-pub fn PageHeader(#[prop(into)] title: String, #[prop(optional)] children: Option<Children>) -> impl IntoView {
+pub fn PageHeader(
+    #[prop(into)] title: String,
+    #[prop(optional)] width: Option<&'static str>,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
     view! {
-        <header class="flex flex-wrap items-center justify-between gap-4 px-10 pt-9 pb-6">
+        <header class=format!("flex flex-wrap items-center justify-between gap-4 px-10 pt-9 pb-6 {}", width.unwrap_or(""))>
             <h1 class="text-2xl font-semibold tracking-tight">{title}</h1>
             {children.map(|c| view! { <div class="flex items-center gap-3">{c()}</div> })}
         </header>

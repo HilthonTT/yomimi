@@ -7,7 +7,7 @@ use yomimi_core::{
 use crate::app::{AppSettings, Auth, refresh_auth};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Tabs, Toggle};
+use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle};
 use crate::i18n::{LANGUAGES, t};
 use crate::ipc;
 use crate::util::fmt_bytes;
@@ -52,35 +52,52 @@ where
 pub fn SettingsPage() -> impl IntoView {
     let section = RwSignal::new(Section::Account);
     let mut options = vec![
-        (Section::Account, t("settings.account").to_string()),
-        (Section::Appearance, t("settings.appearance").to_string()),
-        (Section::Playback, t("settings.playback").to_string()),
-        (Section::Reader, t("settings.reader").to_string()),
-        (Section::Downloads, t("settings.downloads").to_string()),
-        (Section::Extensions, t("settings.extensions").to_string()),
-        (Section::Remote, t("settings.remote").to_string()),
-        (Section::Data, t("settings.data").to_string()),
-        (Section::About, t("settings.about").to_string()),
+        (Section::Account, "user", t("settings.account")),
+        (Section::Appearance, "layers", t("settings.appearance")),
+        (Section::Playback, "play", t("settings.playback")),
+        (Section::Reader, "book", t("settings.reader")),
+        (Section::Downloads, "download", t("settings.downloads")),
+        (Section::Extensions, "puzzle", t("settings.extensions")),
+        (Section::Remote, "link", t("settings.remote")),
+        (Section::Data, "folder", t("settings.data")),
+        (Section::About, "settings", t("settings.about")),
     ];
     if !ipc::is_tauri() {
-        options.retain(|(s, _)| *s != Section::Remote);
+        options.retain(|(s, _, _)| *s != Section::Remote);
     }
     view! {
         <div class="pb-16">
             <PageHeader title=t("nav.settings")/>
-            <div class="max-w-3xl px-10">
-                <div class="mb-6 overflow-x-auto"><Tabs options=options value=section/></div>
-                {move || match section.get() {
-                    Section::Account => view! { <AccountSection/> }.into_any(),
-                    Section::Appearance => view! { <AppearanceSection/> }.into_any(),
-                    Section::Playback => view! { <PlaybackSection/> }.into_any(),
-                    Section::Reader => view! { <ReaderSection/> }.into_any(),
-                    Section::Downloads => view! { <DownloadsSection/> }.into_any(),
-                    Section::Extensions => view! { <ExtensionsSection/> }.into_any(),
-                    Section::Remote => view! { <RemoteSection/> }.into_any(),
-                    Section::Data => view! { <DataSection/> }.into_any(),
-                    Section::About => view! { <AboutSection/> }.into_any(),
-                }}
+            <div class="flex flex-col gap-6 px-10 lg:flex-row lg:items-start lg:gap-10">
+                <nav class="flex flex-wrap gap-1 lg:sticky lg:top-6 lg:w-52 lg:shrink-0 lg:flex-col" aria-label=t("nav.settings")>
+                    {options.into_iter().map(|(value, icon, label)| view! {
+                        <button
+                            class=move || if section.get() == value {
+                                "flex items-center gap-3 rounded-xl bg-raised px-3 py-2 text-left text-sm font-medium text-text"
+                            } else {
+                                "flex items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-muted transition-colors duration-150 hover:bg-surface hover:text-text"
+                            }
+                            aria-current=move || (section.get() == value).then_some("page")
+                            on:click=move |_| section.set(value)
+                        >
+                            <Icon name=icon class="h-4 w-4 shrink-0"/>
+                            {label}
+                        </button>
+                    }).collect_view()}
+                </nav>
+                <div class="min-w-0 max-w-3xl flex-1 animate-fade-in">
+                    {move || match section.get() {
+                        Section::Account => view! { <AccountSection/> }.into_any(),
+                        Section::Appearance => view! { <AppearanceSection/> }.into_any(),
+                        Section::Playback => view! { <PlaybackSection/> }.into_any(),
+                        Section::Reader => view! { <ReaderSection/> }.into_any(),
+                        Section::Downloads => view! { <DownloadsSection/> }.into_any(),
+                        Section::Extensions => view! { <ExtensionsSection/> }.into_any(),
+                        Section::Remote => view! { <RemoteSection/> }.into_any(),
+                        Section::Data => view! { <DataSection/> }.into_any(),
+                        Section::About => view! { <AboutSection/> }.into_any(),
+                    }}
+                </div>
             </div>
         </div>
     }
