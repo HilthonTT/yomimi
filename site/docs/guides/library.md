@@ -39,6 +39,10 @@ Progress only moves forward this way. Reading an older chapter again doesn't low
 
 **Library** in the rail shows every title in your library. Use the **All**, **Anime** and **Manga** tabs to filter by type, and the chips underneath to filter by status. Each chip shows how many titles have that status.
 
+![The Library page with status chips and covers showing progress](./images/library.jpg)
+
+Each cover shows your progress under the title, like `Ep 9 / 24`, and a bar along its bottom edge.
+
 ## Syncing with AniList
 
 To connect your account, follow [Connect AniList](../getting-started#connect-anilist).
@@ -51,6 +55,10 @@ When you're logged in:
 - A title with changes that haven't reached AniList yet shows **● not synced yet** on its details page.
 
 **Settings → AniList** shows your account, how many changes are waiting to sync, a **Sync now** button that pushes and pulls straight away, and **Log out**.
+
+## Syncing with MyAnimeList
+
+yomimi can send the same changes to MyAnimeList, alongside AniList or on its own. It can also import your MyAnimeList list. See [MyAnimeList sync](./myanimelist).
 
 ## Backups
 

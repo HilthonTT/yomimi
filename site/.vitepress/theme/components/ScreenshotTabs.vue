@@ -8,6 +8,8 @@ const shots = [
   { id: "player", label: "Player", alt: "The built-in player showing an episode with styled subtitles" },
   { id: "details", label: "Anime details", alt: "An anime details page with the episode list" },
   { id: "manga-details", label: "Manga details", alt: "A manga details page with the chapter list" },
+  { id: "reader", label: "Reader", alt: "The manga reader in paged mode" },
+  { id: "novel", label: "Novels", alt: "The novel reader showing a chapter of an EPUB book" },
   { id: "search", label: "Search", alt: "The search palette with anime and manga results" },
   { id: "library", label: "Library", alt: "The library filtered by list status" },
   { id: "settings", label: "Settings", alt: "The Settings page" },

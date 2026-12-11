@@ -13,6 +13,8 @@ The yomimi project doesn't provide, endorse or vet third-party extensions or rep
 
 Everything on this page happens in **Settings → Extensions**.
 
+![Settings → Extensions with the built-in sources, an installed extension and the repository field](./images/settings-extensions.jpg)
+
 ## Installing
 
 There are three ways to install an extension.

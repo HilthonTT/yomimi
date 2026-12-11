@@ -96,6 +96,10 @@ const more = [
   ["Torrent clients", "Send torrents to qBittorrent or Transmission."],
   ["Debrid services", "Real-Debrid, TorBox or AllDebrid."],
   ["Remote access", "Use yomimi from a browser on your network."],
+  ["MyAnimeList sync", "Send your progress to MyAnimeList too."],
+  ["Novel reader", "EPUBs with themes, fonts and contents."],
+  ["OPDS catalog", "Read your library in KOReader and others."],
+  ["Watch parties", "Watch in sync with others on your network."],
   ["DNS-over-HTTPS", "For sources and AniList on filtered networks."],
 ];
 

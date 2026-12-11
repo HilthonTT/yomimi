@@ -5,7 +5,7 @@ description: Every option in yomimi's Settings page, tab by tab, with defaults.
 
 # Settings reference
 
-**Settings** is at the bottom of the rail. It has eight tabs: AniList, Appearance, Playback, Reader, Extensions, Remote access, Data and About. Changes are saved as soon as you make them.
+**Settings** is at the bottom of the rail. It has nine tabs: AniList, Appearance, Playback, Reader, Downloads, Extensions, Remote access, Data and About. Changes are saved as soon as you make them.
 
 ## AniList
 
@@ -18,7 +18,17 @@ When you're logged out, this card has **Log in with AniList** and an **Access to
 | Option | Default | Description |
 | --- | --- | --- |
 | Client ID | Empty, unless the build includes one | The ID of your AniList API client. Its redirect URL must be `yomimi://auth`. **Open AniList** opens the developer settings. |
-| Sync interval | 5 min | How often local changes are pushed to AniList: 1, 5, 15, 30 or 60 minutes. |
+| Sync interval | 5 min | How often local changes are pushed to AniList and MyAnimeList: 1, 5, 15, 30 or 60 minutes. |
+
+### MyAnimeList
+
+Sends the changes you make in yomimi to a MyAnimeList list. See [MyAnimeList sync](./myanimelist).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Client ID | Empty | The ID of your MyAnimeList API client, with the app type `other` and the redirect URL `yomimi://mal`. **Open MyAnimeList** opens the API settings. |
+
+When you're logged out, the card has **Log in with MyAnimeList** and a field for pasting the `yomimi://mal?code=…` address if the browser doesn't hand the login back. When you're logged in, it shows your name, how many changes are waiting, **Sync now**, **Log out**, **Import from MyAnimeList** and **Copy library to MyAnimeList**.
 
 ## Appearance
 
@@ -112,6 +122,8 @@ Seeding shares finished episodes back with other peers while yomimi is open.
 
 Defaults for titles you haven't customised. Changes made inside the reader are remembered per title. See [Reading manga](./reading).
 
+The novel reader has its own text settings, changed from its **Aa** menu. See [Reading novels](./novels#text-and-colours).
+
 | Option | Default | Description |
 | --- | --- | --- |
 | Layout | Paged | Paged, Double page or Long strip. |
@@ -174,7 +186,7 @@ Use yomimi from a phone, tablet or another computer on the same network, in any 
 | Allow remote access | Off | Starts the server once a password is set. |
 | Port | 43210 | Change it if something else on this computer already uses it. |
 
-When it's running, the card lists the addresses to open on the other device. Only devices on your network can reach it, and your firewall may ask whether to allow yomimi.
+When it's running, the card lists the addresses to open on the other device, and the address of the **OPDS catalog** for reading apps. Only devices on your network can reach it, and your firewall may ask whether to allow yomimi. See [Remote access and OPDS](./remote).
 
 **Watch parties** are started from the player's menu. Everyone signed in to remote access gets a **Join** button and stays in sync with your playback. Guests can't pause or seek for everyone. They work with the built-in player only.
 

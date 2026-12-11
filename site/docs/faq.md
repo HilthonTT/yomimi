@@ -31,7 +31,7 @@ Yes. The **Downloader** page takes a MangaDex link or a search on any manga sour
 
 ### Is there a mobile version?
 
-No, yomimi is a desktop app. With [remote access](./guides/settings#remote-access) turned on, you can use it from a phone or tablet browser on the same network while your computer runs it.
+No, yomimi is a desktop app. With [remote access](./guides/remote) turned on, you can use it from a phone or tablet browser on the same network while your computer runs it, and reading apps like KOReader can download your manga and books through its [OPDS catalog](./guides/remote#opds-catalog).
 
 ### Which languages does the interface support?
 
@@ -54,6 +54,10 @@ When a release includes SHA-256 checksums, they're linked in the file table on t
 ### Do I need an AniList account?
 
 No. Browsing, searching, reading, watching and your local library all work without one. Logging in syncs your statuses and progress with AniList.
+
+### Does it work with MyAnimeList?
+
+Yes. yomimi can send your changes to a MyAnimeList list, import titles from it, and copy your library over, with or without AniList. You need your own MyAnimeList API client, which takes a minute to create. See [MyAnimeList sync](./guides/myanimelist).
 
 ### Why do I need my own AniList client ID?
 
@@ -101,7 +105,15 @@ Yes. Download chapters as CBZ files from a manga's details page, and they open f
 
 ### Can I read manga I already have?
 
-Yes. Add the folder in **Local files**. CBZ and ZIP files and folders of images are matched to AniList by name. See [Local files](./guides/local-files).
+Yes. Add the folder in **Local files**. CBZ, ZIP and EPUB files and folders of images are matched to AniList by name. See [Local files](./guides/local-files).
+
+### Can I read novels and light novels?
+
+Yes. EPUB files in your manga folders open in a reader made for text, with a table of contents, adjustable text size, spacing and width, and dark, black, sepia and light themes. See [Reading novels](./guides/novels).
+
+### Can I read my library on an e-reader or tablet?
+
+Yes, through OPDS. Turn on remote access and add yomimi's catalog to KOReader, Panels, Chunky or another OPDS app. See [OPDS catalog](./guides/remote#opds-catalog).
 
 ## Watching
 

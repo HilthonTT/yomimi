@@ -77,11 +77,15 @@ If there is no build for your system, or you'd rather compile it yourself, follo
 
 yomimi opens on **Home**. The rail on the left has Home, Anime, Manga, Library, Schedule, History, Local files, Downloader, Downloads and Settings. It expands when you hover it.
 
+![yomimi's Home page with trending anime and the rail on the left](./guides/images/first-launch.jpg)
+
 You don't need an account or any extensions to look around:
 
 - **Anime** and **Manga** list trending, popular, this season's and top rated titles from AniList.
 - Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on macOS) anywhere to search anime, manga and your library.
 - Open a title to see its details, episodes or chapters, and related titles.
+
+![The search palette with results from the library](./guides/images/search.jpg)
 
 To change the interface language (English, French or Japanese), go to **Settings → Data → Language**.
 
@@ -102,6 +106,8 @@ yomimi talks to AniList through an API client. Some builds come with one already
 
 3. Copy the client's **ID** (a number) into **Settings → AniList → API client → Client ID**.
 
+![The AniList and API client cards in Settings, before logging in](./guides/images/settings-anilist.jpg)
+
 ### 2. Log in
 
 1. Click **Log in with AniList**. Your browser opens AniList's authorisation page.
@@ -115,6 +121,10 @@ The token is stored in your system keychain. On Linux sessions without a secret 
 
 Your AniList lists are pulled when you log in and each time yomimi starts. Changes you make in yomimi are pushed in the background on the **Sync interval** you choose (5 minutes by default) and when you close the app. **Sync now** pushes and pulls straight away. See [Library and AniList sync](./guides/library) for details.
 
+::: tip Use MyAnimeList too
+yomimi can also keep a MyAnimeList list up to date, with or without AniList. See [MyAnimeList sync](./guides/myanimelist).
+:::
+
 ## Add sources {#add-sources}
 
 MangaDex is built in and turned on from the start, so you can read and download from it straight away. It uses MangaDex's official API and only shows chapters in English unless you change **MangaDex languages** in **Settings → Downloads**, where you can also turn it off.
@@ -124,6 +134,8 @@ Every other source is a Lua extension. There are three ways to install them, all
 - **From a repository.** Paste the URL of a repository's `index.json` into the **Repository** field. Its extensions are listed with an **Install** button, and an **Update** button appears when a newer version is published.
 - **From a URL.** Paste a link to a `.lua` file into the field under **Installed** and click **Install**.
 - **From a file.** Click **From file** and pick a `.lua` file on your computer.
+
+![Settings → Extensions with the built-in sources and an installed extension](./guides/images/settings-extensions.jpg)
 
 Only install extensions you trust, and only use sites you are allowed to use. The yomimi project doesn't provide or vet extensions or repositories. To write your own, start with [Writing extensions](./guides/writing-extensions).
 
@@ -138,3 +150,7 @@ The repository has a local demo server that generates numbered test pages and sh
 3. For manga, click **Start reading** or **Continue**, or click any chapter. For anime, click an episode, then **Play** next to one of the streams that the source found.
 
 Your progress is saved as you go. Next, read the guides for [reading manga](./guides/reading) and [watching anime](./guides/watching).
+
+## Already have files?
+
+You don't need a source for what's already on your disk. Add your anime, manga, comic and EPUB folders in **Local files** to play and read them, with progress tracked like everything else. See [Local files](./guides/local-files) and [Reading novels](./guides/novels).

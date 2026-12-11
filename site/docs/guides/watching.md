@@ -66,6 +66,8 @@ Extensions can also return plain HTTP video links. These play straight away, wit
 
 ## The player
 
+![The player with its controls showing](/media/screenshots/player.png)
+
 Move the mouse to show the controls. Click the video to play or pause, and double-click it to toggle fullscreen.
 
 Your position is saved every few seconds, and the episode resumes there next time. An episode counts as watched, and your progress moves forward, once you've seen 85% of it.
@@ -109,7 +111,7 @@ Both get their own tab on the **Downloads** page. See the [settings reference](.
 
 ## Watch parties
 
-With [remote access](./settings#remote-access) on, you can start a watch party from the player. Everyone signed in to remote access gets a **Join** button and follows your playback. Guests can't pause or seek for everyone. Watch parties work with the built-in player only.
+With [remote access](./remote) on, you can start a watch party from the player. Everyone signed in to remote access gets a **Join** button and follows your playback. Guests can't pause or seek for everyone. Watch parties work with the built-in player only.
 
 ## Shortcuts
 

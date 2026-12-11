@@ -42,6 +42,17 @@ Shortcuts are ignored while you're typing in a field.
 
 The reader's settings menu has the same list under **Shortcuts**.
 
+## Novel reader {#novel-reader}
+
+| Keys | Action |
+| --- | --- |
+| <kbd>→</kbd>, <kbd>PgDn</kbd>, <kbd>Space</kbd> or <kbd>D</kbd> | Scroll down one screen. At the end of a chapter, open the next one. |
+| <kbd>←</kbd>, <kbd>PgUp</kbd>, <kbd>Shift</kbd> <kbd>Space</kbd> or <kbd>A</kbd> | Scroll up one screen. At the top of a chapter, go back to the previous one. |
+| <kbd>[</kbd> / <kbd>]</kbd> | Previous or next chapter |
+| <kbd>T</kbd> or <kbd>C</kbd> | Open or close the contents |
+| <kbd>F</kbd> | Fullscreen |
+| <kbd>Esc</kbd> | Close the contents or the text menu, or go back |
+
 ## Player {#player}
 
 | Keys | Action |

@@ -7,7 +7,9 @@ description: Reading modes, direction, zoom, auto-scroll, auto-next, chapter sel
 
 The reader has three layouts, works right-to-left or left-to-right, and remembers where you stopped. This page covers the reader itself and the chapter list on a manga's details page.
 
-To read anything you need a manga source: the built-in [MangaDex](./downloads#built-in-mangadex) source, a manga extension (see [Extensions](./extensions)), or manga files in a [local folder](./local-files).
+To read anything you need a manga source: the built-in [MangaDex](./downloads#built-in-mangadex) source, a manga extension (see [Extensions](./extensions)), or manga files in a [local folder](./local-files). For EPUB novels, see [Reading novels](./novels).
+
+![The reader in paged mode with a page of Pepper&Carrot](/media/screenshots/reader.png)
 
 ## Opening a chapter
 
