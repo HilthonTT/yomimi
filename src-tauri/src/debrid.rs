@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 use yomimi_core::DebridTorrent;
 use yomimi_debrid::Debrid;
+use yomimi_media::torrent::FileEntry;
 
 use crate::AppState;
 use crate::worker::safe_name;
@@ -45,7 +46,7 @@ async fn require(state: &AppState) -> anyhow::Result<Debrid> {
 }
 
 fn pick(t: &DebridTorrent, hint: Option<&str>, episode: Option<f64>) -> Option<String> {
-    let files: Vec<(String, u64, bool)> = t.files.iter().map(|f| (f.name.clone(), f.size, false)).collect();
+    let files: Vec<FileEntry> = t.files.iter().map(|f| FileEntry::new(f.name.clone(), f.size)).collect();
     yomimi_media::torrent::pick_file(&files, hint, episode).map(|i| t.files[i].id.clone())
 }
 
