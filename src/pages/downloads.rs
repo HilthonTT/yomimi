@@ -7,7 +7,7 @@ use yomimi_core::{ClientTorrent, DebridTorrent, Grouping, MangaDownload, Torrent
 use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, Empty, PageHeader, Tabs};
+use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, Empty, Loading, PageHeader, Spinner, Tabs};
 use crate::i18n::t;
 use crate::ipc;
 use crate::util::{fmt_bytes, fmt_num};
@@ -135,37 +135,85 @@ pub fn Downloads() -> impl IntoView {
 fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, refresh: Callback<()>) -> impl IntoView {
     let settings = expect_context::<AppSettings>().0;
     let seeding = move || settings.get().is_some_and(|s| s.seeding_enabled);
+    let phase = Memo::new(move |_| list.with(|l| l.as_ref().map(|l| l.is_empty())));
+    let ordered = move || {
+        let mut l = list.get().unwrap_or_default();
+        l.sort_by_key(|t| (t.error.is_none(), t.finished, t.id));
+        l
+    };
     view! {
-        <Show when=move || seeding() && list.get().is_some_and(|l| l.iter().any(|t| t.finished))>
+        <Show when=move || seeding() && list.with(|l| l.as_ref().is_some_and(|l| l.iter().any(|t| t.finished)))>
             <div class="mb-4 flex items-start gap-3 rounded-xl bg-accent-bg px-4 py-3 text-sm text-accent-fg">
                 <Icon name="upload" class="mt-0.5 h-4 w-4 shrink-0"/>
                 <p>{t("downloads.seeding")}</p>
             </div>
         </Show>
-        {move || match list.get() {
-            None => view! { <p class="text-sm text-muted">"…"</p> }.into_any(),
-            Some(l) if l.is_empty() => view! { <Empty message=t("downloads.empty")/> }.into_any(),
-            Some(l) => view! {
+        {move || match phase.get() {
+            None => view! { <Loading/> }.into_any(),
+            Some(true) => view! { <Empty message=t("downloads.empty")/> }.into_any(),
+            Some(false) => view! {
                 <div class="flex flex-col gap-3">
-                    <For each=move || l.clone() key=|t| (t.id, t.progress_bytes, t.state.clone(), t.peers, (t.down_mbps * 10.0) as i64) let:t>
-                        <TorrentRow t=t refresh=refresh/>
-                    </For>
+                    <For
+                        each=ordered
+                        key=|t| t.id
+                        children=move |first: TorrentStatus| {
+                            let id = first.id;
+                            let live = Signal::derive(move || {
+                                list.with(|l| l.as_ref().and_then(|l| l.iter().find(|t| t.id == id).cloned())).unwrap_or_else(|| first.clone())
+                            });
+                            view! { <TorrentRow status=live refresh=refresh/> }
+                        }
+                    />
                 </div>
             }.into_any(),
         }}
     }
 }
 
+fn speed(mbps: f64) -> String {
+    format!("{}/s", fmt_bytes((mbps * 1024.0 * 1024.0) as u64))
+}
+
+fn peers(n: usize) -> String {
+    if n == 1 { "1 peer".into() } else { format!("{n} peers") }
+}
+
+fn percent(done: u64, total: u64) -> f64 {
+    if total > 0 { (done as f64 / total as f64 * 100.0).clamp(0.0, 100.0) } else { 0.0 }
+}
+
+fn torrent_status(t: &TorrentStatus) -> (String, &'static str) {
+    let pct = percent(t.progress_bytes, t.total_bytes);
+    if let Some(e) = &t.error {
+        return (e.clone(), "text-danger");
+    }
+    match (t.state.as_str(), t.finished) {
+        ("initializing", _) => ("Checking files…".into(), "text-muted"),
+        ("live", true) => (
+            format!("Seeding · ↑ {} · {} uploaded · {}", speed(t.up_mbps), fmt_bytes(t.uploaded_bytes), peers(t.peers)),
+            "text-muted",
+        ),
+        (_, true) => (format!("Downloaded · {} uploaded", fmt_bytes(t.uploaded_bytes)), "text-success"),
+        ("paused", false) => (format!("Paused · {pct:.0}% of {}", fmt_bytes(t.total_bytes)), "text-muted"),
+        _ if t.down_mbps < 0.01 && t.peers == 0 => (format!("{pct:.0}% · Looking for peers…"), "text-muted"),
+        _ => {
+            let left = t.total_bytes.saturating_sub(t.progress_bytes) as f64;
+            let bps = t.down_mbps * 1024.0 * 1024.0;
+            let eta = if bps > 1.0 { format!(" · {} left", fmt_eta((left / bps) as i64)) } else { String::new() };
+            (format!("{pct:.0}% · ↓ {}{eta} · {}", speed(t.down_mbps), peers(t.peers)), "text-muted")
+        }
+    }
+}
+
 #[component]
-fn TorrentRow(t: TorrentStatus, refresh: Callback<()>) -> impl IntoView {
+fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl IntoView {
     let toast = toasts();
     let playback = expect_context::<Playback>().0;
     let navigate = use_navigate();
-    let id = t.id;
-    let pct = if t.total_bytes > 0 { t.progress_bytes as f64 / t.total_bytes as f64 * 100.0 } else { 0.0 };
-    let paused = t.state == "paused";
+    let id = status.with_untracked(|t| t.id);
     let expanded = RwSignal::new(false);
     let confirm = RwSignal::new(false);
+    let opening = RwSignal::new(None::<usize>);
 
     let act = move |action: &'static str| {
         leptos::task::spawn_local(async move {
@@ -177,6 +225,7 @@ fn TorrentRow(t: TorrentStatus, refresh: Callback<()>) -> impl IntoView {
     };
     let play = Callback::new(move |file: usize| {
         let navigate = navigate.clone();
+        opening.set(Some(file));
         leptos::task::spawn_local(async move {
             match ipc::play_torrent_file(id, file).await {
                 Ok(s) => {
@@ -185,46 +234,82 @@ fn TorrentRow(t: TorrentStatus, refresh: Callback<()>) -> impl IntoView {
                 }
                 Err(e) => toast.error(e),
             }
+            opening.try_set(None);
         });
     });
 
-    let status = if let Some(e) = &t.error {
-        e.clone()
-    } else if t.finished {
-        format!("{} · ↑ {:.1} MB/s · {} uploaded · {} peers", pretty_state(&t.state), t.up_mbps, fmt_bytes(t.uploaded_bytes), t.peers)
-    } else {
-        format!("{:.0}% · ↓ {:.1} MB/s · ↑ {:.1} MB/s · {} peers", pct, t.down_mbps, t.up_mbps, t.peers)
+    let videos = Memo::new(move |_| status.with(|t| t.files.iter().filter(|f| f.is_video).cloned().collect::<Vec<_>>()));
+    let pct = move || status.with(|t| percent(t.progress_bytes, t.total_bytes));
+    let shape = Memo::new(move |_| videos.with(|v| (v.len(), v.first().map(|f| f.index))));
+    let state = Memo::new(move |_| status.with(|t| (t.state.clone(), t.finished, t.error.is_some())));
+    let bar = move || match state.get() {
+        (_, _, true) => "h-full rounded-full bg-danger transition-[width] duration-500",
+        (_, true, _) => "h-full rounded-full bg-success transition-[width] duration-500",
+        (s, _, _) if s == "paused" => "h-full rounded-full bg-active transition-[width] duration-500",
+        _ => "h-full rounded-full bg-accent transition-[width] duration-500",
     };
-    let subtitle = match t.episode {
-        Some(ep) => format!("Episode {} · {}", fmt_num(ep), fmt_bytes(t.total_bytes)),
-        None => fmt_bytes(t.total_bytes),
+    let subtitle = move || {
+        status.with(|t| match t.episode {
+            Some(ep) => format!("Episode {} · {}", fmt_num(ep), fmt_bytes(t.total_bytes)),
+            None => fmt_bytes(t.total_bytes),
+        })
     };
-    let videos: Vec<_> = t.files.iter().filter(|f| f.is_video).cloned().collect();
-    let first_video = videos.first().map(|f| f.index);
-    let multi = videos.len() > 1;
-    let has_error = t.error.is_some();
+    let name = move || status.with(|t| t.name.clone());
 
     view! {
         <div class="rounded-2xl bg-surface p-4 ring-1 ring-border">
             <div class="flex items-center gap-4">
                 <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-medium" title=t.name.clone()>{t.name.clone()}</p>
+                    <p class="truncate text-sm font-medium" title=name>{name}</p>
                     <p class="mt-0.5 text-xs text-faint">{subtitle}</p>
                     <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
-                        <div class=if t.finished { "h-full rounded-full bg-success" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
+                        <div class=bar style=move || format!("width:{:.1}%", pct())></div>
                     </div>
-                    <p class=if has_error { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
+                    {move || {
+                        let (text, class) = status.with(torrent_status);
+                        let title = text.clone();
+                        view! { <p class=format!("mt-1.5 truncate text-xs {class}") title=title>{text}</p> }
+                    }}
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
-                    {first_video.map(|f| view! {
-                        <button class=BTN_GHOST title="Play" on:click=move |_| if multi { expanded.update(|e| *e = !*e) } else { play.run(f) }>
-                            <Icon name="play" class="h-4 w-4"/>
-                        </button>
-                    })}
-                    <button class=BTN_GHOST title=if paused { "Resume" } else { "Pause" } on:click=move |_| act(if paused { "resume" } else { "pause" })>
-                        <Icon name=if paused { "play" } else { "pause" } class="h-4 w-4"/>
-                    </button>
-                    <button class=BTN_GHOST title="Remove" on:click=move |_| confirm.set(true)>
+                    {move || match shape.get() {
+                        (0, _) | (_, None) => None,
+                        (1, Some(f)) => Some(view! {
+                            <button class=BTN disabled=move || opening.get().is_some() on:click=move |_| play.run(f)>
+                                {move || if opening.get().is_some() {
+                                    view! { <Spinner class="h-3.5 w-3.5"/> }.into_any()
+                                } else {
+                                    view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
+                                }}
+                                {t("details.play")}
+                            </button>
+                        }.into_any()),
+                        (n, Some(_)) => Some(view! {
+                            <button class=BTN aria-expanded=move || expanded.get().to_string() on:click=move |_| expanded.update(|e| *e = !*e)>
+                                <Icon name="list" class="h-3.5 w-3.5"/>
+                                {format!("{n} episodes")}
+                                <span class=move || if expanded.get() { "rotate-180 transition-transform" } else { "transition-transform" }><Icon name="down" class="h-3.5 w-3.5"/></span>
+                            </button>
+                        }.into_any()),
+                    }}
+                    {move || {
+                        let (s, finished, error) = state.get();
+                        let (icon, label, action) = if error {
+                            ("refresh", "Retry", "resume")
+                        } else if s == "paused" {
+                            ("play", if finished { "Seed" } else { "Resume download" }, "resume")
+                        } else if finished {
+                            ("pause", "Stop seeding", "pause")
+                        } else {
+                            ("pause", "Pause download", "pause")
+                        };
+                        (s != "initializing").then(|| view! {
+                            <button class=BTN_GHOST title=label aria-label=label on:click=move |_| act(action)>
+                                <Icon name=icon class="h-4 w-4"/>
+                            </button>
+                        })
+                    }}
+                    <button class=BTN_GHOST title="Remove" aria-label="Remove" on:click=move |_| confirm.set(true)>
                         <Icon name="trash" class="h-4 w-4"/>
                     </button>
                 </div>
@@ -234,22 +319,42 @@ fn TorrentRow(t: TorrentStatus, refresh: Callback<()>) -> impl IntoView {
                     <span class="mr-auto text-muted">"Remove this torrent?"</span>
                     <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
                     <button class=BTN on:click=move |_| act("remove")>"Keep files"</button>
-                    <button class="inline-flex items-center rounded-pill bg-red-500/15 px-4 py-2 text-sm font-medium text-red-300 hover:bg-red-500/25" on:click=move |_| act("delete")>"Delete files"</button>
+                    <button class=BTN_DANGER on:click=move |_| act("delete")>"Delete files"</button>
                 </div>
             </Show>
-            <Show when=move || expanded.get()>
-                <div class="mt-3 flex flex-col gap-1 border-t border-border pt-3">
-                    {videos.iter().map(|f| {
-                        let idx = f.index;
-                        let p = if f.size > 0 { f.progress as f64 / f.size as f64 * 100.0 } else { 0.0 };
-                        view! {
-                            <button class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-hover" on:click=move |_| play.run(idx)>
-                                <Icon name="play" class="h-3.5 w-3.5 shrink-0 text-muted"/>
-                                <span class="min-w-0 flex-1 truncate">{f.name.clone()}</span>
-                                <span class="text-xs tabular-nums text-faint">{format!("{p:.0}%")}</span>
-                            </button>
+            <Show when=move || expanded.get() && videos.with(|v| v.len() > 1)>
+                <div class="mt-3 flex flex-col gap-0.5 border-t border-border pt-3">
+                    <For each=move || videos.get() key=|f| (f.index, f.progress, f.selected) let:f>
+                        {
+                            let idx = f.index;
+                            let p = percent(f.progress, f.size);
+                            let (label, class) = if !f.selected {
+                                ("Not downloaded".to_string(), "text-faint")
+                            } else if f.progress >= f.size {
+                                ("Downloaded".to_string(), "text-success")
+                            } else {
+                                (format!("{p:.0}%"), "text-muted")
+                            };
+                            let hint = if f.selected { "Play" } else { "Download and play" };
+                            view! {
+                                <button
+                                    class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-hover disabled:opacity-50"
+                                    title=hint
+                                    disabled=move || opening.get().is_some()
+                                    on:click=move |_| play.run(idx)
+                                >
+                                    {move || if opening.get() == Some(idx) {
+                                        view! { <Spinner class="h-3.5 w-3.5 shrink-0"/> }.into_any()
+                                    } else {
+                                        view! { <Icon name="play" class="h-3.5 w-3.5 shrink-0 text-muted"/> }.into_any()
+                                    }}
+                                    <span class="min-w-0 flex-1 truncate" title=f.name.clone()>{f.name.clone()}</span>
+                                    <span class="shrink-0 text-xs tabular-nums text-faint">{fmt_bytes(f.size)}</span>
+                                    <span class=format!("w-28 shrink-0 text-right text-xs tabular-nums {class}")>{label}</span>
+                                </button>
+                            }
                         }
-                    }).collect_view()}
+                    </For>
                 </div>
             </Show>
         </div>
@@ -387,7 +492,7 @@ fn ClientRow(t: ClientTorrent, refresh: Callback<()>) -> impl IntoView {
                     <span class="mr-auto text-muted">"Remove this torrent from the client?"</span>
                     <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
                     <button class=BTN on:click=move |_| act.run("remove")>"Keep files"</button>
-                    <button class="inline-flex items-center rounded-pill bg-red-500/15 px-4 py-2 text-sm font-medium text-red-300 hover:bg-red-500/25" on:click=move |_| act.run("delete")>"Delete files"</button>
+                    <button class=BTN_DANGER on:click=move |_| act.run("delete")>"Delete files"</button>
                 </div>
             </Show>
         </div>

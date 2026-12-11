@@ -169,6 +169,7 @@ pub async fn play_episode(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn play_torrent_file(app: AppHandle, state: State<'_, AppState>, torrent_id: usize, file: usize) -> Result<PlaybackSession> {
     let tags = state.store.torrent_tags().await?;
+    state.hub.torrents.select(torrent_id, file).await?;
     let h = state.hub.torrents.get(torrent_id)?;
     let hash = h.info_hash().as_string();
     let (media_id, episode) = tags.into_iter().find(|t| t.0 == hash).map(|t| (t.1, t.2)).unwrap_or((None, None));

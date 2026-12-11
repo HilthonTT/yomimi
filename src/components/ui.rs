@@ -113,6 +113,7 @@ pub fn Toggle(value: Signal<bool>, on_change: Callback<bool>) -> impl IntoView {
 
 pub const BTN: &str = "inline-flex shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-pill bg-raised px-4 py-2 text-sm font-medium text-text transition-colors duration-150 hover:bg-hover disabled:opacity-50";
 pub const BTN_PRIMARY: &str = "inline-flex shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-pill bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hi disabled:opacity-50";
+pub const BTN_DANGER: &str = "inline-flex shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-pill bg-danger/15 px-4 py-2 text-sm font-medium text-danger transition-colors duration-150 hover:bg-danger/25 disabled:opacity-50";
 pub const BTN_GHOST: &str = "inline-flex items-center justify-center gap-2 rounded-pill px-3 py-1.5 text-sm text-muted transition-colors duration-150 hover:bg-hover hover:text-text disabled:opacity-50";
 pub const INPUT: &str = "h-10 w-full rounded-xl border border-border bg-surface px-3.5 text-sm text-text placeholder:text-faint focus:border-accent focus:outline-none";
 pub const SELECT: &str = "h-10 rounded-xl border border-border bg-surface px-3 text-sm text-text focus:border-accent focus:outline-none";

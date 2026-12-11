@@ -358,6 +358,7 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
 fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let results = LocalResource::new(move || ipc::find_streams(media_id, episode));
     let starting = RwSignal::new(None::<String>);
+    let slow = RwSignal::new(false);
     let toast = toasts();
     let playback = expect_context::<Playback>().0;
     let navigate = use_navigate();
@@ -367,6 +368,16 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
         let navigate = navigate.clone();
         debrid_progress.set(None);
         starting.set(Some(c.url.clone()));
+        slow.set(false);
+        if c.kind != yomimi_core::StreamKind::Direct {
+            let url = c.url.clone();
+            leptos::task::spawn_local(async move {
+                gloo_timers::future::TimeoutFuture::new(4_000).await;
+                if starting.try_get_untracked().flatten().as_deref() == Some(url.as_str()) {
+                    slow.try_set(true);
+                }
+            });
+        }
         leptos::task::spawn_local(async move {
             match ipc::play_episode(media_id, episode, &c).await {
                 Ok(s) => {
@@ -375,7 +386,8 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                 }
                 Err(e) => toast.error(e),
             }
-            starting.set(None);
+            starting.try_set(None);
+            slow.try_set(false);
         });
     };
     let download = move |c: StreamCandidate| {
@@ -463,6 +475,12 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                         format!("{}: {} {:.0}%", p.service, p.status, p.progress * 100.0)
                                     }}
                                 </span>
+                            </div>
+                        })}
+                        {move || (slow.get() && starting.get().is_some() && debrid_progress.get().is_none()).then(|| view! {
+                            <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
+                                <Spinner class="h-3.5 w-3.5"/>
+                                <span class="min-w-0 flex-1">"Connecting to peers and fetching the torrent… less popular releases can take up to a minute."</span>
                             </div>
                         })}
                         {groups.into_iter().map(|g: StreamResults| {

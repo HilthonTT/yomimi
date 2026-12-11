@@ -147,17 +147,31 @@ impl TorrentEngine {
         handle.wait_until_initialized().await?;
         let files = managed_files(&handle)?;
         let file = pick_file(&files, file_hint, episode)?;
+        self.want(&handle, file).await?;
+        Ok(Added { file_name: files[file].name.clone(), handle, file })
+    }
+
+    pub async fn select(&self, id: usize, file: usize) -> anyhow::Result<()> {
+        let handle = self.get(id)?;
+        if matches!(handle.stats().state, TorrentStatsState::Error) {
+            self.session.unpause(&handle).await?;
+        }
+        handle.wait_until_initialized().await?;
+        self.want(&handle, file).await
+    }
+
+    async fn want(&self, handle: &Handle, file: usize) -> anyhow::Result<()> {
         if let Some(only) = handle.only_files()
             && !only.contains(&file)
         {
             let mut only: HashSet<usize> = only.into_iter().collect();
             only.insert(file);
-            self.session.update_only_files(&handle, &only).await?;
+            self.session.update_only_files(handle, &only).await?;
         }
         if matches!(handle.stats().state, TorrentStatsState::Paused) {
-            self.session.unpause(&handle).await?;
+            self.session.unpause(handle).await?;
         }
-        Ok(Added { file_name: files[file].name.clone(), handle, file })
+        Ok(())
     }
 
     async fn fetch_torrent(&self, url: &str) -> anyhow::Result<Source> {
@@ -280,6 +294,7 @@ fn state_name(state: &TorrentStatsState) -> &'static str {
 pub fn status(h: &Handle) -> TorrentStatus {
     let s = h.stats();
     let files = managed_files(h).unwrap_or_default();
+    let only = h.only_files();
     let live = s.live.as_ref();
     TorrentStatus {
         id: h.id(),
@@ -301,6 +316,7 @@ pub fn status(h: &Handle) -> TorrentStatus {
             .map(|(index, f)| TorrentFile {
                 index,
                 is_video: is_video(&f.name),
+                selected: only.as_ref().is_none_or(|o| o.contains(&index)),
                 progress: s.file_progress.get(index).copied().unwrap_or(0),
                 size: f.len,
                 name: f.name,

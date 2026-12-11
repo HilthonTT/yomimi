@@ -13,6 +13,7 @@ pub struct TorrentFile {
     pub size: u64,
     pub progress: u64,
     pub is_video: bool,
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
