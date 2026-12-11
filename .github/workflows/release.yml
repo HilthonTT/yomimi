@@ -77,18 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ github.ref_name }}
     steps:
-      - name: Add checksums and publish the release
-        run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
-          gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.body' > notes.md
-          {
-            echo
-            echo "### SHA-256 checksums"
-            echo
-            echo '```'
-            gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
-            echo '```'
-          } >> notes.md
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md --draft=false --latest
+      - uses: actions/checkout@v4
+      - name: Rename files, add checksums and publish
+        run: ./scripts/tidy-release.sh "${{ github.ref_name }}" "$GITHUB_REPOSITORY"

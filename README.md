@@ -11,6 +11,14 @@ torrents while they download, and reads manga with paged, double-page or long-st
 > yomimi includes a **built-in MangaDex source** that uses MangaDex's official API. Other sites come
 > through Lua extensions that you add yourself. Read the [disclaimer](DISCLAIMER.md).
 
+## Download
+
+| Windows | macOS | Linux |
+| --- | --- | --- |
+| [Installer (.exe)](https://github.com/HilthonTT/yomimi/releases/latest/download/yomimi-windows-x64-setup.exe) | [Apple Silicon](https://github.com/HilthonTT/yomimi/releases/latest/download/yomimi-macos-apple-silicon.dmg) · [Intel](https://github.com/HilthonTT/yomimi/releases/latest/download/yomimi-macos-intel.dmg) | [AppImage](https://github.com/HilthonTT/yomimi/releases/latest/download/yomimi-linux-x86_64.AppImage) · [.deb](https://github.com/HilthonTT/yomimi/releases/latest/download/yomimi-linux-amd64.deb) · [.rpm](https://github.com/HilthonTT/yomimi/releases/latest/download/yomimi-linux-x86_64.rpm) |
+
+These links always fetch the newest release. The builds are not code-signed yet; the [install guide](https://hilthontt.github.io/yomimi/docs/getting-started#install) explains the first-launch warning. Checksums are in the [release notes](https://github.com/HilthonTT/yomimi/releases/latest).
+
 ## Screenshots
 
 | | |

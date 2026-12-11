@@ -41,8 +41,8 @@ export interface Package {
 export const PACKAGES: Package[] = [
   { key: "windows-exe", os: "windows", label: "Installer (.exe)", pattern: /setup\.exe$/i },
   { key: "windows-msi", os: "windows", label: ".msi package", pattern: /\.msi$/i },
-  { key: "mac-arm", os: "mac", label: "Apple Silicon (.dmg)", pattern: /aarch64\.dmg$/i },
-  { key: "mac-intel", os: "mac", label: "Intel (.dmg)", pattern: /x64\.dmg$/i },
+  { key: "mac-arm", os: "mac", label: "Apple Silicon (.dmg)", pattern: /(apple-silicon|aarch64)\.dmg$/i },
+  { key: "mac-intel", os: "mac", label: "Intel (.dmg)", pattern: /(intel|x64)\.dmg$/i },
   { key: "linux-appimage", os: "linux", label: "AppImage", pattern: /\.AppImage$/i },
   { key: "linux-deb", os: "linux", label: ".deb (Debian, Ubuntu)", pattern: /\.deb$/i },
   { key: "linux-rpm", os: "linux", label: ".rpm (Fedora, openSUSE)", pattern: /\.rpm$/i },

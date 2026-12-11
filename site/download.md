@@ -22,15 +22,15 @@ When a release includes SHA-256 checksums, they're linked in the table above. Co
 ::: code-group
 
 ```sh [Linux]
-sha256sum yomimi_*.AppImage
+sha256sum yomimi-linux-x86_64.AppImage
 ```
 
 ```sh [macOS]
-shasum -a 256 yomimi_*.dmg
+shasum -a 256 yomimi-macos-*.dmg
 ```
 
 ```powershell [Windows]
-Get-FileHash .\yomimi_*-setup.exe -Algorithm SHA256
+Get-FileHash .\yomimi-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 :::

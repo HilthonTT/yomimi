@@ -17,15 +17,15 @@ Get the file for your system from the [download page](/download). Releases are p
 
 | System | Files | Requirements |
 | --- | --- | --- |
-| Windows | `.exe` installer, `.msi` package | Windows 10 or 11, 64-bit |
-| macOS | `.dmg` for Apple Silicon (`aarch64`) and Intel (`x64`) | macOS 11 or later |
-| Linux | `.AppImage`, `.deb`, `.rpm` | x86_64 |
+| Windows | `yomimi-windows-x64-setup.exe` (or `yomimi-windows-x64.msi`) | Windows 10 or 11, 64-bit |
+| macOS | `yomimi-macos-apple-silicon.dmg` or `yomimi-macos-intel.dmg` | macOS 11 or later |
+| Linux | `yomimi-linux-x86_64.AppImage`, `yomimi-linux-amd64.deb` or `yomimi-linux-x86_64.rpm` | x86_64 |
 
 The builds are not code-signed yet, so Windows and macOS warn you the first time you open yomimi. The steps below get past that warning. The code and the [release workflow](https://github.com/HilthonTT/yomimi/blob/main/.github/workflows/release.yml) that builds them are public.
 
 ### Windows
 
-1. Run the `.exe` installer, or the `.msi` if you prefer Windows Installer packages.
+1. Run `yomimi-windows-x64-setup.exe`, or the `.msi` if you prefer Windows Installer packages.
 2. If Microsoft Defender SmartScreen shows **Windows protected your PC**, click **More info**, then **Run anyway**.
 3. Start yomimi from the Start menu.
 
@@ -33,7 +33,7 @@ yomimi uses the Microsoft Edge WebView2 runtime, which is already part of Window
 
 ### macOS
 
-1. Open the `.dmg` that matches your Mac: `aarch64` for Apple Silicon (M1 and later), `x64` for Intel.
+1. Open the `.dmg` that matches your Mac: `apple-silicon` for M1 and later, `intel` for older Macs. **Apple menu → About This Mac** shows which chip you have.
 2. Drag **yomimi** into **Applications**.
 3. Open yomimi. macOS refuses the first time because the app isn't notarised.
 4. Open **System Settings → Privacy & Security**, scroll to the message about yomimi and click **Open Anyway**. Confirm with your password.
@@ -51,16 +51,16 @@ Pick one package:
 ::: code-group
 
 ```sh [AppImage]
-chmod +x yomimi_*.AppImage
-./yomimi_*.AppImage
+chmod +x yomimi-linux-x86_64.AppImage
+./yomimi-linux-x86_64.AppImage
 ```
 
 ```sh [Debian, Ubuntu]
-sudo apt install ./yomimi_*.deb
+sudo apt install ./yomimi-linux-amd64.deb
 ```
 
 ```sh [Fedora, openSUSE]
-sudo dnf install ./yomimi-*.rpm
+sudo dnf install ./yomimi-linux-x86_64.rpm
 ```
 
 :::

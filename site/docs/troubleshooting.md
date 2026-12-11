@@ -25,7 +25,7 @@ xattr -dr com.apple.quarantine /Applications/yomimi.app
 
 ### The AppImage doesn't start {#the-appimage-doesn-t-start}
 
-- Make sure it's executable: `chmod +x yomimi_*.AppImage`.
+- Make sure it's executable: `chmod +x yomimi-linux-x86_64.AppImage`.
 - AppImages need FUSE 2. If you see an error about `libfuse.so.2`, install it: `sudo apt install libfuse2` on Ubuntu 22.04 and Debian, or `libfuse2t64` on Ubuntu 24.04 and later.
 - Or install the `.deb` or `.rpm` package instead.
 
