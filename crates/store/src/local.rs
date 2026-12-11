@@ -124,6 +124,17 @@ impl Store {
         Ok(rows.iter().map(local_file).collect())
     }
 
+    pub async fn local_series_files(&self, kind: MediaKind, series_key: &str) -> anyhow::Result<Vec<LocalFile>> {
+        let rows = sqlx::query(&format!(
+            "SELECT {COLUMNS} FROM local_files WHERE kind = ? AND series_key = ? ORDER BY volume, unit, path"
+        ))
+        .bind(kind.as_str())
+        .bind(series_key)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.iter().map(local_file).collect())
+    }
+
     pub async fn local_episode(&self, media_id: i64, unit: f64) -> anyhow::Result<Option<LocalFile>> {
         let row = sqlx::query(&format!(
             "SELECT {COLUMNS} FROM local_files WHERE media_id = ? AND unit = ? ORDER BY size DESC LIMIT 1"

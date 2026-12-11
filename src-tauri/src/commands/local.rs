@@ -235,8 +235,16 @@ pub async fn open_local_in(
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn local_chapters(state: State<'_, AppState>, media_id: i64) -> Result<Vec<Chapter>> {
-    let files = state.store.local_files_for(media_id).await?;
-    Ok(files
+    Ok(chapters_of(state.store.local_files_for(media_id).await?))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn local_series_chapters(state: State<'_, AppState>, series_key: String) -> Result<Vec<Chapter>> {
+    Ok(chapters_of(state.store.local_series_files(MediaKind::Manga, &series_key).await?))
+}
+
+fn chapters_of(files: Vec<LocalFile>) -> Vec<Chapter> {
+    files
         .into_iter()
         .filter_map(|f| {
             let number = f.unit.or(f.volume)?;
@@ -251,5 +259,5 @@ pub async fn local_chapters(state: State<'_, AppState>, media_id: i64) -> Result
                 language: None,
             })
         })
-        .collect())
+        .collect()
 }

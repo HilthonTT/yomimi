@@ -164,6 +164,7 @@ pub fn run() {
             commands::local::match_local_series,
             commands::local::play_local_episode,
             commands::local::local_chapters,
+            commands::local::local_series_chapters,
             commands::auth::auth_state,
             commands::auth::anilist_login,
             commands::auth::anilist_pin_url,

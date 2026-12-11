@@ -572,6 +572,10 @@ pub async fn local_chapters(media_id: i64) -> Result<Vec<Chapter>, String> {
     call("local_chapters", &json!({ "media_id": media_id })).await
 }
 
+pub async fn local_series_chapters(series_key: &str) -> Result<Vec<Chapter>, String> {
+    call("local_series_chapters", &json!({ "series_key": series_key })).await
+}
+
 pub async fn choose_folder() -> Result<Option<String>, String> {
     call0("choose_folder").await
 }

@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use yomimi_core::{LocalSeries, MediaKind, MediaSummary, ScanProgress};
 
-use crate::app::{AppSettings, LocalVersion};
+use crate::app::{AppSettings, LocalVersion, ReaderCtx, ReaderState};
 use crate::components::card::MediaCard;
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
@@ -255,6 +255,38 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
     let results = RwSignal::new(None::<Vec<MediaSummary>>);
     let kind = series.kind;
     let key = series.series_key.clone();
+    let reader = expect_context::<ReaderCtx>().0;
+    let navigate = use_navigate();
+    let opening = RwSignal::new(false);
+    let read = {
+        let key = key.clone();
+        let title = series.title.clone();
+        move |_| {
+            let key = key.clone();
+            let title = title.clone();
+            let navigate = navigate.clone();
+            opening.set(true);
+            leptos::task::spawn_local(async move {
+                match ipc::local_series_chapters(&key).await {
+                    Ok(chapters) if chapters.is_empty() => toast.error("No readable chapters in this series."),
+                    Ok(chapters) => {
+                        reader.set(Some(ReaderState {
+                            media_id: None,
+                            title,
+                            source_id: "local".into(),
+                            chapters,
+                            index: 0,
+                            start_page: None,
+                            autoscroll: false,
+                        }));
+                        navigate("/read", Default::default());
+                    }
+                    Err(e) => toast.error(e),
+                }
+                opening.try_set(false);
+            });
+        }
+    };
     let search = move || {
         let q = query.get_untracked();
         results.set(None);
@@ -281,6 +313,11 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
                     <p class="truncate text-sm">{series.title.clone()}</p>
                     <p class="text-xs text-faint">{format!("{} file{}", series.files, if series.files == 1 { "" } else { "s" })}</p>
                 </div>
+                {(kind == MediaKind::Manga).then(|| view! {
+                    <button class=BTN disabled=move || opening.get() on:click=read>
+                        <Icon name="book" class="h-4 w-4"/>{t("action.read")}
+                    </button>
+                })}
                 <button class=BTN_GHOST on:click=move |_| {
                     open.update(|o| *o = !*o);
                     if open.get_untracked() && results.get_untracked().is_none() {

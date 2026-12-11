@@ -352,6 +352,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::local::local_chapters(app.state(), media_id).await)
         }
+        "local_series_chapters" => {
+            #[derive(Deserialize)]
+            struct A { series_key: String }
+            let A { series_key } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::local::local_series_chapters(app.state(), series_key).await)
+        }
         "auth_state" => to_json(crate::commands::auth::auth_state(app.state()).await),
         "anilist_login" => Err(HOST_ONLY.into()),
         "anilist_pin_url" => to_json(crate::commands::auth::anilist_pin_url(app.state()).await),
