@@ -94,10 +94,11 @@ pub fn PageHeader(
 }
 
 #[component]
-pub fn Toggle(value: Signal<bool>, on_change: Callback<bool>) -> impl IntoView {
+pub fn Toggle(value: Signal<bool>, on_change: Callback<bool>, #[prop(optional, into)] label: Option<String>) -> impl IntoView {
     view! {
         <button
             role="switch"
+            aria-label=label
             aria-checked=move || value.get().to_string()
             class=move || if value.get() {
                 "relative h-6 w-11 shrink-0 rounded-pill bg-accent transition-colors duration-150"

@@ -109,6 +109,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
     let panel = RwSignal::new(false);
     let menu = RwSignal::new(false);
     let fullscreen = RwSignal::new(false);
+    crate::util::track_fullscreen(fullscreen);
     let scroller = NodeRef::<html::Div>::new();
     let toc_list = NodeRef::<html::Nav>::new();
 

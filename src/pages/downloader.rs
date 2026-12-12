@@ -38,7 +38,8 @@ pub fn Downloader() -> impl IntoView {
     let url_error = RwSignal::new(None::<String>);
     let source = RwSignal::new(None::<String>);
     let query = RwSignal::new(String::new());
-    let results = RwSignal::new(None::<Result<Vec<SourceEntry>, String>>);
+    let results = RwSignal::new(None::<(String, Result<Vec<SourceEntry>, String>)>);
+    let search_seq = StoredValue::new(0u32);
     let searching = RwSignal::new(false);
     let picked = RwSignal::new(None::<Picked>);
     let saved = RwSignal::new(Vec::<Bookmark>::new());
@@ -110,10 +111,16 @@ pub fn Downloader() -> impl IntoView {
         if q.trim().is_empty() {
             return;
         }
+        search_seq.update_value(|n| *n += 1);
+        let request = search_seq.get_value();
         searching.set(true);
+        results.set(None);
         leptos::task::spawn_local(async move {
-            results.set(Some(ipc::source_search(&src, q.trim()).await));
-            searching.set(false);
+            let found = ipc::source_search(&src, q.trim()).await;
+            if search_seq.get_value() == request {
+                results.set(Some((src, found)));
+                searching.set(false);
+            }
         });
     };
 
@@ -148,7 +155,12 @@ pub fn Downloader() -> impl IntoView {
                         }.into_any(),
                         Some(Ok(list)) => view! {
                             <div class="flex flex-wrap gap-2">
-                                <select class=SELECT on:change=move |e| { source.set(Some(event_target_value(&e))); results.set(None); }>
+                                <select class=SELECT on:change=move |e| {
+                                    source.set(Some(event_target_value(&e)));
+                                    search_seq.update_value(|n| *n += 1);
+                                    results.set(None);
+                                    searching.set(false);
+                                }>
                                     {list.into_iter().map(|s| {
                                         let id = s.id.clone();
                                         view! { <option value=s.id.clone() selected=move || source.get().as_deref() == Some(id.as_str())>{s.name}</option> }
@@ -166,17 +178,17 @@ pub fn Downloader() -> impl IntoView {
                     {move || match results.get() {
                         None if searching.get() => view! { <Loading/> }.into_any(),
                         None => ().into_any(),
-                        Some(Err(e)) => view! { <p class="mt-3 text-sm text-danger">{e}</p> }.into_any(),
-                        Some(Ok(found)) if found.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results on this source."</p> }.into_any(),
-                        Some(Ok(found)) => view! {
+                        Some((_, Err(e))) => view! { <p class="mt-3 text-sm text-danger">{format!("Search failed: {e}")}</p> }.into_any(),
+                        Some((_, Ok(found))) if found.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results on this source. Try a shorter title, or the title in another language."</p> }.into_any(),
+                        Some((src, Ok(found))) => view! {
                             <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
                                 {found.into_iter().take(24).map(|e| {
                                     let e2 = e.clone();
+                                    let src = src.clone();
                                     view! {
                                         <button class="group flex flex-col gap-2 text-left" on:click=move |_| {
-                                            let Some(src) = source.get_untracked() else { return };
                                             let name = source_name(&src);
-                                            picked.set(Some(Picked { source_id: src, source_name: name, entry: e2.clone(), preselect: None }));
+                                            picked.set(Some(Picked { source_id: src.clone(), source_name: name, entry: e2.clone(), preselect: None }));
                                         }>
                                             <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
                                                 {e.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
@@ -222,8 +234,8 @@ pub fn Downloader() -> impl IntoView {
                                             <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{b.entry.title.clone()}</span>
                                             <span class="-mt-1.5 truncate text-[11px] text-faint">{b.source_name.clone()}</span>
                                         </button>
-                                        <button class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100"
-                                            title="Remove bookmark"
+                                        <button class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                                            title="Remove bookmark" aria-label="Remove bookmark"
                                             on:click=move |_| {
                                                 let (s, e) = (source_id.clone(), entry_id.clone());
                                                 leptos::task::spawn_local(async move {
@@ -593,16 +605,20 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                                 <input type="number" min="1" max=MAX_PAGE_CONCURRENCY.to_string() class=format!("{INPUT} w-20")
                                     prop:value=move || opts.with(|o| o.page_concurrency.to_string())
                                     on:change=move |e| {
-                                        let v = event_target_value(&e).parse::<u8>().unwrap_or(6).clamp(1, MAX_PAGE_CONCURRENCY);
-                                        set_opts(Box::new(move |o| o.page_concurrency = v))
+                                        match event_target_value(&e).trim().parse::<u8>() {
+                                            Ok(v) if (1..=MAX_PAGE_CONCURRENCY).contains(&v) => set_opts(Box::new(move |o| o.page_concurrency = v)),
+                                            _ => crate::pages::settings::reject_input(&e, opts.with_untracked(|o| o.page_concurrency.to_string()), &format!("Enter a whole number from 1 to {MAX_PAGE_CONCURRENCY}.")),
+                                        }
                                     }/>
                             </OptionRow>
                             <OptionRow label="Retries per page" hint="With a growing pause between tries">
                                 <input type="number" min="0" max=MAX_RETRIES.to_string() class=format!("{INPUT} w-20")
                                     prop:value=move || opts.with(|o| o.retries.to_string())
                                     on:change=move |e| {
-                                        let v = event_target_value(&e).parse::<u8>().unwrap_or(3).min(MAX_RETRIES);
-                                        set_opts(Box::new(move |o| o.retries = v))
+                                        match event_target_value(&e).trim().parse::<u8>() {
+                                            Ok(v) if v <= MAX_RETRIES => set_opts(Box::new(move |o| o.retries = v)),
+                                            _ => crate::pages::settings::reject_input(&e, opts.with_untracked(|o| o.retries.to_string()), &format!("Enter a whole number from 0 to {MAX_RETRIES}.")),
+                                        }
                                     }/>
                             </OptionRow>
                             <p class="text-xs text-faint">"How many files download at once is set in Settings → Downloads."</p>

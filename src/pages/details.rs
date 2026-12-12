@@ -25,7 +25,8 @@ pub fn Details() -> impl IntoView {
     view! {
         {move || match data.get() {
             None => view! { <Loading/> }.into_any(),
-            Some(Err(e)) => view! { <ErrorBox message=e retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+            Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load this title: {e}") retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+            Some(Ok(d)) if d.summary.id != id() => view! { <Loading/> }.into_any(),
             Some(Ok(d)) => view! { <DetailsView details=d/> }.into_any(),
         }}
     }
@@ -132,7 +133,12 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
             ipc::auto_rules().await.ok()?.into_iter().find(|r| r.rule.media_id == media_id).map(|r| r.rule)
         }
     });
+    let rule_busy = RwSignal::new(false);
     let toggle_rule = move |_| {
+        if rule_busy.get_untracked() {
+            return;
+        }
+        rule_busy.set(true);
         let current = rule.get_untracked().flatten();
         let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
         leptos::task::spawn_local(async move {
@@ -150,6 +156,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                 }
                 Err(e) => toast.error(e),
             }
+            rule_busy.set(false);
         });
     };
 
@@ -171,11 +178,34 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
             apply(Box::pin(async move { ipc::set_status(media_id, s, None).await.map(Some) }));
         }
     };
+    let pending = RwSignal::new(None::<f64>);
+    let step_seq = StoredValue::new(0u32);
     let step = move |delta: f64| {
-        let current = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
+        let current = pending.get_untracked().or_else(|| entry.get_untracked().map(|e| e.progress)).unwrap_or(0.0);
         let next = (current + delta).max(0.0);
         let next = total.map(|t| next.min(t as f64)).unwrap_or(next);
-        apply(Box::pin(async move { ipc::set_progress(media_id, next).await.map(Some) }));
+        pending.set(Some(next));
+        step_seq.update_value(|n| *n += 1);
+        let n = step_seq.get_value();
+        set_timeout(
+            move || {
+                if step_seq.get_value() != n {
+                    return;
+                }
+                leptos::task::spawn_local(async move {
+                    let res = ipc::set_progress(media_id, next).await;
+                    if step_seq.get_value() != n {
+                        return;
+                    }
+                    match res {
+                        Ok(e) => entry.set(Some(e)),
+                        Err(err) => toast.error(format!("Couldn't save your progress: {err}")),
+                    }
+                    pending.set(None);
+                });
+            },
+            std::time::Duration::from_millis(400),
+        );
     };
     let unit = if kind == MediaKind::Anime { "Ep" } else { "Ch" };
 
@@ -195,14 +225,14 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                         <option value="REMOVE">{t("details.remove")}</option>
                     </select>
                     <div class="flex items-center gap-1 rounded-pill bg-surface p-1">
-                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" on:click=move |_| step(-1.0)>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" title="One less" aria-label="One less" on:click=move |_| step(-1.0)>
                             <Icon name="minus" class="h-4 w-4"/>
                         </button>
                         <span class="min-w-20 px-2 text-center text-sm tabular-nums">
-                            {format!("{unit} {}", fmt_num(e.progress))}
+                            {move || format!("{unit} {}", fmt_num(pending.get().unwrap_or(e.progress)))}
                             {total.map(|t| format!(" / {t}"))}
                         </span>
-                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" on:click=move |_| step(1.0)>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" title="One more" aria-label="One more" on:click=move |_| step(1.0)>
                             <Icon name="plus" class="h-4 w-4"/>
                         </button>
                     </div>
@@ -210,7 +240,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                 }.into_any(),
             }}
             {airing.then(|| view! {
-                <button class=BTN_GHOST title="Download new episodes as they air" on:click=toggle_rule>
+                <button class=BTN_GHOST title="Download new episodes as they air" disabled=move || rule_busy.get() on:click=toggle_rule>
                     {move || if rule.get().flatten().is_some() {
                         view! { <Icon name="check" class="h-4 w-4 text-accent-fg"/>"Auto-downloading" }.into_any()
                     } else {
@@ -641,6 +671,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let links = LocalResource::new(move || ipc::source_links(media_id));
     let source = RwSignal::new(None::<String>);
     let link = RwSignal::new(None::<SourceLink>);
+    let picked_links = StoredValue::new(std::collections::HashMap::<String, SourceLink>::new());
     let rematch = RwSignal::new(false);
     let newest_first = RwSignal::new(true);
     let downloaded = LocalResource::new(move || ipc::downloaded_chapters(media_id));
@@ -695,7 +726,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             }
             return;
         }
-        let l = links.get().and_then(|r| r.ok()).and_then(|ls| ls.into_iter().find(|l| l.source_id == src));
+        let saved = links.get().and_then(|r| r.ok()).and_then(|ls| ls.into_iter().find(|l| l.source_id == src));
+        let l = picked_links.with_value(|m| m.get(&src).cloned()).or(saved);
         if link.get_untracked() != l {
             link.set(l);
         }
@@ -730,17 +762,18 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let pick_match = move |e: SourceEntry| {
         let Some(src) = source.get_untracked() else { return };
         let l = SourceLink { media_id, source_id: src, entry_id: e.id, entry_title: e.title };
-        let l2 = l.clone();
         leptos::task::spawn_local(async move {
-            match ipc::link_source(&l2).await {
+            match ipc::link_source(&l).await {
                 Ok(()) => {
-                    link.set(Some(l2));
+                    picked_links.update_value(|m| {
+                        m.insert(l.source_id.clone(), l.clone());
+                    });
+                    link.set(Some(l));
                     rematch.set(false);
                 }
-                Err(e) => toast.error(e),
+                Err(e) => toast.error(format!("Couldn't save the match: {e}")),
             }
         });
-        let _ = l;
     };
 
     let open_chapter = {
@@ -769,6 +802,11 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
 
     let selecting = RwSignal::new(false);
     let selected = RwSignal::new(std::collections::BTreeSet::<usize>::new());
+    Effect::new(move |_| {
+        link.track();
+        selected.set(Default::default());
+        selecting.set(false);
+    });
     let all_chapters = move || chapters.get().and_then(|r| r.ok()).flatten().unwrap_or_default();
     let resume_index = move |all: &[Chapter]| {
         let progress = entry.get().map(|e| e.progress).unwrap_or(0.0);
@@ -942,7 +980,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             {move || match sources.get() {
                 None => view! { <Loading/> }.into_any(),
                 Some(Ok(s)) if s.is_empty() && !has_local() => view! { <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("details.no_sources")}</p> }.into_any(),
-                Some(Err(e)) => view! { <ErrorBox message=e/> }.into_any(),
+                Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your manga sources: {e}") retry=Callback::new(move |_| sources.refetch())/> }.into_any(),
                 Some(Ok(_)) => ().into_any(),
             }}
 

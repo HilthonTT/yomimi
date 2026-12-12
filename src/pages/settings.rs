@@ -27,15 +27,45 @@ enum Section {
 
 /// Applies a change to the settings and persists it.
 pub(crate) fn update_settings(f: impl FnOnce(&mut Settings) + 'static) {
+    update_settings_then(f, || {});
+}
+
+thread_local! {
+    static SAVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DIRTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static AFTER_SAVE: std::cell::RefCell<Vec<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn update_settings_then(f: impl FnOnce(&mut Settings) + 'static, done: impl FnOnce() + 'static) {
     let ctx = expect_context::<AppSettings>().0;
     let toast = toasts();
     let Some(mut s) = ctx.get_untracked() else { return };
     f(&mut s);
-    ctx.set(Some(s.clone()));
+    ctx.set(Some(s));
+    DIRTY.set(true);
+    AFTER_SAVE.with_borrow_mut(|v| v.push(Box::new(done)));
+    if SAVING.replace(true) {
+        return;
+    }
     leptos::task::spawn_local(async move {
-        match ipc::save_settings(&s).await {
-            Ok(saved) => ctx.set(Some(saved)),
-            Err(e) => toast.error(e),
+        while DIRTY.replace(false) {
+            let Some(s) = ctx.get_untracked() else { break };
+            match ipc::save_settings(&s).await {
+                Ok(saved) if !DIRTY.get() => ctx.set(Some(saved)),
+                Ok(_) => {}
+                Err(e) => {
+                    toast.error(format!("Couldn't save your settings: {e}"));
+                    if !DIRTY.get()
+                        && let Ok(stored) = ipc::get_settings().await
+                    {
+                        ctx.set(Some(stored));
+                    }
+                }
+            }
+        }
+        SAVING.set(false);
+        for done in AFTER_SAVE.with_borrow_mut(std::mem::take) {
+            done();
         }
     });
 }
@@ -130,8 +160,8 @@ fn Row(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<String>
 #[component]
 fn SwitchRow(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<String>, value: Signal<bool>, set: fn(&mut Settings, bool)) -> impl IntoView {
     view! {
-        <Row label=label hint=hint.unwrap_or_default()>
-            <Toggle value=value on_change=Callback::new(move |v| update_settings(move |s| set(s, v)))/>
+        <Row label=label.clone() hint=hint.unwrap_or_default()>
+            <Toggle value=value label=label on_change=Callback::new(move |v| update_settings(move |s| set(s, v)))/>
         </Row>
     }
 }
@@ -411,14 +441,26 @@ fn MalCard() -> impl IntoView {
 
 // ---- playback & torrents -----------------------------------------------------------------
 
+pub(crate) fn reject_input(e: &leptos::ev::Event, keep: String, why: &str) {
+    toasts().error(why.to_string());
+    event_target::<web_sys::HtmlInputElement>(e).set_value(&keep);
+}
+
 fn ratio_input() -> impl IntoView {
     let value = setting(|s| s.seed_ratio_limit);
     view! {
         <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" step="0.1" placeholder="No limit"
             prop:value=move || value.get().map(|v| v.to_string()).unwrap_or_default()
             on:change=move |e| {
-                let v = event_target_value(&e).trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
-                update_settings(move |s| s.seed_ratio_limit = v);
+                let text = event_target_value(&e);
+                if text.trim().is_empty() {
+                    update_settings(|s| s.seed_ratio_limit = None);
+                    return;
+                }
+                match text.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0) {
+                    Some(v) => update_settings(move |s| s.seed_ratio_limit = Some(v)),
+                    None => reject_input(&e, value.get_untracked().map(|v| v.to_string()).unwrap_or_default(), "Enter a ratio above 0, like 1.5, or leave it empty for no limit."),
+                }
             }/>
         <span class="text-xs text-faint">"× size"</span>
     }
@@ -429,8 +471,15 @@ fn limit_input(value: Signal<Option<u32>>, set: fn(&mut Settings, Option<u32>)) 
         <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" placeholder="Unlimited"
             prop:value=move || value.get().map(|v| v.to_string()).unwrap_or_default()
             on:change=move |e| {
-                let v = event_target_value(&e).trim().parse::<u32>().ok().filter(|v| *v > 0);
-                update_settings(move |s| set(s, v));
+                let text = event_target_value(&e);
+                if text.trim().is_empty() {
+                    update_settings(move |s| set(s, None));
+                    return;
+                }
+                match text.trim().parse::<u32>().ok().filter(|v| *v > 0) {
+                    Some(v) => update_settings(move |s| set(s, Some(v))),
+                    None => reject_input(&e, value.get_untracked().map(|v| v.to_string()).unwrap_or_default(), "Enter a speed in KB/s above 0, or leave it empty for no limit."),
+                }
             }/>
         <span class="text-xs text-faint">"KB/s"</span>
     }
@@ -502,7 +551,11 @@ fn PlaybackSection() -> impl IntoView {
             <SwitchRow label="Keep files after watching" hint="Off removes a torrent's files once you finish the episode." value=setting(|s| s.keep_torrents_after_watch) set=|s, v| s.keep_torrents_after_watch = v/>
             <Row label="Download limit">{limit_input(setting(|s| s.download_limit_kbps), |s, v| s.download_limit_kbps = v)}</Row>
             <Row label="Upload limit">{limit_input(setting(|s| s.upload_limit_kbps), |s, v| s.upload_limit_kbps = v)}</Row>
-            <Row label="Download folder" hint=Signal::derive(move || setting(|s| s.download_dir.clone()).get().unwrap_or_else(|| "Default (inside the app data folder)".into())).get_untracked()>
+            <Row label="Download folder">
+                {move || {
+                    let dir = setting(|s| s.download_dir.clone()).get().unwrap_or_else(|| "Default (inside the app data folder)".into());
+                    view! { <span class="max-w-xs truncate text-xs text-faint" title=dir.clone()>{dir.clone()}</span> }
+                }}
                 <button class=BTN on:click=choose_dir><Icon name="folder" class="h-4 w-4"/>"Change"</button>
             </Row>
         </Card>
@@ -646,7 +699,12 @@ fn ExternalPlayerCard() -> impl IntoView {
             <Show when=move || kind.get() == "mpc-hc">
                 <Row label="Web interface port" hint="Turn on Options → Player → Web Interface in MPC-HC so yomimi can read your progress.">
                     <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.external_player.mpc_port).get().to_string()
-                        on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(13579); update_settings(move |s| s.external_player.mpc_port = v) }/>
+                        on:change=move |e| {
+                            match event_target_value(&e).trim().parse::<u16>() {
+                                Ok(v) if v > 0 => update_settings(move |s| s.external_player.mpc_port = v),
+                                _ => reject_input(&e, setting(|s| s.external_player.mpc_port).get_untracked().to_string(), "Enter the port number shown in MPC-HC's Web Interface settings (1 to 65535)."),
+                            }
+                        }/>
                 </Row>
             </Show>
         </Card>
@@ -735,10 +793,19 @@ fn DebridCard() -> impl IntoView {
             saving.set(false);
         });
     };
+    let confirm_forget = RwSignal::new(false);
     let forget = move |_| {
+        if !confirm_forget.get_untracked() {
+            confirm_forget.set(true);
+            return;
+        }
+        confirm_forget.set(false);
         let p = provider.get_untracked();
         leptos::task::spawn_local(async move {
-            let _ = ipc::debrid_clear_key(&p).await;
+            match ipc::debrid_clear_key(&p).await {
+                Ok(_) => toast.info("API key removed."),
+                Err(e) => toast.error(format!("Couldn't remove the API key: {e}")),
+            }
             account.refetch();
         });
     };
@@ -761,12 +828,12 @@ fn DebridCard() -> impl IntoView {
                     Some(Ok(Some(a))) => view! {
                         <Row label="Account" hint=format!("{}{}", if a.premium { "Premium" } else { "Not premium: most features won't work" }, a.expires.map(|e| format!(" · until {e}")).unwrap_or_default())>
                             <span class="text-sm text-muted">{a.username}</span>
-                            <button class=BTN_GHOST on:click=forget>"Remove key"</button>
+                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { "Click again to remove" } else { "Remove key" }}</button>
                         </Row>
                     }.into_any(),
                     Some(Err(e)) => view! {
                         <Row label="Account" hint=e>
-                            <button class=BTN_GHOST on:click=forget>"Remove key"</button>
+                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { "Click again to remove" } else { "Remove key" }}</button>
                         </Row>
                     }.into_any(),
                     _ => view! {
@@ -833,8 +900,7 @@ fn RemoteSection() -> impl IntoView {
         });
     };
     let set_enabled = Callback::new(move |v: bool| {
-        update_settings(move |s| s.remote.enabled = v);
-        set_timeout(move || status.refetch(), std::time::Duration::from_millis(600));
+        update_settings_then(move |s| s.remote.enabled = v, move || status.refetch());
     });
     view! {
         <Card title="Remote access" hint="Use yomimi from a phone, tablet or another computer on the same network, in any browser. Everything still runs on this computer, which has to stay on.">
@@ -849,9 +915,10 @@ fn RemoteSection() -> impl IntoView {
             <Row label="Port" hint="Change it if something else on this computer already uses it.">
                 <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.remote.port).get().to_string()
                     on:change=move |e| {
-                        let v = event_target_value(&e).parse().unwrap_or(43210);
-                        update_settings(move |s| s.remote.port = v);
-                        set_timeout(move || status.refetch(), std::time::Duration::from_millis(600));
+                        match event_target_value(&e).trim().parse::<u16>() {
+                            Ok(v) if v >= 1024 => update_settings_then(move |s| s.remote.port = v, move || status.refetch()),
+                            _ => reject_input(&e, setting(|s| s.remote.port).get_untracked().to_string(), "Pick a port between 1024 and 65535."),
+                        }
                     }/>
             </Row>
             {move || status.get().and_then(|r| r.ok()).map(|s| {
@@ -955,8 +1022,10 @@ fn DownloadsSection() -> impl IntoView {
             <input type="number" min=min.to_string() max=max.to_string() class=format!("{INPUT} w-20")
                 prop:value=move || value.get().to_string()
                 on:change=move |e| {
-                    let v = event_target_value(&e).parse::<u8>().unwrap_or(min).clamp(min, max);
-                    update_settings(move |s| set(s, v))
+                    match event_target_value(&e).trim().parse::<u8>() {
+                        Ok(v) if (min..=max).contains(&v) => update_settings(move |s| set(s, v)),
+                        _ => reject_input(&e, value.get_untracked().to_string(), &format!("Enter a whole number from {min} to {max}.")),
+                    }
                 }/>
         }
     };
@@ -1040,22 +1109,29 @@ fn DownloadsSection() -> impl IntoView {
 fn PostCommandCard() -> impl IntoView {
     let toast = toasts();
     let command = RwSignal::new(String::new());
+    let touched = StoredValue::new(false);
     leptos::task::spawn_local(async move {
-        if let Ok(c) = ipc::post_download_command().await {
+        if let Ok(c) = ipc::post_download_command().await
+            && !touched.get_value()
+        {
             command.set(c);
         }
     });
     let save = move |v: String| {
         leptos::task::spawn_local(async move {
             match ipc::set_post_download_command(&v).await {
-                Ok(()) => command.set(v.trim().to_string()),
-                Err(e) => toast.error(e),
+                Ok(()) => {
+                    command.set(v.trim().to_string());
+                    toast.info(if v.trim().is_empty() { "No command will run after downloads." } else { "Saved. It runs after the next finished download." });
+                }
+                Err(e) => toast.error(format!("Couldn't save the command: {e}")),
             }
         });
     };
     view! {
         <Card title="After a download" hint="A command to run each time a manga file finishes downloading, for example to copy it to an e-reader or add it to another library. It runs in your system shell and can only be set from this computer.">
             <input class=format!("{INPUT} font-mono") placeholder="cp \"$YOMIMI_FILE\" ~/Books/" prop:value=move || command.get()
+                on:input=move |_| touched.set_value(true)
                 on:change=move |e| save(event_target_value(&e))/>
             <p class="text-xs leading-relaxed text-faint">"Variables: YOMIMI_FILE (the file or folder), YOMIMI_FOLDER, YOMIMI_SERIES, YOMIMI_CHAPTERS (like 1,2,3), YOMIMI_FORMAT (cbz, epub, pdf or raw) and YOMIMI_SOURCE. On Windows, write them as %YOMIMI_FILE%. Leave empty to run nothing."</p>
         </Card>
@@ -1145,13 +1221,23 @@ fn ExtensionsSection() -> impl IntoView {
     let index = RwSignal::new(None::<Result<Vec<RepoExtension>, String>>);
     let show_nsfw = setting(|s| s.show_adult);
 
+    let index_loading = RwSignal::new(false);
+    let index_request = StoredValue::new(0u32);
     let load_index = move || {
+        index_request.update_value(|n| *n += 1);
         if repo_url.get_untracked().trim().is_empty() {
             index.set(None);
+            index_loading.set(false);
             return;
         }
+        let request = index_request.get_value();
+        index_loading.set(true);
         leptos::task::spawn_local(async move {
-            index.set(Some(ipc::repo_index(None).await));
+            let found = ipc::repo_index(None).await;
+            if index_request.get_value() == request {
+                index.set(Some(found));
+                index_loading.set(false);
+            }
         });
     };
     load_index();
@@ -1219,12 +1305,12 @@ fn ExtensionsSection() -> impl IntoView {
                 <input class=INPUT placeholder="https://…/index.json" prop:value=move || repo_url.get()
                     on:change=move |e| {
                         let v = event_target_value(&e).trim().to_string();
-                        update_settings(move |s| s.extension_repo = v);
-                        set_timeout(load_index, std::time::Duration::from_millis(300));
+                        update_settings_then(move |s| s.extension_repo = v, load_index);
                     }/>
-                <button class=BTN on:click=move |_| load_index()><Icon name="refresh" class="h-4 w-4"/></button>
+                <button class=BTN title="Refresh the list" aria-label="Refresh the list" disabled=move || index_loading.get() on:click=move |_| load_index()><Icon name="refresh" class="h-4 w-4"/></button>
             </div>
             {move || match index.get() {
+                None if index_loading.get() => view! { <Spinner/> }.into_any(),
                 None => ().into_any(),
                 Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
                 Some(Ok(list)) => {
@@ -1338,6 +1424,7 @@ fn ExtensionRow(e: ExtensionInfo, on_change: Callback<()>) -> impl IntoView {
 fn DataSection() -> impl IntoView {
     let toast = toasts();
     let cache = LocalResource::new(ipc::page_cache_size);
+    let cache_cleared = RwSignal::new(0u32);
     let language = setting(|s| s.language.clone());
 
     let export = move |_| {
@@ -1371,8 +1458,12 @@ fn DataSection() -> impl IntoView {
     let clear = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::clear_page_cache().await {
-                Ok(()) => cache.refetch(),
-                Err(e) => toast.error(e),
+                Ok(()) => {
+                    cache.refetch();
+                    cache_cleared.update(|n| *n += 1);
+                    toast.info("Page cache cleared.");
+                }
+                Err(e) => toast.error(format!("Couldn't clear the page cache: {e}")),
             }
         });
     };
@@ -1413,15 +1504,18 @@ fn DataSection() -> impl IntoView {
                 <button class=BTN on:click=clear>"Clear"</button>
             </Row>
         </Card>
-        <StorageCard on_clear_cache=Callback::new(move |_| cache.refetch())/>
+        <StorageCard on_clear_cache=Callback::new(move |_| cache.refetch()) cache_cleared=cache_cleared/>
         <DnsCard/>
     }
 }
 
 #[component]
-fn StorageCard(on_clear_cache: Callback<()>) -> impl IntoView {
+fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> impl IntoView {
     let toast = toasts();
-    let usage = LocalResource::new(ipc::storage_usage);
+    let usage = LocalResource::new(move || {
+        cache_cleared.track();
+        ipc::storage_usage()
+    });
     let confirm = RwSignal::new(None::<String>);
     let busy = RwSignal::new(false);
     let delete_series = move |name: String| {

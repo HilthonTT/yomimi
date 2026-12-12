@@ -29,6 +29,7 @@ export async function subsCreate(video, content, fonts, offset) {
   };
   fit();
   video.addEventListener("loadedmetadata", fit);
+  r.__yomimiUnfit = () => video.removeEventListener("loadedmetadata", fit);
   return r;
 }
 
@@ -46,6 +47,7 @@ export function subsAddFont(r, url) {
 
 export function subsDestroy(r) {
   try {
+    if (r.__yomimiUnfit) r.__yomimiUnfit();
     r.destroy();
   } catch (_) {}
 }

@@ -5,7 +5,7 @@ use yomimi_core::{Browse as BrowseKind, MediaKind, MediaSummary};
 
 use crate::components::card::MediaGrid;
 use crate::components::icons::Icon;
-use crate::components::ui::{BTN, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs};
+use crate::components::ui::{BTN, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs};
 use crate::i18n::t;
 use crate::ipc;
 
@@ -46,7 +46,12 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
                         }
                     }
                 }),
-                Err(e) => error.set(Some(e)),
+                Err(e) => {
+                    if p > 1 {
+                        page.set(p - 1);
+                    }
+                    error.set(Some(e));
+                }
             }
         });
     };
@@ -86,15 +91,22 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
                     <div class="mb-6"><Tabs options=tabs.clone() value=mode/></div>
                 </Show>
                 {move || {
-                    if let Some(e) = error.get() {
-                        return view! { <ErrorBox message=e retry=Callback::new(move |_| load(true))/> }.into_any();
-                    }
-                    if items.get().is_empty() && loading.get() {
-                        return view! { <SkeletonGrid count=18/> }.into_any();
+                    if items.get().is_empty() {
+                        if let Some(e) = error.get() {
+                            return view! { <ErrorBox message=e retry=Callback::new(move |_| load(true))/> }.into_any();
+                        }
+                        if loading.get() {
+                            return view! { <SkeletonGrid count=18/> }.into_any();
+                        }
+                        let q = debounced.get();
+                        if !q.trim().is_empty() {
+                            return view! { <Empty message=format!("No results for \u{201c}{}\u{201d}. Try a shorter title or another spelling.", q.trim())/> }.into_any();
+                        }
                     }
                     view! { <MediaGrid items=items.get()/> }.into_any()
                 }}
                 <Show when=move || debounced.get().trim().is_empty() && !items.get().is_empty()>
+                    {move || error.get().map(|e| view! { <p class="mt-8 text-center text-sm text-danger">{format!("Couldn't load more: {e}")}</p> })}
                     <div class="mt-10 flex justify-center">
                         <button class=BTN disabled=move || loading.get() on:click=move |_| {
                             page.update(|p| *p += 1);

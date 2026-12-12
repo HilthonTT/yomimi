@@ -119,7 +119,7 @@ pub fn History() -> impl IntoView {
             <div class="max-w-4xl px-10">
                 {move || match data.get() {
                     None => view! { <div class="grid h-40 place-items-center"><Spinner/></div> }.into_any(),
-                    Some(Err(e)) => view! { <ErrorBox message=e/> }.into_any(),
+                    Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your history: {e}") retry=Callback::new(move |_| data.refetch())/> }.into_any(),
                     Some(Ok(items)) if items.is_empty() => view! { <Empty message="Titles you read or watch show up here."/> }.into_any(),
                     Some(Ok(items)) => {
                         let mut groups: Vec<(String, Vec<HistoryEntry>)> = vec![];
@@ -173,7 +173,7 @@ pub fn History() -> impl IntoView {
                                                         <Icon name=if is_manga { "book" } else { "play" } class="h-3.5 w-3.5"/>
                                                         {if is_manga { "Continue" } else { "Open" }}
                                                     </button>
-                                                    <button class="grid h-8 w-8 place-items-center rounded-full text-faint opacity-0 transition hover:bg-hover hover:text-text group-hover:opacity-100" title="Remove from history" on:click=move |_| remove(Some(id))>
+                                                    <button class="grid h-8 w-8 place-items-center rounded-full text-faint opacity-0 transition hover:bg-hover hover:text-text group-hover:opacity-100 focus-visible:opacity-100" title="Remove from history" aria-label="Remove from history" on:click=move |_| remove(Some(id))>
                                                         <Icon name="x" class="h-4 w-4"/>
                                                     </button>
                                                 </div>

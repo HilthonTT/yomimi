@@ -41,6 +41,7 @@ pub fn Palette() -> impl IntoView {
         seq.set_value(n);
         if q.trim().is_empty() {
             results.set(None);
+            loading.set(false);
             return;
         }
         loading.set(true);

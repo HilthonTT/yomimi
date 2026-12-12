@@ -101,3 +101,25 @@ mod tests {
         assert_eq!(plain_text("broken <b"), "broken <b");
     }
 }
+
+pub fn track_fullscreen(fullscreen: leptos::prelude::RwSignal<bool>) {
+    use leptos::prelude::*;
+    use wasm_bindgen::JsCast;
+    if crate::ipc::is_tauri() {
+        return;
+    }
+    let doc = document();
+    let handler = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+        let on = document().fullscreen_element().is_some();
+        if fullscreen.try_get_untracked().is_some_and(|v| v != on) {
+            fullscreen.set(on);
+        }
+    });
+    let f: js_sys::Function = handler.as_ref().unchecked_ref::<js_sys::Function>().clone();
+    let _ = doc.add_event_listener_with_callback("fullscreenchange", &f);
+    let handler = send_wrapper::SendWrapper::new(handler);
+    on_cleanup(move || {
+        let _ = document().remove_event_listener_with_callback("fullscreenchange", &f);
+        drop(handler);
+    });
+}

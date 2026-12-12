@@ -105,11 +105,18 @@ pub fn Home() -> impl IntoView {
             {remote_row(season, "home.this_season")}
             {remote_row(trending_manga, "home.trending_manga")}
             {move || {
-                let offline = trending_anime.get().is_some_and(|r| r.is_err());
-                offline.then(|| view! {
-                    <p class="px-10 text-sm text-faint">
-                        {trending_anime.get().and_then(|r| r.err()).unwrap_or_default()}
-                    </p>
+                let failed = [trending_anime, season, trending_manga]
+                    .into_iter()
+                    .find_map(|r| r.get().and_then(|r| r.err()));
+                failed.map(|e| view! {
+                    <div class="mx-10 flex flex-wrap items-center gap-3 rounded-card bg-surface p-5">
+                        <p class="min-w-0 flex-1 text-sm text-muted">{format!("Couldn't load what's trending from AniList. {e}")}</p>
+                        <button class=crate::components::ui::BTN on:click=move |_| {
+                            trending_anime.refetch();
+                            season.refetch();
+                            trending_manga.refetch();
+                        }>{t("action.retry")}</button>
+                    </div>
                 })
             }}
         </div>

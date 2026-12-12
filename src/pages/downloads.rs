@@ -9,7 +9,7 @@ use yomimi_core::{ClientTorrent, DebridTorrent, Grouping, MangaDownload, Torrent
 use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, Empty, Loading, PageHeader, Spinner, Tabs};
+use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, Empty, ErrorBox, Loading, PageHeader, Spinner, Tabs};
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{fmt_bytes, fmt_num};
@@ -35,22 +35,33 @@ pub fn Downloads() -> impl IntoView {
     let manga = RwSignal::new(None::<Vec<MangaDownload>>);
     let client = RwSignal::new(None::<Result<Vec<ClientTorrent>, String>>);
     let debrid = RwSignal::new(None::<Result<Vec<DebridTorrent>, String>>);
+    let load_error = RwSignal::new(None::<String>);
 
     let load = move || async move {
         match tab.try_get_untracked() {
             Some(Tab::Torrents) => match ipc::list_torrents().await {
-                Ok(l) if torrents.try_get_untracked().flatten().as_ref() != Some(&l) => {
-                    torrents.try_set(Some(l));
+                Ok(l) => {
+                    load_error.try_set(None);
+                    if torrents.try_get_untracked().flatten().as_ref() != Some(&l) {
+                        torrents.try_set(Some(l));
+                    }
                 }
-                Ok(_) => {}
-                Err(e) => leptos::logging::warn!("torrents: {e}"),
+                Err(e) => {
+                    leptos::logging::warn!("torrents: {e}");
+                    load_error.try_set(Some(e));
+                }
             },
             Some(Tab::Manga) => match ipc::list_downloads().await {
-                Ok(l) if manga.try_get_untracked().flatten().as_ref() != Some(&l) => {
-                    manga.try_set(Some(l));
+                Ok(l) => {
+                    load_error.try_set(None);
+                    if manga.try_get_untracked().flatten().as_ref() != Some(&l) {
+                        manga.try_set(Some(l));
+                    }
                 }
-                Ok(_) => {}
-                Err(e) => leptos::logging::warn!("downloads: {e}"),
+                Err(e) => {
+                    leptos::logging::warn!("downloads: {e}");
+                    load_error.try_set(Some(e));
+                }
             },
             Some(Tab::Client) => {
                 let res = ipc::client_torrents().await;
@@ -129,8 +140,8 @@ pub fn Downloads() -> impl IntoView {
                 }}
             </div>
             {move || match tab.get() {
-                Tab::Torrents => view! { <TorrentList list=torrents refresh=reload/> }.into_any(),
-                Tab::Manga => view! { <MangaList list=manga refresh=reload/> }.into_any(),
+                Tab::Torrents => view! { <TorrentList list=torrents error=load_error refresh=reload/> }.into_any(),
+                Tab::Manga => view! { <MangaList list=manga error=load_error refresh=reload/> }.into_any(),
                 Tab::Debrid => view! { <DebridList list=debrid refresh=reload/> }.into_any(),
                 Tab::Client => view! { <ClientList list=client refresh=reload/> }.into_any(),
             }}
@@ -140,7 +151,7 @@ pub fn Downloads() -> impl IntoView {
 }
 
 #[component]
-fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, refresh: Callback<()>) -> impl IntoView {
+fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, error: RwSignal<Option<String>>, refresh: Callback<()>) -> impl IntoView {
     let settings = expect_context::<AppSettings>().0;
     let seeding = move || settings.get().is_some_and(|s| s.seeding_enabled);
     let phase = Memo::new(move |_| list.with(|l| l.as_ref().map(|l| l.is_empty())));
@@ -157,6 +168,9 @@ fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, refresh: Callback<()>
             </div>
         </Show>
         {move || match phase.get() {
+            None if error.get().is_some() => view! {
+                <ErrorBox message=format!("Couldn't load your downloads: {}", error.get().unwrap_or_default()) retry=refresh/>
+            }.into_any(),
             None => view! { <Loading/> }.into_any(),
             Some(true) => view! { <Empty message=t("downloads.empty")/> }.into_any(),
             Some(false) => view! {
@@ -409,7 +423,20 @@ fn ClientList(list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>, refres
 #[component]
 fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refresh: Callback<()>) -> impl IntoView {
     let toast = toasts();
+    let busy = RwSignal::new(std::collections::HashSet::<String>::new());
+    let confirm = RwSignal::new(None::<String>);
     let act = Callback::new(move |(id, delete): (String, bool)| {
+        if busy.with_untracked(|b| b.contains(&id)) {
+            return;
+        }
+        if delete && confirm.get_untracked().as_deref() != Some(id.as_str()) {
+            confirm.set(Some(id));
+            return;
+        }
+        confirm.set(None);
+        busy.update(|b| {
+            b.insert(id.clone());
+        });
         leptos::task::spawn_local(async move {
             let res = if delete { ipc::debrid_delete(&id).await } else { ipc::debrid_fetch(&id).await };
             match res {
@@ -417,6 +444,9 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refres
                 Ok(()) => toast.info(t("dl.debrid_fetching")),
                 Err(e) => toast.error(e),
             }
+            busy.update(|b| {
+                b.remove(&id);
+            });
         });
     });
     view! {
@@ -429,7 +459,7 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refres
                     {l.into_iter().map(|d| {
                         let pct = d.progress * 100.0;
                         let ready = d.ready();
-                        let (id1, id2) = (d.id.clone(), d.id.clone());
+                        let (id1, id2, id3, id4, id5) = (d.id.clone(), d.id.clone(), d.id.clone(), d.id.clone(), d.id.clone());
                         let status = match &d.error {
                             Some(e) => e.clone(),
                             None if ready => t("dl.ready").to_string(),
@@ -447,13 +477,24 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refres
                                 </div>
                                 <div class="flex shrink-0 items-center gap-1">
                                     {ready.then(|| view! {
-                                        <button class=BTN_GHOST title=t("dl.to_computer") aria-label=t("dl.to_computer") on:click=move |_| act.run((id1.clone(), false))>
+                                        <button class=BTN_GHOST title=t("dl.to_computer") aria-label=t("dl.to_computer") disabled=move || busy.with(|b| b.contains(&id3)) on:click=move |_| act.run((id1.clone(), false))>
                                             <Icon name="download" class="h-4 w-4"/>
                                         </button>
                                     })}
-                                    <button class=BTN_GHOST title=t("dl.delete_service") aria-label=t("dl.delete_service") on:click=move |_| act.run((id2.clone(), true))>
-                                        <Icon name="trash" class="h-4 w-4"/>
-                                    </button>
+                                    <Show when=move || confirm.get().as_deref() == Some(id4.as_str()) fallback=move || {
+                                        let id2 = id2.clone();
+                                        view! {
+                                            <button class=BTN_GHOST title=t("dl.delete_service") aria-label=t("dl.delete_service") on:click=move |_| act.run((id2.clone(), true))>
+                                                <Icon name="trash" class="h-4 w-4"/>
+                                            </button>
+                                        }
+                                    }>
+                                        <button class=BTN_GHOST on:click=move |_| confirm.set(None)>"Keep"</button>
+                                        {
+                                            let id5 = id5.clone();
+                                            view! { <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" on:click=move |_| act.run((id5.clone(), true))>{t("dl.delete_service")}</button> }
+                                        }
+                                    </Show>
                                 </div>
                             </div>
                         }
@@ -556,11 +597,14 @@ fn pretty_state(s: &str) -> String {
 }
 
 #[component]
-fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, refresh: Callback<()>) -> impl IntoView {
+fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, error: RwSignal<Option<String>>, refresh: Callback<()>) -> impl IntoView {
     let phase = Memo::new(move |_| list.with(|l| l.as_ref().map(|l| l.is_empty())));
     let active = Memo::new(move |_| list.with(|l| l.as_ref().map_or(0, |l| l.iter().filter(|d| d.state == "queued" || d.state == "active").count())));
     view! {
         {move || match phase.get() {
+            None if error.get().is_some() => view! {
+                <ErrorBox message=format!("Couldn't load your downloads: {}", error.get().unwrap_or_default()) retry=refresh/>
+            }.into_any(),
             None => view! { <Loading/> }.into_any(),
             Some(true) => view! { <Empty message=t("downloads.empty")/> }.into_any(),
             Some(false) => view! {

@@ -120,6 +120,8 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     let at_end = RwSignal::new(false);
     let bar = RwSignal::new(true);
     let fullscreen = RwSignal::new(false);
+    let progress_warned = StoredValue::new(false);
+    crate::util::track_fullscreen(fullscreen);
     let panel = RwSignal::new(false);
     let menu = RwSignal::new(false);
     let dims = RwSignal::new(HashMap::<usize, (u32, u32)>::new());
@@ -357,8 +359,13 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 }
                 leptos::task::spawn_local(async move {
                     let _ = ipc::presence_reading(m, number, last_in_view, total).await;
-                    if let Err(e) = ipc::reader_progress(m, number, saved, total).await {
-                        toast.error(e);
+                    match ipc::reader_progress(m, number, saved, total).await {
+                        Ok(_) => progress_warned.set_value(false),
+                        Err(e) if !progress_warned.get_value() => {
+                            progress_warned.set_value(true);
+                            toast.error(format!("Couldn't save your reading progress: {e}"));
+                        }
+                        Err(_) => {}
                     }
                 });
             },
@@ -511,12 +518,18 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         if e.ctrl_key() || e.meta_key() || e.alt_key() {
             return;
         }
-        if let Some(t) = e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok())
+        let target = e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok());
+        if let Some(t) = &target
             && matches!(t.tag_name().as_str(), "INPUT" | "SELECT" | "TEXTAREA")
-            && e.key() != "Escape"
         {
+            if e.key() == "Escape"
+                && let Ok(el) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(t.clone())
+            {
+                let _ = el.blur();
+            }
             return;
         }
+        let on_page = target.as_ref().is_none_or(|t| matches!(t.tag_name().as_str(), "BODY" | "HTML" | "MAIN"));
         let strip = strip_mode();
         let zoomed = zoom.get_untracked() > 1.0;
         let handled = match e.key().as_str() {
@@ -557,7 +570,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             "c" | "C" => { panel.update(|v| *v = !*v); true }
             "[" if has_prev => { open_index(index - 1); true }
             "]" if has_next => { open_index(index + 1); true }
-            "Tab" => { pin_bar(!bar.get_untracked()); true }
+            "Tab" if on_page => { pin_bar(!bar.get_untracked()); true }
             "f" | "F" => { toggle_fullscreen(); true }
             "m" | "M" => { cycle_mode(); true }
             "Escape" => {
@@ -769,7 +782,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                             <p class="text-sm font-semibold">"Chapters"</p>
                             <p class="text-xs text-white/50">{format!("{} of {}", index + 1, chapters.with_value(|l| l.len()))}</p>
                         </div>
-                        <button class="grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white" on:click=move |_| panel.set(false)>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white" title="Close" aria-label="Close chapter list" on:click=move |_| panel.set(false)>
                             <Icon name="x" class="h-4 w-4"/>
                         </button>
                     </div>

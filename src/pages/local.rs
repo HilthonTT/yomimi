@@ -23,6 +23,12 @@ pub fn Local() -> impl IntoView {
         version.track();
         ipc::local_library()
     });
+    let has_matched_anime = Memo::new(move |prev: Option<&bool>| {
+        data.get()
+            .and_then(|r| r.ok())
+            .map(|all| all.iter().any(|s| s.kind == MediaKind::Anime && s.media.is_some()))
+            .unwrap_or(prev.copied().unwrap_or(false))
+    });
     let dirs = move |k: MediaKind| {
         settings.with(|s| {
             s.as_ref()
@@ -44,16 +50,43 @@ pub fn Local() -> impl IntoView {
         }
     });
 
+    let looping = StoredValue::new(false);
+    let rescan = StoredValue::new(false);
     let run_scan = move || {
+        if looping.get_value() {
+            rescan.set_value(true);
+            toast.info("yomimi will scan again as soon as the current scan finishes.");
+            return;
+        }
+        if scanning.get_untracked() {
+            toast.info("A scan is already running. Scan again when it finishes to include your change.");
+            return;
+        }
+        looping.set_value(true);
         scanning.set(true);
         leptos::task::spawn_local(async move {
+            loop {
             match ipc::scan_local_library().await {
-                Ok(s) => toast.info(format!(
-                    "Found {} file(s) in {} series · {} matched, {} unmatched",
-                    s.files, s.series, s.matched, s.unmatched
-                )),
-                Err(e) => toast.error(e),
+                Ok(s) => {
+                    toast.info(format!(
+                        "Found {} file(s) in {} series · {} matched, {} unmatched",
+                        s.files, s.series, s.matched, s.unmatched
+                    ));
+                    if s.not_searched > 0 {
+                        toast.error(format!(
+                            "{} series couldn't be matched because AniList didn't answer (or offline mode is on). Scan again later.",
+                            s.not_searched
+                        ));
+                    }
+                }
+                Err(e) => toast.error(format!("The scan failed: {e}")),
             }
+            if !rescan.get_value() {
+                break;
+            }
+            rescan.set_value(false);
+            }
+            looping.set_value(false);
             scanning.set(false);
         });
     };
@@ -178,6 +211,9 @@ pub fn Local() -> impl IntoView {
                     }}
                 </section>
 
+                <Show when=move || kind.get() == MediaKind::Anime && has_matched_anime.get()>
+                    <crate::pages::playlists::Playlists/>
+                </Show>
                 {move || match data.get() {
                     None => view! { <SkeletonGrid/> }.into_any(),
                     Some(Err(e)) => view! { <ErrorBox message=e retry=Callback::new(move |_| data.refetch())/> }.into_any(),
@@ -190,7 +226,6 @@ pub fn Local() -> impl IntoView {
                         }
                         let missing: Vec<LocalSeries> = matched.iter().filter(|s| !s.missing.is_empty()).cloned().collect();
                         view! {
-                            {(k == MediaKind::Anime && !matched.is_empty()).then(|| view! { <crate::pages::playlists::Playlists/> })}
                             {(k == MediaKind::Anime && !missing.is_empty()).then(|| view! { <MissingEpisodes items=missing/> })}
                             <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-7">
                                 {matched.into_iter().map(|s| {
@@ -252,7 +287,8 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
     let toast = toasts();
     let open = RwSignal::new(false);
     let query = RwSignal::new(series.title.clone());
-    let results = RwSignal::new(None::<Vec<MediaSummary>>);
+    let results = RwSignal::new(None::<Result<Vec<MediaSummary>, String>>);
+    let search_seq = StoredValue::new(0u32);
     let kind = series.kind;
     let key = series.series_key.clone();
     let reader = expect_context::<ReaderCtx>().0;
@@ -290,10 +326,12 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
     let search = move || {
         let q = query.get_untracked();
         results.set(None);
+        search_seq.update_value(|n| *n += 1);
+        let n = search_seq.get_value();
         leptos::task::spawn_local(async move {
-            match ipc::search_media(kind, &q).await {
-                Ok(r) => results.set(Some(r)),
-                Err(e) => toast.error(e),
+            let found = ipc::search_media(kind, &q).await;
+            if search_seq.get_value() == n {
+                results.set(Some(found));
             }
         });
     };
@@ -332,8 +370,9 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
                 </form>
                 {move || match results.get() {
                     None => view! { <div class="mt-4 flex justify-center"><Spinner/></div> }.into_any(),
-                    Some(r) if r.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results."</p> }.into_any(),
-                    Some(r) => {
+                    Some(Err(e)) => view! { <p class="mt-3 text-sm text-danger">{format!("Search failed: {e}")}</p> }.into_any(),
+                    Some(Ok(r)) if r.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results. Try a shorter title or another spelling."</p> }.into_any(),
+                    Some(Ok(r)) => {
                         view! {
                             <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
                                 {r.into_iter().take(12).map(|m| {

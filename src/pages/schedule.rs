@@ -7,7 +7,7 @@ use yomimi_core::{AiringEpisode, AutoRule, AutoRuleView, MediaKind, MediaSummary
 use crate::app::LibraryVersion;
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, Empty, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Tabs, Toggle};
+use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Tabs, Toggle};
 use crate::i18n::t;
 use crate::ipc;
 use crate::pages::settings::{setting, update_settings};
@@ -277,7 +277,7 @@ fn AutoDownload() -> impl IntoView {
 
         {move || match rules.get() {
             None => view! { <Loading/> }.into_any(),
-            Some(Err(e)) => view! { <ErrorBox message=e/> }.into_any(),
+            Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your auto-download rules: {e}") retry=Callback::new(move |_| version.update(|v| *v += 1))/> }.into_any(),
             Some(Ok(list)) if list.is_empty() => view! {
                 <p class="rounded-card bg-surface p-6 text-sm text-muted">"No rules yet. Add one here, or use the Auto-download button on an airing show's page."</p>
             }.into_any(),
@@ -331,6 +331,7 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     let toast = toasts();
     let navigate = use_navigate();
     let rule = RwSignal::new(view.rule.clone());
+    let saved = RwSignal::new(view.rule.clone());
     let include = RwSignal::new(view.rule.include.join(", "));
     let exclude = RwSignal::new(view.rule.exclude.join(", "));
     let open = RwSignal::new(false);
@@ -351,7 +352,14 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
         r.include = split_words(&include.get_untracked());
         r.exclude = split_words(&exclude.get_untracked());
         rule.set(r.clone());
+        saved.set(r.clone());
         save(r);
+    };
+    let discard = move || {
+        let r = saved.get_untracked();
+        include.set(r.include.join(", "));
+        exclude.set(r.exclude.join(", "));
+        rule.set(r);
     };
     let remove = move |_| {
         let id = rule.get_untracked().id;
@@ -363,7 +371,7 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
         });
     };
     let summary = move || {
-        let r = rule.get();
+        let r = saved.get();
         let mut parts = vec![if r.resolution.is_empty() { "Any quality".to_string() } else { format!("{}p", r.resolution) }];
         parts.push(format!("from episode {}", r.from_episode));
         if !r.include.is_empty() {
@@ -378,8 +386,8 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     view! {
         <div class="rounded-xl bg-surface px-3 py-2.5">
             <div class="flex items-center gap-3">
-                <button class="shrink-0" on:click=move |_| navigate(&format!("/media/{media_id}"), Default::default())>
-                    <img src=cover class="h-14 w-10 rounded-md bg-raised object-cover" loading="lazy"/>
+                <button class="shrink-0" title="Open details" aria-label="Open details" on:click=move |_| navigate(&format!("/media/{media_id}"), Default::default())>
+                    <img src=cover alt="" class="h-14 w-10 rounded-md bg-raised object-cover" loading="lazy"/>
                 </button>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-medium">{title}</p>
@@ -388,12 +396,18 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
                         {view.last_episode.map(|e| format!(" · last got episode {}", fmt_num(e)))}
                     </p>
                 </div>
-                <Toggle value=Signal::derive(move || rule.get().enabled) on_change=Callback::new(move |v| {
+                <Toggle value=Signal::derive(move || saved.get().enabled) on_change=Callback::new(move |v| {
+                    saved.update(|r| r.enabled = v);
                     rule.update(|r| r.enabled = v);
-                    save(rule.get_untracked());
+                    save(saved.get_untracked());
                 })/>
-                <button class=BTN_GHOST on:click=move |_| open.update(|o| *o = !*o)>{move || if open.get() { "Close" } else { "Edit" }}</button>
-                <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete rule" on:click=remove>
+                <button class=BTN_GHOST on:click=move |_| {
+                    if open.get_untracked() {
+                        discard();
+                    }
+                    open.update(|o| *o = !*o);
+                }>{move || if open.get() { "Cancel" } else { "Edit" }}</button>
+                <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete rule" aria-label="Delete rule" on:click=remove>
                     <Icon name="trash" class="h-4 w-4"/>
                 </button>
             </div>
@@ -439,7 +453,7 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
                             on:change=move |e| rule.update(|r| r.delay_minutes = event_target_value(&e).parse().unwrap_or(0))/>
                     </label>
                     <div class="flex justify-end sm:col-span-2">
-                        <button class=BTN on:click=move |_| { save_now(); open.set(false); }>"Save"</button>
+                        <button class=BTN_PRIMARY on:click=move |_| { save_now(); open.set(false); }>"Save"</button>
                     </div>
                 </div>
             </Show>
@@ -469,7 +483,12 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
             searching.set(false);
         });
     };
+    let adding = RwSignal::new(false);
     let add = move |m: MediaSummary, progress: f64| {
+        if adding.get_untracked() {
+            return;
+        }
+        adding.set(true);
         let rule = AutoRule { media_id: m.id, from_episode: progress.floor() as i64 + 1, ..Default::default() };
         leptos::task::spawn_local(async move {
             match ipc::save_auto_rule(&rule).await {
@@ -477,8 +496,9 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
                     toast.info(format!("Auto-downloading {}", m.title.display()));
                     on_added.run(());
                 }
-                Err(e) => toast.error(e),
+                Err(e) => toast.error(format!("Couldn't add the rule: {e}")),
             }
+            adding.set(false);
         });
     };
     let grid = move |items: Vec<(MediaSummary, f64)>| view! {
@@ -486,7 +506,7 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
             {items.into_iter().take(18).map(|(m, p)| {
                 let m2 = m.clone();
                 view! {
-                    <button class="group flex flex-col gap-2 text-left" on:click=move |_| add(m2.clone(), p)>
+                    <button class="group flex flex-col gap-2 text-left disabled:opacity-50" disabled=move || adding.get() on:click=move |_| add(m2.clone(), p)>
                         <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
                             <img src=m.cover.clone().unwrap_or_default() class="h-full w-full object-cover" loading="lazy"/>
                         </div>

@@ -49,7 +49,7 @@ pub fn toasts() -> Toasts {
 pub fn ToastHost() -> impl IntoView {
     let t = toasts();
     view! {
-        <div class="pointer-events-none fixed right-5 bottom-5 z-[100] flex w-96 max-w-[calc(100vw-2.5rem)] flex-col gap-2">
+        <div class="pointer-events-none fixed right-5 bottom-5 z-[100] flex w-96 max-w-[calc(100vw-2.5rem)] flex-col gap-2" role="status" aria-live="polite">
             <For each=move || t.0.get() key=|x| x.0 let:item>
                 <div class=move || {
                     let base = "animate-fade-in pointer-events-auto rounded-xl px-4 py-3 text-sm shadow-2xl backdrop-blur-md";
@@ -58,7 +58,7 @@ pub fn ToastHost() -> impl IntoView {
                     } else {
                         format!("{base} bg-raised/95 text-text ring-1 ring-white/5")
                     }
-                }>{item.1.clone()}</div>
+                } title="Click to dismiss" on:click=move |_| t.0.update(|list| list.retain(|x| x.0 != item.0))>{item.1.clone()}</div>
             </For>
         </div>
     }

@@ -31,7 +31,7 @@ pub fn Library() -> impl IntoView {
             <div class="px-10">
                 {move || match data.get() {
                     None => view! { <SkeletonGrid/> }.into_any(),
-                    Some(Err(e)) => view! { <ErrorBox message=e/> }.into_any(),
+                    Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your library: {e}") retry=Callback::new(move |_| data.refetch())/> }.into_any(),
                     Some(Ok(all)) if all.is_empty() => view! { <Empty message=t("library.empty")/> }.into_any(),
                     Some(Ok(all)) => {
                         let counts: Vec<(ListStatus, usize)> = ListStatus::ALL

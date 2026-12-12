@@ -169,6 +169,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let volume = RwSignal::new(1.0f64);
     let muted = RwSignal::new(false);
     let fullscreen = RwSignal::new(false);
+    crate::util::track_fullscreen(fullscreen);
     let controls = RwSignal::new(true);
     let menu = RwSignal::new(None::<&'static str>);
     let audio = RwSignal::new(0usize);
@@ -307,6 +308,15 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         choose_track(next);
     };
 
+    let total_eps = RwSignal::new(None::<i64>);
+    if let Some(media) = session.media_id.filter(|_| session.playlist.is_none()) {
+        leptos::task::spawn_local(async move {
+            if let Ok(d) = ipc::media_details(media).await {
+                total_eps.set(d.summary.episodes.filter(|n| *n > 0));
+            }
+        });
+    }
+
     let next_episode = {
         let s = session.clone();
         Callback::new(move |_: ()| {
@@ -327,6 +337,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 return;
             }
             let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
+            if total_eps.get_untracked().is_some_and(|t| ep >= t as f64) {
+                toast.info("That was the last episode.");
+                return;
+            }
             next_loading.set(true);
             let prefs = settings
                 .get_untracked()
@@ -429,6 +443,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     match subs_create(&v, &content, font_urls.clone(), offset.get_untracked()).await {
                         Ok(r) => {
                             if track.try_get_untracked() == Some(tr) {
+                                subs_set_offset(&r, offset.get_untracked());
                                 renderer.set_value(Some(r));
                             } else {
                                 subs_destroy(&r);
@@ -654,12 +669,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             .map(|a| (a.index, [a.title.clone(), a.language.clone(), Some(a.codec.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ")))
             .collect::<Vec<_>>(),
     );
-    let has_next = session.playlist.as_ref().map(|p| p.index + 1 < p.total).unwrap_or(session.media_id.is_some() && session.episode.is_some());
+    let playlist_next = session.playlist.as_ref().map(|p| p.index + 1 < p.total);
+    let episode_now = session.episode.filter(|_| session.media_id.is_some());
+    let has_next = Memo::new(move |_| {
+        playlist_next.unwrap_or_else(|| episode_now.is_some_and(|ep| total_eps.get().is_none_or(|t| ep < t as f64)))
+    });
     let in_playlist = session.playlist.is_some();
     let on_ended = {
         move |_| {
             playing.set(false);
-            if (in_playlist || settings.get_untracked().is_some_and(|s| s.autoplay_next)) && has_next {
+            if (in_playlist || settings.get_untracked().is_some_and(|s| s.autoplay_next)) && has_next.get_untracked() {
                 next_episode.run(());
             }
         }
@@ -698,7 +717,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             </Show>
 
             <div class=move || if controls.get() { "absolute inset-x-0 top-0 flex items-center gap-4 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-10 transition-opacity duration-150" } else { "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-4 px-6 pt-5 pb-10 opacity-0 transition-opacity duration-150" }>
-                <button class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white backdrop-blur-md hover:bg-white/20" on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
+                <button class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white backdrop-blur-md hover:bg-white/20" title="Back" aria-label="Back" on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
                     <Icon name="back" class="h-5 w-5"/>
                 </button>
                 <p class="truncate text-[15px] font-medium text-white">{title}</p>
@@ -742,16 +761,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         />
                     </div>
                     <div class="mt-2 flex items-center gap-2 text-white">
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" on:click=move |_| toggle_play()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title="Play or pause (Space)" aria-label="Play or pause" on:click=move |_| toggle_play()>
                             {move || if playing.get() { view! { <Icon name="pause" class="h-5 w-5"/> } } else { view! { <Icon name="play" class="h-5 w-5"/> } }}
                         </button>
-                        <Show when=move || has_next && !guest>
+                        <Show when=move || has_next.get() && !guest>
                             <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 disabled:opacity-50" title=t("player.next") disabled=move || next_loading.get() on:click=move |_| next_episode.run(())>
                                 {move || if next_loading.get() { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name="next" class="h-5 w-5"/> }.into_any() }}
                             </button>
                         </Show>
                         <div class="group/vol flex items-center">
-                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" on:click=move |_| {
+                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title="Mute (M)" aria-label="Mute" on:click=move |_| {
                                 if let Some(v) = video.get_untracked() { let m = !v.muted(); v.set_muted(m); muted.set(m); }
                             }>
                                 {move || if muted.get() || volume.get() == 0.0 { view! { <Icon name="mute" class="h-5 w-5"/> } } else { view! { <Icon name="volume" class="h-5 w-5"/> } }}
@@ -830,7 +849,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </div>
                         </Show>
 
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" on:click=move |_| toggle_fullscreen()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title="Fullscreen (F)" aria-label="Fullscreen" on:click=move |_| toggle_fullscreen()>
                             {move || if fullscreen.get() { view! { <Icon name="minimize" class="h-5 w-5"/> } } else { view! { <Icon name="fullscreen" class="h-5 w-5"/> } }}
                         </button>
                     </div>

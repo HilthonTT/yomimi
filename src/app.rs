@@ -283,10 +283,25 @@ pub fn App() -> impl IntoView {
                         </Routes>
                     </Show>
                 </main>
+                <ScrollReset/>
                 <Palette/>
                 <PartyJoin/>
                 <ToastHost/>
             </div>
         </Router>
     }
+}
+
+#[component]
+fn ScrollReset() -> impl IntoView {
+    let location = leptos_router::hooks::use_location();
+    Effect::new(move |previous: Option<String>| {
+        let path = location.pathname.get();
+        if previous.is_some_and(|p| p != path)
+            && let Some(main) = document().get_element_by_id("main")
+        {
+            main.set_scroll_top(0);
+        }
+        path
+    });
 }

@@ -22,8 +22,14 @@ pub fn Playlists() -> impl IntoView {
         ipc::playlists()
     });
     let editing = RwSignal::new(None::<Playlist>);
+    let starting = RwSignal::new(None::<i64>);
+    let confirm_delete = RwSignal::new(None::<i64>);
 
     let play = move |id: i64| {
+        if starting.get_untracked().is_some() {
+            return;
+        }
+        starting.set(Some(id));
         let navigate = navigate.clone();
         leptos::task::spawn_local(async move {
             match ipc::play_playlist(id, None).await {
@@ -31,15 +37,21 @@ pub fn Playlists() -> impl IntoView {
                     playback.set(Some(s));
                     navigate("/watch", Default::default());
                 }
-                Err(e) => toast.error(e),
+                Err(e) => toast.error(format!("Couldn't start the playlist: {e}")),
             }
+            starting.set(None);
         });
     };
     let remove = move |id: i64| {
+        if confirm_delete.get_untracked() != Some(id) {
+            confirm_delete.set(Some(id));
+            return;
+        }
+        confirm_delete.set(None);
         leptos::task::spawn_local(async move {
             match ipc::delete_playlist(id).await {
                 Ok(()) => version.update(|v| *v += 1),
-                Err(e) => toast.error(e),
+                Err(e) => toast.error(format!("Couldn't delete the playlist: {e}")),
             }
         });
     };
@@ -67,6 +79,14 @@ pub fn Playlists() -> impl IntoView {
             })}
             {move || {
                 let play = play.clone();
+                match lists.get() {
+                    None => return Some(view! { <p class="text-sm text-faint">"Loading playlists…"</p> }.into_any()),
+                    Some(Err(e)) => return Some(view! {
+                        <p class="text-sm text-danger">{format!("Couldn't load your playlists: {e}")}</p>
+                        <button class=format!("{BTN_GHOST} mt-2 -ml-3") on:click=move |_| lists.refetch()>"Try again"</button>
+                    }.into_any()),
+                    Some(Ok(_)) => {}
+                }
                 lists.get().and_then(|r| r.ok()).filter(|l| !l.is_empty()).map(|list| view! {
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
                         {list.into_iter().map(|p| {
@@ -98,22 +118,27 @@ pub fn Playlists() -> impl IntoView {
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-1 border-t border-border pt-3">
-                                        <button class="inline-flex items-center gap-2 rounded-pill bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hi disabled:opacity-40" disabled=ready == 0 on:click=move |_| play(id)>
-                                            <Icon name="play" class="h-3.5 w-3.5"/>"Play"
+                                        <button class="inline-flex items-center gap-2 rounded-pill bg-accent px-4 py-1.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hi disabled:opacity-40" disabled=move || ready == 0 || starting.get().is_some() on:click=move |_| play(id)>
+                                            <Icon name="play" class="h-3.5 w-3.5"/>{move || if starting.get() == Some(id) { "Starting…" } else { "Play" }}
                                         </button>
                                         <span class="flex-1"></span>
                                         <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" title="Edit" aria-label="Edit" on:click=move |_| editing.set(Some(p2.clone()))>
                                             <Icon name="settings" class="h-4 w-4"/>
                                         </button>
-                                        <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete" aria-label="Delete" on:click=move |_| remove(id)>
-                                            <Icon name="trash" class="h-4 w-4"/>
-                                        </button>
+                                        <Show when=move || confirm_delete.get() == Some(id) fallback=move || view! {
+                                            <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete" aria-label="Delete" on:click=move |_| remove(id)>
+                                                <Icon name="trash" class="h-4 w-4"/>
+                                            </button>
+                                        }>
+                                            <button class=BTN_GHOST on:click=move |_| confirm_delete.set(None)>"Keep"</button>
+                                            <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" on:click=move |_| remove(id)>"Delete playlist"</button>
+                                        </Show>
                                     </div>
                                 </div>
                             }
                         }).collect_view()}
                     </div>
-                })
+                }.into_any())
             }}
         </section>
     }
@@ -127,6 +152,7 @@ fn Editor(playlist: Playlist, on_done: Callback<bool>) -> impl IntoView {
     let id = playlist.id;
     let series = LocalResource::new(ipc::local_library);
     let picked = RwSignal::new(None::<String>);
+    let saving = RwSignal::new(false);
 
     let anime = move || -> Vec<LocalSeries> {
         series.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().filter(|s| s.kind == MediaKind::Anime && s.media.is_some()).collect()
@@ -151,11 +177,18 @@ fn Editor(playlist: Playlist, on_done: Callback<bool>) -> impl IntoView {
         });
     };
     let save = move |_| {
-        let p = Playlist { id, name: name.get_untracked(), items: items.get_untracked() };
+        if saving.get_untracked() {
+            return;
+        }
+        saving.set(true);
+        let p = Playlist { id, name: name.get_untracked().trim().to_string(), items: items.get_untracked() };
         leptos::task::spawn_local(async move {
             match ipc::save_playlist(&p).await {
                 Ok(_) => on_done.run(true),
-                Err(e) => toast.error(e),
+                Err(e) => {
+                    toast.error(format!("Couldn't save the playlist: {e}"));
+                    saving.set(false);
+                }
             }
         });
     };
@@ -213,13 +246,13 @@ fn Editor(playlist: Playlist, on_done: Callback<bool>) -> impl IntoView {
                                 <div class=if item.available { "flex items-center gap-2 rounded-lg bg-raised px-3 py-1.5" } else { "flex items-center gap-2 rounded-lg bg-raised px-3 py-1.5 opacity-50" }>
                                     <span class="w-6 shrink-0 text-xs tabular-nums text-faint">{i + 1}</span>
                                     <span class="min-w-0 flex-1 truncate text-sm">{format!("{title} · {}", fmt_num(item.episode))}</span>
-                                    <button class="grid h-6 w-6 place-items-center rounded text-faint hover:text-text" title="Move up" on:click=move |_| shift(i, true)>
+                                    <button class="grid h-6 w-6 place-items-center rounded text-faint hover:text-text" title="Move up" aria-label="Move up" on:click=move |_| shift(i, true)>
                                         <Icon name="left" class="h-3.5 w-3.5 rotate-90"/>
                                     </button>
-                                    <button class="grid h-6 w-6 place-items-center rounded text-faint hover:text-text" title="Move down" on:click=move |_| shift(i, false)>
+                                    <button class="grid h-6 w-6 place-items-center rounded text-faint hover:text-text" title="Move down" aria-label="Move down" on:click=move |_| shift(i, false)>
                                         <Icon name="down" class="h-3.5 w-3.5"/>
                                     </button>
-                                    <button class="grid h-6 w-6 place-items-center rounded text-faint hover:text-danger" title="Remove" on:click=move |_| items.update(|l| { l.remove(i); })>
+                                    <button class="grid h-6 w-6 place-items-center rounded text-faint hover:text-danger" title="Remove" aria-label="Remove" on:click=move |_| items.update(|l| { l.remove(i); })>
                                         <Icon name="x" class="h-3.5 w-3.5"/>
                                     </button>
                                 </div>
@@ -230,7 +263,7 @@ fn Editor(playlist: Playlist, on_done: Callback<bool>) -> impl IntoView {
             </div>
             <div class="mt-5 flex justify-end gap-2">
                 <button class=BTN_GHOST on:click=move |_| on_done.run(false)>"Cancel"</button>
-                <button class=BTN_PRIMARY disabled=move || name.get().trim().is_empty() || items.get().is_empty() on:click=save>"Save playlist"</button>
+                <button class=BTN_PRIMARY disabled=move || saving.get() || name.get().trim().is_empty() || items.get().is_empty() on:click=save>"Save playlist"</button>
             </div>
         </div>
     }
