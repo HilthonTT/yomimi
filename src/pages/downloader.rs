@@ -99,7 +99,7 @@ pub fn Downloader() -> impl IntoView {
             <div class="max-w-5xl px-10">
                 <section class=CARD>
                     <h2 class="text-[15px] font-semibold">"Paste a link"</h2>
-                    <p class="mt-1 text-xs leading-relaxed text-muted">"A MangaDex series or chapter link. A chapter link selects that chapter for you."</p>
+                    <p class="mt-1 text-xs leading-relaxed text-muted">"A MangaDex link, or a link to any site your extensions support. A chapter link selects that chapter for you."</p>
                     <div class="mt-4 flex gap-2">
                         <div class="relative flex-1">
                             <Icon name="link" class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-faint"/>

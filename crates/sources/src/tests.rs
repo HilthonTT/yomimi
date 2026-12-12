@@ -167,3 +167,39 @@ async fn runaway_scripts_are_stopped() {
 
     assert_eq!(MangaSource::search(&ext(MANGA).unwrap(), "q").await.unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn resolves_links_for_its_hosts() {
+    let linked = MANGA.replace(
+        "  search = function",
+        r#"  hosts = { "www.Example.com" },
+  resolve_url = function(link)
+    local id = link:match("/m/(%d+)")
+    if not id then return nil end
+    return { id = "/m/" .. id, title = "Series " .. id, chapter = link:match("/c/(%w+)") }
+  end,
+
+  search = function"#,
+    );
+    let e = ext(&linked).unwrap();
+    let parse = |s: &str| url::Url::parse(s).unwrap();
+    assert!(e.handles(&parse("https://example.com/m/1")));
+    assert!(e.handles(&parse("https://cdn.example.com/m/1")));
+    assert!(!e.handles(&parse("https://notexample.com/m/1")));
+
+    let found = e.resolve_url("https://example.com/m/7/c/x9").await.unwrap().unwrap();
+    assert_eq!(found.id, "/m/7");
+    assert_eq!(found.title, "Series 7");
+    assert_eq!(found.chapter.as_deref(), Some("x9"));
+    assert_eq!(e.resolve_url("https://example.com/about").await.unwrap(), None);
+
+    let plain = ext(MANGA).unwrap();
+    assert!(!plain.handles(&parse("https://example.com/m/1")));
+}
+
+#[tokio::test]
+async fn resolve_url_needs_hosts() {
+    let bad = MANGA.replace("  search = function", "  resolve_url = function(link) return nil end,\n  search = function");
+    let err = ext(&bad).err().unwrap().to_string();
+    assert!(err.contains("hosts"), "{err}");
+}

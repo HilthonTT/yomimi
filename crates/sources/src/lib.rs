@@ -53,6 +53,7 @@ pub struct LuaExtension {
     pub version: String,
     pub path: PathBuf,
     headers: BTreeMap<String, String>,
+    hosts: Vec<String>,
     lua: Lua,
     module: Table,
     lock: tokio::sync::Mutex<()>,
@@ -103,6 +104,18 @@ impl LuaExtension {
         let version: String = module.get("version").context("extension is missing `version`")?;
         let name: Option<String> = module.get("name")?;
         let headers: Option<BTreeMap<String, String>> = module.get("headers")?;
+        let hosts: Vec<String> = module
+            .get::<Option<Vec<String>>>("hosts")
+            .context("`hosts` must be a list of domain names")?
+            .unwrap_or_default()
+            .into_iter()
+            .map(|h| normalize_host(&h))
+            .filter(|h| !h.is_empty())
+            .collect();
+        let resolves = matches!(module.get::<Value>("resolve_url")?, Value::Function(_));
+        if resolves && hosts.is_empty() {
+            bail!("an extension that defines `resolve_url` must list its sites in `hosts`");
+        }
 
         let required: &[&str] = match kind {
             MediaKind::Manga => &["search", "chapters", "pages"],
@@ -121,6 +134,7 @@ impl LuaExtension {
             version,
             path,
             headers: headers.unwrap_or_default(),
+            hosts: if resolves { hosts } else { Vec::new() },
             lua,
             module,
             lock: tokio::sync::Mutex::new(()),
@@ -129,6 +143,15 @@ impl LuaExtension {
     }
 
     async fn call<T: DeserializeOwned>(&self, func: &str, arg: impl mlua::IntoLuaMulti) -> anyhow::Result<T> {
+        self.call_or(func, arg, serde_json::json!([])).await
+    }
+
+    async fn call_or<T: DeserializeOwned>(
+        &self,
+        func: &str,
+        arg: impl mlua::IntoLuaMulti,
+        empty: serde_json::Value,
+    ) -> anyhow::Result<T> {
         let _guard = self.lock.lock().await;
         let f: Function = self.module.get(func)?;
         self.deadline.store(deadline_after(CALL_TIMEOUT), Ordering::Relaxed);
@@ -137,14 +160,12 @@ impl LuaExtension {
             .map_err(|_| anyhow!("{}.{func} timed out", self.id))?
             .map_err(|e| anyhow!("{}.{func} failed: {e}", self.id))?;
         if out.is_nil() {
-            return serde_json::from_value(serde_json::Value::Array(vec![]))
-                .map_err(|_| anyhow!("{}.{func} returned nil", self.id));
+            return serde_json::from_value(empty).map_err(|_| anyhow!("{}.{func} returned nil", self.id));
         }
-        // Empty Lua tables have no array/map marker; treat them as empty lists.
         if let Value::Table(t) = &out
             && t.is_empty()
         {
-            return Ok(serde_json::from_value(serde_json::json!([]))?);
+            return Ok(serde_json::from_value(empty)?);
         }
         self.lua
             .from_value(out)
@@ -154,6 +175,31 @@ impl LuaExtension {
     pub fn default_headers(&self) -> &BTreeMap<String, String> {
         &self.headers
     }
+
+    pub fn handles(&self, link: &url::Url) -> bool {
+        let Some(host) = link.host_str().map(normalize_host) else { return false };
+        self.hosts.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+    }
+
+    pub async fn resolve_url(&self, link: &str) -> anyhow::Result<Option<LinkMatch>> {
+        let found: Option<LinkMatch> = self.call_or("resolve_url", link.to_string(), serde_json::Value::Null).await?;
+        Ok(found.filter(|m| !m.id.trim().is_empty()))
+    }
+}
+
+fn normalize_host(h: &str) -> String {
+    let h = h.trim().trim_end_matches('.').to_ascii_lowercase();
+    h.strip_prefix("www.").map(str::to_string).unwrap_or(h)
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct LinkMatch {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub chapter: Option<String>,
 }
 
 #[derive(serde::Deserialize)]

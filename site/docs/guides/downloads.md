@@ -22,7 +22,7 @@ This page covers what yomimi downloads, where it goes and how to free up space.
 
 **Downloader** in the rail saves manga to files you can keep, copy to an e-reader or open in other apps.
 
-1. **Find the series.** Paste a MangaDex link into **Paste a link** and click **Open**. A series link (`https://mangadex.org/title/…`) opens the series; a chapter link (`https://mangadex.org/chapter/…`) opens its series with that chapter already selected. Or pick a source under **or search a source**, type a title and click a result. Any enabled manga source works here, built in or an extension.
+1. **Find the series.** Paste a MangaDex link, or a link to any site one of your extensions supports, into **Paste a link** and click **Open**. A series link (`https://mangadex.org/title/…`) opens the series; a chapter link (`https://mangadex.org/chapter/…`) opens its series with that chapter already selected. Or pick a source under **or search a source**, type a title and click a result. Any enabled manga source works here, built in or an extension.
 2. **Check the series.** yomimi shows the cover, the title, the source it comes from and the scanlation groups. **Save as** is the series name used for the folder and file names; change it if you like.
 3. **Filter the chapters.** **Language** limits the list to one language. **Scanlation group** decides what happens when several groups released the same chapter: **Every release** lists them all, **One per chapter** keeps one of each, and **Prefer *group*** keeps that group's release where there is one and fills the gaps with others.
 4. **Pick chapters.** Type a range in **Chapters**, tick chapters in the list, or use **Select all** and **Clear**. The count updates as you type, and a mistake in the range is shown in red.

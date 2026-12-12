@@ -54,7 +54,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Select chapters to mark them read or unread, or to download them together. A Continue button picks up where you stopped.
 - **Novels:** EPUB books and light novels from your folders open in a reader made for text, with a table of contents, adjustable size, spacing and width, serif or sans fonts, and dark, black, sepia and light themes. Your position is saved down to the paragraph.
 - **Manga downloader**
-  - Paste a MangaDex series or chapter link, or search any manga source, then pick chapters with ranges like `1-10`, `1,3,5-8` or `100-`.
+  - Paste a MangaDex link or a link to any site your extensions support, or search any manga source, then pick chapters with ranges like `1-10`, `1,3,5-8` or `100-`.
   - Save as CBZ (with ComicInfo.xml), fixed-layout EPUB 3, PDF or a folder of images, right-to-left or left-to-right.
   - One file per chapter, one bundle for the whole selection, or one per volume, with file name templates.
   - Filter by language and scanlation group. Several files and pages download at once, with retries, pause and resume.

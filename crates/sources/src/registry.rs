@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock};
 use anyhow::{Context, bail};
 use yomimi_core::{ExtensionInfo, MediaKind, RepoExtension};
 
-use crate::LuaExtension;
+use crate::{LinkMatch, LuaExtension};
 
 #[derive(Clone)]
 pub struct Registry {
@@ -119,6 +119,18 @@ impl Registry {
             .collect();
         v.sort_by(|a, b| a.name.cmp(&b.name));
         v
+    }
+
+    pub async fn resolve_url(&self, link: &str) -> Option<(Arc<LuaExtension>, LinkMatch)> {
+        let parsed = url::Url::parse(link.trim()).ok()?;
+        for ext in self.enabled(MediaKind::Manga).into_iter().filter(|e| e.handles(&parsed)) {
+            match ext.resolve_url(link.trim()).await {
+                Ok(Some(found)) => return Some((ext, found)),
+                Ok(None) => {}
+                Err(e) => tracing::warn!("{} couldn't read the link: {e:#}", ext.id),
+            }
+        }
+        None
     }
 
     /// Validates the script by loading it, then saves it as `{id}.lua`.

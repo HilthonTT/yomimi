@@ -11,6 +11,7 @@ return {
   version = "1.0.0",
   -- Sent with every request yomimi makes for this source, including page images.
   headers = { Referer = BASE .. "/" },
+  hosts = { "example.com" },
 
   -- Returns { { id, title, cover? }, ... }
   search = function(query)
@@ -46,6 +47,18 @@ return {
 
   -- Returns image URLs in reading order. An entry can also be
   -- { url = "...", headers = { ... } } when a page needs its own headers.
+  resolve_url = function(link)
+    local path = link:match("^https?://[^/]+(/manga/[^/?#]+)")
+    if not path then return nil end
+    local doc = http.get(url.join(BASE, path))
+    local heading = doc:select_one("h1")
+    return {
+      id = path,
+      title = heading and heading:text() or path,
+      chapter = link:match("(/manga/[^/]+/chapter/[^/?#]+)"),
+    }
+  end,
+
   pages = function(chapter_id)
     local doc = http.get(url.join(BASE, chapter_id))
     local pages = {}

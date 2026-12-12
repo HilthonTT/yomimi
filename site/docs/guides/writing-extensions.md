@@ -34,6 +34,27 @@ A manga extension provides three functions:
 | `chapters(entry_id)` | `{ { id, number, title?, volume?, group?, date? } }`, in any order |
 | `pages(chapter_id)` | Image URLs in reading order, or `{ url, headers }` tables for pages that need their own headers |
 
+It can also accept pasted links. List the sites in `hosts` and add `resolve_url(link)`. When someone
+pastes a link to one of those sites (subdomains included) in **Download manga**, yomimi calls
+`resolve_url` with it. Return `{ id, title, cover?, chapter? }`, where `id` is the series id that
+`chapters` takes, and `chapter` is set when the link points to one chapter. Return `nil` for links
+that aren't a series or a chapter.
+
+```lua
+  hosts = { "example.com" },
+
+  resolve_url = function(link)
+    local path = link:match("^https?://[^/]+(/manga/[^/?#]+)")
+    if not path then return nil end
+    local doc = http.get(url.join(BASE, path))
+    return {
+      id = path,
+      title = doc:select_one("h1"):text(),
+      chapter = link:match("(/manga/[^/]+/chapter/[^/?#]+)"),
+    }
+  end,
+```
+
 A shortened example, based on the template:
 
 ```lua

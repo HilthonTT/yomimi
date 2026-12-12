@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use tauri::{AppHandle, Emitter, State};
 use yomimi_builtin::UrlTarget;
 use yomimi_core::{
-    BatchRequest, Chapter, DownloadPreview, DownloadSettings, ResolvedUrl, TemplateVars, output_name, parse_ranges,
+    BatchRequest, Chapter, DownloadPreview, DownloadSettings, ResolvedUrl, SourceEntry, TemplateVars, output_name, parse_ranges,
     plan_jobs, safe_name, select_chapters,
 };
 use yomimi_store::NewJob;
@@ -21,7 +21,15 @@ pub async fn resolve_url(state: State<'_, AppState>, url: String) -> Result<Reso
         if let Some(name) = state.builtins.disabled_match(url) {
             return err(format!("{name} is turned off. Turn it on in Settings → Downloads."));
         }
-        return err("yomimi doesn't recognise this link. Paste a MangaDex series or chapter link, or search a source instead.");
+        if let Some((ext, found)) = state.sources.resolve_url(url).await {
+            return Ok(ResolvedUrl {
+                source_id: ext.id.clone(),
+                source_name: ext.name.clone(),
+                entry: SourceEntry { id: found.id, title: found.title, cover: found.cover },
+                chapter_id: found.chapter,
+            });
+        }
+        return err("yomimi doesn't recognise this link. Paste a MangaDex link or a link to a site one of your extensions supports, or search a source instead.");
     };
     let (entry, chapter_id) = match target {
         UrlTarget::Series(id) => (source.entry(&id).await?, None),

@@ -28,6 +28,12 @@ An extension is a file that returns a table:
 | `search(query)` | `{ { id, title, cover? } }` |
 | `chapters(entry_id)` | `{ { id, number, title?, volume?, group?, date? } }`, any order |
 | `pages(chapter_id)` | Image URLs in order, or `{ url, headers }` tables |
+| `resolve_url(link)` | Optional. `{ id, title, cover?, chapter? }` for a link to one of your `hosts`, or `nil` |
+
+A manga extension that defines `resolve_url` must also list its sites in `hosts`, like
+`hosts = { "example.com" }` (subdomains match too). Links to those sites pasted in **Download manga**
+are passed to `resolve_url`. Return the series `id` and `title` as `chapters` expects them, and a
+`chapter` id when the link points to a single chapter, so yomimi selects it.
 
 ### Anime
 
