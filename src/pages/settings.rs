@@ -8,7 +8,7 @@ use crate::app::{AppSettings, Auth, refresh_auth};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle};
-use crate::i18n::{LANGUAGES, t};
+use crate::i18n::{LANGUAGES, t, tf};
 use crate::ipc;
 use crate::util::fmt_bytes;
 
@@ -54,7 +54,7 @@ pub(crate) fn update_settings_then(f: impl FnOnce(&mut Settings) + 'static, done
                 Ok(saved) if !DIRTY.get() => ctx.set(Some(saved)),
                 Ok(_) => {}
                 Err(e) => {
-                    toast.error(format!("Couldn't save your settings: {e}"));
+                    toast.error(tf("settings.save_failed", &[&e]));
                     if !DIRTY.get()
                         && let Ok(stored) = ipc::get_settings().await
                     {
@@ -212,7 +212,7 @@ fn AccountSection() -> impl IntoView {
             match ipc::sync_now().await {
                 Ok(a) => {
                     auth.set(Some(a));
-                    toast.info("Synced with AniList");
+                    toast.info(t("settings.synced_anilist"));
                 }
                 Err(e) => toast.error(e),
             }
@@ -231,44 +231,44 @@ fn AccountSection() -> impl IntoView {
                         {v.avatar.clone().map(|a| view! { <img src=a class="h-12 w-12 rounded-full object-cover"/> })}
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{v.name.clone()}</p>
-                            <p class="text-xs text-muted">{match pending { 0 => "Everything is synced".to_string(), 1 => "1 change waiting to sync".to_string(), n => format!("{n} changes waiting to sync") }}</p>
+                            <p class="text-xs text-muted">{match pending { 0 => t("settings.all_synced").to_string(), 1 => t("settings.one_pending_sync").to_string(), n => tf("settings.n_pending_sync", &[&n.to_string()]) }}</p>
                         </div>
                         <button class=BTN disabled=move || syncing.get() on:click=sync>
                             {move || if syncing.get() { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name="refresh" class="h-4 w-4"/> }.into_any() }}
-                            "Sync now"
+                            {t("settings.sync_now")}
                         </button>
-                        <button class=BTN_GHOST on:click=logout>"Log out"</button>
+                        <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>
                     </div>
                 </Card>
             }.into_any(),
             None => view! {
-                <Card title="AniList" hint="Log in to sync your lists and progress. Browsing works without an account.">
+                <Card title="AniList" hint=t("settings.anilist_login_hint")>
                     <div class="flex flex-wrap items-center gap-3">
-                        <button class=BTN_PRIMARY disabled=move || client_id.get().trim().is_empty() on:click=login>"Log in with AniList"</button>
+                        <button class=BTN_PRIMARY disabled=move || client_id.get().trim().is_empty() on:click=login>{tf("settings.login_with", &["AniList"])}</button>
                         <Show when=move || client_id.get().trim().is_empty()>
-                            <span class="text-xs text-muted">"Set a client ID below first."</span>
+                            <span class="text-xs text-muted">{t("settings.client_id_first")}</span>
                         </Show>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <p class="mb-2 text-xs text-muted">"If the browser doesn't hand the login back to yomimi, paste the access token (or the whole redirect URL) here."</p>
+                        <p class="mb-2 text-xs text-muted">t("settings.anilist_token_hint")</p>
                         <div class="flex gap-2">
-                            <input class=INPUT type="password" placeholder="Access token" prop:value=move || token.get() on:input=move |e| token.set(event_target_value(&e))/>
-                            <button class=BTN on:click=save_token>"Save"</button>
+                            <input class=INPUT type="password" placeholder=t("settings.access_token") prop:value=move || token.get() on:input=move |e| token.set(event_target_value(&e))/>
+                            <button class=BTN on:click=save_token>{t("action.save")}</button>
                         </div>
                     </div>
                 </Card>
             }.into_any(),
         }}
-        <Card title="API client" hint="yomimi needs your own AniList API client. Create one in AniList's developer settings with the redirect URL yomimi://auth, then paste its ID here.">
+        <Card title=t("settings.api_client") hint=t("settings.api_client_hint")>
             <div class="flex gap-2">
-                <input class=INPUT placeholder="Client ID" prop:value=move || client_id.get()
+                <input class=INPUT placeholder=t("settings.client_id") prop:value=move || client_id.get()
                     on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.anilist_client_id = v); refresh_auth(); }/>
-                <button class=BTN on:click=open_dev>"Open AniList"</button>
+                <button class=BTN on:click=open_dev>{tf("settings.open", &["AniList"])}</button>
             </div>
-            <Row label="Sync interval" hint="How often local changes are pushed and your lists pulled.">
+            <Row label=t("settings.sync_interval") hint=t("settings.sync_interval_hint")>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(5); update_settings(move |s| s.sync_interval_min = v) }>
                     {[1u64, 5, 15, 30, 60].into_iter().map(|m| view! {
-                        <option value=m.to_string() selected=move || setting(|s| s.sync_interval_min).get() == m>{format!("{m} min")}</option>
+                        <option value=m.to_string() selected=move || setting(|s| s.sync_interval_min).get() == m>{tf("settings.minutes", &[&m.to_string()])}</option>
                     }).collect_view()}
                 </select>
             </Row>
@@ -340,7 +340,7 @@ fn MalCard() -> impl IntoView {
             match ipc::mal_sync_now().await {
                 Ok(s) => {
                     state.try_set(Some(s));
-                    toast.info("Sent your changes to MyAnimeList");
+                    toast.info(t("settings.mal_sent"));
                 }
                 Err(e) => toast.error(e),
             }
@@ -351,8 +351,8 @@ fn MalCard() -> impl IntoView {
         busy.set(Some("import"));
         leptos::task::spawn_local(async move {
             match ipc::mal_import().await {
-                Ok(0) => toast.info("Everything on your MyAnimeList list is already in yomimi"),
-                Ok(n) => toast.info(format!("Added {n} title(s) from MyAnimeList")),
+                Ok(0) => toast.info(t("settings.mal_import_none")),
+                Ok(n) => toast.info(tf("settings.mal_imported", &[&n.to_string()])),
                 Err(e) => toast.error(e),
             }
             busy.try_set(None);
@@ -366,7 +366,7 @@ fn MalCard() -> impl IntoView {
             match ipc::mal_copy_library().await {
                 Ok(s) => {
                     state.try_set(Some(s));
-                    toast.info("Copied your library to MyAnimeList");
+                    toast.info(t("settings.mal_copied"));
                 }
                 Err(e) => toast.error(e),
             }
@@ -383,54 +383,54 @@ fn MalCard() -> impl IntoView {
     view! {
         {move || match state.get().and_then(|s| s.name.clone().map(|n| (n, s))) {
             Some((name, s)) => view! {
-                <Card title="MyAnimeList" hint="Changes you make in yomimi are sent to your MyAnimeList list too.">
+                <Card title="MyAnimeList" hint=t("settings.mal_connected_hint")>
                     <div class="flex items-center gap-4">
                         {s.picture.clone().map(|p| view! { <img src=p class="h-12 w-12 rounded-full object-cover" referrerpolicy="no-referrer"/> })}
                         <div class="min-w-0 flex-1">
-                            <p class="font-medium">{if name.is_empty() { "Connected".to_string() } else { name }}</p>
-                            <p class="text-xs text-muted">{match s.pending { 0 => "Everything is sent".to_string(), 1 => "1 change waiting to be sent".to_string(), n => format!("{n} changes waiting to be sent") }}</p>
+                            <p class="font-medium">{if name.is_empty() { t("settings.connected").to_string() } else { name }}</p>
+                            <p class="text-xs text-muted">{match s.pending { 0 => t("settings.all_sent").to_string(), 1 => t("settings.one_pending_send").to_string(), n => tf("settings.n_pending_send", &[&n.to_string()]) }}</p>
                         </div>
-                        <button class=BTN disabled=move || busy.get().is_some() on:click=sync>{spinner_or("sync", "refresh")}"Sync now"</button>
-                        <button class=BTN_GHOST on:click=logout>"Log out"</button>
+                        <button class=BTN disabled=move || busy.get().is_some() on:click=sync>{spinner_or("sync", "refresh")}{t("settings.sync_now")}</button>
+                        <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <Row label="Import from MyAnimeList" hint="Adds titles from your MyAnimeList list that aren't in yomimi yet. Titles already in yomimi are left alone.">
-                            <button class=BTN disabled=move || busy.get().is_some() on:click=import>{spinner_or("import", "download")}"Import"</button>
+                        <Row label=tf("settings.import_from", &["MyAnimeList"]) hint=t("settings.mal_import_hint")>
+                            <button class=BTN disabled=move || busy.get().is_some() on:click=import>{spinner_or("import", "download")}{t("settings.import")}</button>
                         </Row>
                     </div>
-                    <Row label="Copy library to MyAnimeList" hint="Sends every title in yomimi to MyAnimeList, replacing the status, progress and score there.">
+                    <Row label=t("settings.mal_copy") hint=t("settings.mal_copy_hint")>
                         {move || if confirm_copy.get() {
                             view! {
                                 <button class=BTN_GHOST on:click=move |_| confirm_copy.set(false)>{t("action.cancel")}</button>
-                                <button class=BTN_PRIMARY on:click=copy>"Copy everything"</button>
+                                <button class=BTN_PRIMARY on:click=copy>{t("settings.copy_everything")}</button>
                             }.into_any()
                         } else {
-                            view! { <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| confirm_copy.set(true)>{spinner_or("copy", "upload")}"Copy"</button> }.into_any()
+                            view! { <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| confirm_copy.set(true)>{spinner_or("copy", "upload")}{t("settings.copy")}</button> }.into_any()
                         }}
                     </Row>
                 </Card>
             }.into_any(),
             None => view! {
-                <Card title="MyAnimeList" hint="Keep a MyAnimeList list in step with yomimi. Works with or without AniList.">
+                <Card title="MyAnimeList" hint=t("settings.mal_hint")>
                     <div class="flex flex-wrap items-center gap-3">
-                        <button class=BTN_PRIMARY disabled=move || client_id.get().trim().is_empty() on:click=login>"Log in with MyAnimeList"</button>
+                        <button class=BTN_PRIMARY disabled=move || client_id.get().trim().is_empty() on:click=login>{tf("settings.login_with", &["MyAnimeList"])}</button>
                         <Show when=move || client_id.get().trim().is_empty()>
-                            <span class="text-xs text-muted">"Set a client ID below first."</span>
+                            <span class="text-xs text-muted">{t("settings.client_id_first")}</span>
                         </Show>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <p class="mb-2 text-xs text-muted">"If the browser doesn't hand the login back to yomimi, paste the yomimi://mal?code=… address it tried to open here."</p>
+                        <p class="mb-2 text-xs text-muted">t("settings.mal_code_hint")</p>
                         <div class="flex gap-2">
                             <input class=INPUT placeholder="yomimi://mal?code=…" prop:value=move || code.get() on:input=move |e| code.set(event_target_value(&e))/>
-                            <button class=BTN on:click=finish>"Connect"</button>
+                            <button class=BTN on:click=finish>{t("settings.connect")}</button>
                         </div>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <p class="mb-2 text-xs text-muted">"yomimi needs your own MyAnimeList API client. Create one with the app type \"other\" and the redirect URL yomimi://mal, then paste its client ID here."</p>
+                        <p class="mb-2 text-xs text-muted">t("settings.mal_client_hint")</p>
                         <div class="flex gap-2">
-                            <input class=INPUT placeholder="Client ID" prop:value=move || client_id.get()
+                            <input class=INPUT placeholder=t("settings.client_id") prop:value=move || client_id.get()
                                 on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.mal_client_id = v); load(); }/>
-                            <button class=BTN on:click=open_api>"Open MyAnimeList"</button>
+                            <button class=BTN on:click=open_api>{tf("settings.open", &["MyAnimeList"])}</button>
                         </div>
                     </div>
                 </Card>
@@ -449,7 +449,7 @@ pub(crate) fn reject_input(e: &leptos::ev::Event, keep: String, why: &str) {
 fn ratio_input() -> impl IntoView {
     let value = setting(|s| s.seed_ratio_limit);
     view! {
-        <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" step="0.1" placeholder="No limit"
+        <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" step="0.1" placeholder=t("settings.no_limit")
             prop:value=move || value.get().map(|v| v.to_string()).unwrap_or_default()
             on:change=move |e| {
                 let text = event_target_value(&e);
@@ -459,16 +459,16 @@ fn ratio_input() -> impl IntoView {
                 }
                 match text.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0) {
                     Some(v) => update_settings(move |s| s.seed_ratio_limit = Some(v)),
-                    None => reject_input(&e, value.get_untracked().map(|v| v.to_string()).unwrap_or_default(), "Enter a ratio above 0, like 1.5, or leave it empty for no limit."),
+                    None => reject_input(&e, value.get_untracked().map(|v| v.to_string()).unwrap_or_default(), t("settings.ratio_invalid")),
                 }
             }/>
-        <span class="text-xs text-faint">"× size"</span>
+        <span class="text-xs text-faint">{t("settings.times_size")}</span>
     }
 }
 
 fn limit_input(value: Signal<Option<u32>>, set: fn(&mut Settings, Option<u32>)) -> impl IntoView {
     view! {
-        <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" placeholder="Unlimited"
+        <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" placeholder=t("settings.unlimited")
             prop:value=move || value.get().map(|v| v.to_string()).unwrap_or_default()
             on:change=move |e| {
                 let text = event_target_value(&e);
@@ -478,10 +478,10 @@ fn limit_input(value: Signal<Option<u32>>, set: fn(&mut Settings, Option<u32>)) 
                 }
                 match text.trim().parse::<u32>().ok().filter(|v| *v > 0) {
                     Some(v) => update_settings(move |s| set(s, Some(v))),
-                    None => reject_input(&e, value.get_untracked().map(|v| v.to_string()).unwrap_or_default(), "Enter a speed in KB/s above 0, or leave it empty for no limit."),
+                    None => reject_input(&e, value.get_untracked().map(|v| v.to_string()).unwrap_or_default(), t("settings.speed_invalid")),
                 }
             }/>
-        <span class="text-xs text-faint">"KB/s"</span>
+        <span class="text-xs text-faint">{t("settings.kbps")}</span>
     }
 }
 
@@ -495,9 +495,9 @@ fn PlaybackSection() -> impl IntoView {
         leptos::task::spawn_local_scoped(async move {
             match ipc::detect_encoder().await {
                 Ok(e) => {
-                    let label = e.clone().unwrap_or_else(|| "software (libx264)".into());
+                    let label = e.clone().unwrap_or_else(|| t("settings.encoder_software").into());
                     update_settings(move |s| s.hw_encoder = e);
-                    toast.info(format!("Using {label}"));
+                    toast.info(tf("settings.using", &[&label]));
                 }
                 Err(e) => toast.error(e),
             }
@@ -509,7 +509,7 @@ fn PlaybackSection() -> impl IntoView {
             match ipc::choose_folder().await {
                 Ok(Some(p)) => {
                     update_settings(move |s| s.download_dir = Some(p));
-                    toast.info("The new download folder is used after a restart.");
+                    toast.info(t("settings.download_dir_restart"));
                 }
                 Ok(None) => {}
                 Err(e) => toast.error(e),
@@ -519,20 +519,20 @@ fn PlaybackSection() -> impl IntoView {
 
     view! {
         <Card title=t("settings.playback")>
-            <Row label="Preferred resolution" hint="Used to rank streams and for autoplay.">
+            <Row label=t("settings.preferred_resolution") hint=t("settings.preferred_resolution_hint")>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.preferred_resolution = v) }>
                     {["2160", "1080", "720", "480"].into_iter().map(|r| view! {
                         <option value=r selected=move || setting(|s| s.preferred_resolution.clone()).get() == r>{format!("{r}p")}</option>
                     }).collect_view()}
                 </select>
             </Row>
-            <SwitchRow label="Autoplay next episode" value=setting(|s| s.autoplay_next) set=|s, v| s.autoplay_next = v/>
-            <SwitchRow label="Skip intros automatically" hint="Uses AniSkip timestamps when they exist." value=setting(|s| s.auto_skip_intro) set=|s, v| s.auto_skip_intro = v/>
-            <Row label="Video encoder" hint="Only used when a video has to be converted for playback.">
-                <span class="text-xs text-muted">{move || encoder.get().unwrap_or_else(|| "auto".into())}</span>
+            <SwitchRow label=t("settings.autoplay_next") value=setting(|s| s.autoplay_next) set=|s, v| s.autoplay_next = v/>
+            <SwitchRow label=t("settings.auto_skip_intro") hint=t("settings.auto_skip_intro_hint") value=setting(|s| s.auto_skip_intro) set=|s, v| s.auto_skip_intro = v/>
+            <Row label=t("settings.video_encoder") hint=t("settings.video_encoder_hint")>
+                <span class="text-xs text-muted">{move || encoder.get().unwrap_or_else(|| t("settings.auto").into())}</span>
                 <button class=BTN disabled=move || detecting.get() on:click=detect>
                     {move || detecting.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
-                    "Detect"
+                    {t("settings.detect")}
                 </button>
             </Row>
         </Card>
@@ -541,22 +541,22 @@ fn PlaybackSection() -> impl IntoView {
         <TorrentClientCard/>
         <DebridCard/>
         <DiscordCard/>
-        <Card title=t("settings.torrents") hint="Seeding shares finished episodes back with the swarm while yomimi is open.">
-            <SwitchRow label="Seed after downloading" value=setting(|s| s.seeding_enabled) set=|s, v| s.seeding_enabled = v/>
+        <Card title=t("settings.torrents") hint=t("settings.seeding_hint")>
+            <SwitchRow label=t("settings.seed_after") value=setting(|s| s.seeding_enabled) set=|s, v| s.seeding_enabled = v/>
             <Show when=move || setting(|s| s.seeding_enabled).get()>
-                <Row label="Stop seeding at ratio" hint="Pauses a finished torrent once it has uploaded this many times its size. Leave empty to seed until you pause it.">
+                <Row label=t("settings.seed_ratio") hint=t("settings.seed_ratio_hint")>
                     {ratio_input()}
                 </Row>
             </Show>
-            <SwitchRow label="Keep files after watching" hint="Off removes a torrent's files once you finish the episode." value=setting(|s| s.keep_torrents_after_watch) set=|s, v| s.keep_torrents_after_watch = v/>
-            <Row label="Download limit">{limit_input(setting(|s| s.download_limit_kbps), |s, v| s.download_limit_kbps = v)}</Row>
-            <Row label="Upload limit">{limit_input(setting(|s| s.upload_limit_kbps), |s, v| s.upload_limit_kbps = v)}</Row>
-            <Row label="Download folder">
+            <SwitchRow label=t("settings.keep_after_watch") hint=t("settings.keep_after_watch_hint") value=setting(|s| s.keep_torrents_after_watch) set=|s, v| s.keep_torrents_after_watch = v/>
+            <Row label=t("settings.download_limit")>{limit_input(setting(|s| s.download_limit_kbps), |s, v| s.download_limit_kbps = v)}</Row>
+            <Row label=t("settings.upload_limit")>{limit_input(setting(|s| s.upload_limit_kbps), |s, v| s.upload_limit_kbps = v)}</Row>
+            <Row label=t("settings.download_folder")>
                 {move || {
-                    let dir = setting(|s| s.download_dir.clone()).get().unwrap_or_else(|| "Default (inside the app data folder)".into());
+                    let dir = setting(|s| s.download_dir.clone()).get().unwrap_or_else(|| t("settings.download_folder_default").into());
                     view! { <span class="max-w-xs truncate text-xs text-faint" title=dir.clone()>{dir.clone()}</span> }
                 }}
-                <button class=BTN on:click=choose_dir><Icon name="folder" class="h-4 w-4"/>"Change"</button>
+                <button class=BTN on:click=choose_dir><Icon name="folder" class="h-4 w-4"/>{t("settings.change")}</button>
             </Row>
         </Card>
     }
@@ -576,7 +576,7 @@ fn TorrentSitesCard() -> impl IntoView {
         }
         let site = TorrentSite { kind: new_kind.get_untracked(), url, enabled: true };
         if sites.get_untracked().iter().any(|s| s.host() == site.host()) {
-            toast.error("That site is already in the list.");
+            toast.error(t("settings.site_exists"));
             return;
         }
         new_url.set(String::new());
@@ -586,18 +586,18 @@ fn TorrentSitesCard() -> impl IntoView {
         testing.set(Some(i));
         leptos::task::spawn_local_scoped(async move {
             match ipc::test_torrent_site(&site).await {
-                Ok(n) => toast.info(format!("{} works: {n} releases in its latest feed.", site.host())),
+                Ok(n) => toast.info(tf("settings.site_works", &[&site.host(), &n.to_string()])),
                 Err(e) => toast.error(e),
             }
             testing.set(None);
         });
     };
     view! {
-        <Card title="Torrent sites" hint="Where yomimi looks for releases when you press Play on an episode. yomimi comes with no sites: add the address of a site you're allowed to use, with the kind of RSS feed it serves. Results from every site are ranked together, and Play best release starts the top one.">
+        <Card title=t("settings.torrent_sites") hint=t("settings.torrent_sites_hint")>
             {move || {
                 let list = sites.get();
                 if list.is_empty() {
-                    return view! { <p class="text-sm text-muted">"No sites yet."</p> }.into_any();
+                    return view! { <p class="text-sm text-muted">{t("settings.no_sites")}</p> }.into_any();
                 }
                 view! {
                     <div class="-my-2 flex flex-col divide-y divide-border">
@@ -612,14 +612,14 @@ fn TorrentSitesCard() -> impl IntoView {
                                     </div>
                                     <button class=BTN disabled=move || testing.get().is_some() on:click=move |_| test(i, s2.clone())>
                                         {move || (testing.get() == Some(i)).then(|| view! { <Spinner class="h-4 w-4"/> })}
-                                        "Test"
+                                        {t("settings.test")}
                                     </button>
                                     <Toggle value=Signal::derive(move || enabled) on_change=Callback::new(move |v| update_settings(move |s| {
                                         if let Some(site) = s.torrent_search.sites.get_mut(i) {
                                             site.enabled = v;
                                         }
                                     }))/>
-                                    <button class=BTN_GHOST title="Remove" on:click=move |_| update_settings(move |s| {
+                                    <button class=BTN_GHOST title=t("action.remove") on:click=move |_| update_settings(move |s| {
                                         if i < s.torrent_search.sites.len() {
                                             s.torrent_search.sites.remove(i);
                                         }
@@ -639,13 +639,13 @@ fn TorrentSitesCard() -> impl IntoView {
                 <input class=INPUT style="flex:1 1 14rem" placeholder="https://…" prop:value=move || new_url.get()
                     on:input=move |e| new_url.set(event_target_value(&e))
                     on:keydown=move |e| if e.key() == "Enter" { add() }/>
-                <button class=BTN_PRIMARY on:click=move |_| add()>"Add"</button>
+                <button class=BTN_PRIMARY on:click=move |_| add()>{t("settings.add")}</button>
             </div>
-            <Row label="Preferred groups" hint="Release groups to pick first, comma separated.">
+            <Row label=t("settings.prefer_groups") hint=t("settings.prefer_groups_hint")>
                 <input class=format!("{INPUT} w-48") prop:value=move || setting(|s| s.torrent_search.prefer_groups.clone()).get()
                     on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.torrent_search.prefer_groups = v) }/>
             </Row>
-            <Row label="Avoided groups" hint="Release groups to never show, comma separated.">
+            <Row label=t("settings.avoid_groups") hint=t("settings.avoid_groups_hint")>
                 <input class=format!("{INPUT} w-48") prop:value=move || setting(|s| s.torrent_search.avoid_groups.clone()).get()
                     on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.torrent_search.avoid_groups = v) }/>
             </Row>
@@ -681,28 +681,28 @@ fn ExternalPlayerCard() -> impl IntoView {
         });
     };
     view! {
-        <Card title="External player" hint="Play episodes in mpv, VLC or MPC-HC instead of the built-in player. yomimi follows your progress and marks episodes watched when you finish them.">
-            <Row label="Player">
+        <Card title=t("settings.external_player") hint=t("settings.external_player_hint")>
+            <Row label=t("settings.player")>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.external_player.kind = v) }>
-                    {[("", "Built-in"), ("mpv", "mpv"), ("vlc", "VLC"), ("mpc-hc", "MPC-HC / MPC-BE")].into_iter().map(|(v, l)| view! {
+                    {[("", t("settings.builtin_player")), ("mpv", "mpv"), ("vlc", "VLC"), ("mpc-hc", "MPC-HC / MPC-BE")].into_iter().map(|(v, l)| view! {
                         <option value=v selected=move || kind.get() == v>{l}</option>
                     }).collect_view()}
                 </select>
             </Row>
             <Show when=move || !kind.get().is_empty()>
-                <Row label="Program" hint="Leave empty to look in the usual install locations and your PATH.">
-                    <input class=INPUT style="width: 18rem" placeholder="Auto-detect" prop:value=move || path().get()
+                <Row label=t("settings.program") hint=t("settings.program_hint")>
+                    <input class=INPUT style="width: 18rem" placeholder=t("settings.auto_detect") prop:value=move || path().get()
                         on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| set_path(s, v)) }/>
-                    <button class=BTN on:click=browse><Icon name="folder" class="h-4 w-4"/>"Browse"</button>
+                    <button class=BTN on:click=browse><Icon name="folder" class="h-4 w-4"/>{t("settings.browse")}</button>
                 </Row>
             </Show>
             <Show when=move || kind.get() == "mpc-hc">
-                <Row label="Web interface port" hint="Turn on Options → Player → Web Interface in MPC-HC so yomimi can read your progress.">
+                <Row label=t("settings.mpc_port") hint=t("settings.mpc_port_hint")>
                     <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.external_player.mpc_port).get().to_string()
                         on:change=move |e| {
                             match event_target_value(&e).trim().parse::<u16>() {
                                 Ok(v) if v > 0 => update_settings(move |s| s.external_player.mpc_port = v),
-                                _ => reject_input(&e, setting(|s| s.external_player.mpc_port).get_untracked().to_string(), "Enter the port number shown in MPC-HC's Web Interface settings (1 to 65535)."),
+                                _ => reject_input(&e, setting(|s| s.external_player.mpc_port).get_untracked().to_string(), t("settings.mpc_port_invalid")),
                             }
                         }/>
                 </Row>
@@ -731,7 +731,7 @@ fn TorrentClientCard() -> impl IntoView {
         testing.set(true);
         leptos::task::spawn_local(async move {
             match ipc::test_torrent_client(&cfg).await {
-                Ok(v) => toast.info(format!("Connected to {v}")),
+                Ok(v) => toast.info(tf("settings.connected_to", &[&v])),
                 Err(e) => toast.error(e),
             }
             testing.set(false);
@@ -739,27 +739,28 @@ fn TorrentClientCard() -> impl IntoView {
     };
     let default_url = Signal::derive(move || yomimi_core::TorrentClient::default_url(&kind.get()).to_string());
     let none = Signal::derive(String::new);
+    let client_default = t("settings.client_default");
     view! {
-        <Card title="Torrent client" hint="Send torrents to qBittorrent or Transmission instead of downloading them inside yomimi. Turn on the Web UI in qBittorrent, or remote access in Transmission.">
-            <Row label="Client">
+        <Card title=t("settings.torrent_client") hint=t("settings.torrent_client_hint")>
+            <Row label=t("settings.client")>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.torrent_client.kind = v) }>
-                    {[("", "None"), ("qbittorrent", "qBittorrent"), ("transmission", "Transmission")].into_iter().map(|(v, l)| view! {
+                    {[("", t("settings.none")), ("qbittorrent", "qBittorrent"), ("transmission", "Transmission")].into_iter().map(|(v, l)| view! {
                         <option value=v selected=move || kind.get() == v>{l}</option>
                     }).collect_view()}
                 </select>
             </Row>
             <Show when=move || !kind.get().is_empty()>
-                {text_row("Address", "Where the client's web interface listens.", default_url, |s| s.torrent_client.url.clone(), |s, v| s.torrent_client.url = v, false)}
-                {text_row("Username", "Leave empty if the client doesn't ask for one.", none, |s| s.torrent_client.username.clone(), |s, v| s.torrent_client.username = v, false)}
-                {text_row("Password", "", none, |s| s.torrent_client.password.clone(), |s, v| s.torrent_client.password = v, true)}
-                {text_row("Category", "yomimi only shows torrents in this category (label in Transmission).", none, |s| s.torrent_client.category.clone(), |s, v| s.torrent_client.category = v, false)}
-                {text_row("Save to", "A folder as the client sees it. Use one of your local library folders to have episodes show up there.", Signal::derive(|| "Client default".to_string()), |s| s.torrent_client.save_path.clone(), |s, v| s.torrent_client.save_path = v, false)}
-                <SwitchRow label="Use for auto-downloads" value=setting(|s| s.torrent_client.use_for_auto) set=|s, v| s.torrent_client.use_for_auto = v/>
-                <SwitchRow label="Rescan the local library when a download finishes" value=setting(|s| s.torrent_client.rescan_on_finish) set=|s, v| s.torrent_client.rescan_on_finish = v/>
+                {text_row(t("settings.address"), t("settings.address_hint"), default_url, |s| s.torrent_client.url.clone(), |s, v| s.torrent_client.url = v, false)}
+                {text_row(t("settings.username"), t("settings.username_hint"), none, |s| s.torrent_client.username.clone(), |s, v| s.torrent_client.username = v, false)}
+                {text_row(t("settings.password"), "", none, |s| s.torrent_client.password.clone(), |s, v| s.torrent_client.password = v, true)}
+                {text_row(t("settings.category"), t("settings.category_hint"), none, |s| s.torrent_client.category.clone(), |s, v| s.torrent_client.category = v, false)}
+                {text_row(t("settings.save_to"), t("settings.save_to_hint"), Signal::derive(move || client_default.to_string()), |s| s.torrent_client.save_path.clone(), |s, v| s.torrent_client.save_path = v, false)}
+                <SwitchRow label=t("settings.use_for_auto") value=setting(|s| s.torrent_client.use_for_auto) set=|s, v| s.torrent_client.use_for_auto = v/>
+                <SwitchRow label=t("settings.rescan_on_finish") value=setting(|s| s.torrent_client.rescan_on_finish) set=|s, v| s.torrent_client.rescan_on_finish = v/>
                 <div class="flex justify-end">
                     <button class=BTN disabled=move || testing.get() on:click=test>
                         {move || testing.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
-                        "Test connection"
+                        {t("settings.test_connection")}
                     </button>
                 </div>
             </Show>
@@ -785,7 +786,7 @@ fn DebridCard() -> impl IntoView {
             match ipc::debrid_set_key(&p, &k).await {
                 Ok(a) => {
                     key.set(String::new());
-                    toast.info(format!("Connected to {} as {}", a.provider, a.username));
+                    toast.info(tf("settings.connected_as", &[&a.provider, &a.username]));
                     account.refetch();
                 }
                 Err(e) => toast.error(e),
@@ -803,8 +804,8 @@ fn DebridCard() -> impl IntoView {
         let p = provider.get_untracked();
         leptos::task::spawn_local(async move {
             match ipc::debrid_clear_key(&p).await {
-                Ok(_) => toast.info("API key removed."),
-                Err(e) => toast.error(format!("Couldn't remove the API key: {e}")),
+                Ok(_) => toast.info(t("settings.key_removed")),
+                Err(e) => toast.error(tf("settings.key_remove_failed", &[&e])),
             }
             account.refetch();
         });
@@ -815,10 +816,10 @@ fn DebridCard() -> impl IntoView {
         _ => "alldebrid.com/apikeys",
     };
     view! {
-        <Card title="Debrid" hint="A debrid service downloads torrents on its own servers and gives yomimi a fast direct link, so nothing is shared from your connection. Needs a paid account.">
-            <Row label="Service">
+        <Card title=t("settings.debrid") hint=t("settings.debrid_hint")>
+            <Row label=t("settings.service")>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.debrid.provider = v) }>
-                    {[("", "None"), ("realdebrid", "Real-Debrid"), ("torbox", "TorBox"), ("alldebrid", "AllDebrid")].into_iter().map(|(v, l)| view! {
+                    {[("", t("settings.none")), ("realdebrid", "Real-Debrid"), ("torbox", "TorBox"), ("alldebrid", "AllDebrid")].into_iter().map(|(v, l)| view! {
                         <option value=v selected=move || provider.get() == v>{l}</option>
                     }).collect_view()}
                 </select>
@@ -826,31 +827,31 @@ fn DebridCard() -> impl IntoView {
             <Show when=move || !provider.get().is_empty()>
                 {move || match account.get() {
                     Some(Ok(Some(a))) => view! {
-                        <Row label="Account" hint=format!("{}{}", if a.premium { "Premium" } else { "Not premium: most features won't work" }, a.expires.map(|e| format!(" · until {e}")).unwrap_or_default())>
+                        <Row label=t("settings.account_label") hint=format!("{}{}", if a.premium { t("settings.premium") } else { t("settings.not_premium") }, a.expires.map(|e| tf("settings.until", &[&e.to_string()])).unwrap_or_default())>
                             <span class="text-sm text-muted">{a.username}</span>
-                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { "Click again to remove" } else { "Remove key" }}</button>
+                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
                         </Row>
                     }.into_any(),
                     Some(Err(e)) => view! {
-                        <Row label="Account" hint=e>
-                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { "Click again to remove" } else { "Remove key" }}</button>
+                        <Row label=t("settings.account_label") hint=e>
+                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
                         </Row>
                     }.into_any(),
                     _ => view! {
-                        <Row label="API key" hint=format!("Get it from {}. It's kept in your system keychain.", key_url())>
-                            <input class=INPUT style="width: 16rem" type="password" placeholder="Paste your key" prop:value=move || key.get() on:input=move |e| key.set(event_target_value(&e))/>
+                        <Row label=t("settings.api_key") hint=tf("settings.api_key_hint", &[key_url()])>
+                            <input class=INPUT style="width: 16rem" type="password" placeholder=t("settings.paste_key") prop:value=move || key.get() on:input=move |e| key.set(event_target_value(&e))/>
                             <button class=BTN disabled=move || saving.get() || key.get().trim().is_empty() on:click=save_key>
                                 {move || saving.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
-                                "Connect"
+                                {t("settings.connect")}
                             </button>
                         </Row>
                     }.into_any(),
                 }}
-                <SwitchRow label="Stream torrents through it" hint="Plays magnet links from the service instead of downloading them peer-to-peer." value=setting(|s| s.debrid.stream) set=|s, v| s.debrid.stream = v/>
-                <SwitchRow label="Use for auto-downloads" value=setting(|s| s.debrid.use_for_auto) set=|s, v| s.debrid.use_for_auto = v/>
-                <Row label="Wait for uncached torrents" hint="How long to wait before giving up when you press play.">
+                <SwitchRow label=t("settings.debrid_stream") hint=t("settings.debrid_stream_hint") value=setting(|s| s.debrid.stream) set=|s, v| s.debrid.stream = v/>
+                <SwitchRow label=t("settings.use_for_auto") value=setting(|s| s.debrid.use_for_auto) set=|s, v| s.debrid.use_for_auto = v/>
+                <Row label=t("settings.debrid_wait") hint=t("settings.debrid_wait_hint")>
                     <select class=SELECT on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(90); update_settings(move |s| s.debrid.wait_seconds = v) }>
-                        {[(30u32, "30 seconds"), (90, "1.5 minutes"), (300, "5 minutes"), (900, "15 minutes")].into_iter().map(|(v, l)| view! {
+                        {[(30u32, t("settings.wait_30s")), (90, t("settings.wait_90s")), (300, t("settings.wait_5m")), (900, t("settings.wait_15m"))].into_iter().map(|(v, l)| view! {
                             <option value=v.to_string() selected=move || setting(|s| s.debrid.wait_seconds).get() == v>{l}</option>
                         }).collect_view()}
                     </select>
@@ -864,11 +865,11 @@ fn DebridCard() -> impl IntoView {
 fn DiscordCard() -> impl IntoView {
     let enabled = setting(|s| s.discord.enabled);
     view! {
-        <Card title="Discord" hint="Show what you're watching or reading on your Discord profile. Discord has to be running on this computer.">
+        <Card title="Discord" hint=t("settings.discord_hint")>
             <SwitchRow label="Rich Presence" value=enabled set=|s, v| s.discord.enabled = v/>
             <Show when=move || enabled.get()>
-                <SwitchRow label="Show manga too" value=setting(|s| s.discord.show_reading) set=|s, v| s.discord.show_reading = v/>
-                <Row label="Application ID" hint="From an application at discord.com/developers. Its name is what your profile shows.">
+                <SwitchRow label=t("settings.discord_manga") value=setting(|s| s.discord.show_reading) set=|s, v| s.discord.show_reading = v/>
+                <Row label=t("settings.discord_app_id") hint=t("settings.discord_app_id_hint")>
                     <input class=INPUT style="width: 14rem" placeholder="123456789012345678" prop:value=move || setting(|s| s.discord.client_id.clone()).get()
                         on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.discord.client_id = v) }/>
                 </Row>
@@ -891,7 +892,7 @@ fn RemoteSection() -> impl IntoView {
             match ipc::remote_set_password(&pw).await {
                 Ok(_) => {
                     password.set(String::new());
-                    toast.info("Password saved. Anyone signed in has to sign in again.");
+                    toast.info(t("settings.password_saved"));
                     status.refetch();
                 }
                 Err(e) => toast.error(e),
@@ -903,21 +904,21 @@ fn RemoteSection() -> impl IntoView {
         update_settings_then(move |s| s.remote.enabled = v, move || status.refetch());
     });
     view! {
-        <Card title="Remote access" hint="Use yomimi from a phone, tablet or another computer on the same network, in any browser. Everything still runs on this computer, which has to stay on.">
-            <Row label="Password" hint="Required to sign in from another device.">
-                <input class=INPUT style="width: 14rem" type="password" placeholder=move || if status.get().and_then(|r| r.ok()).is_some_and(|s| s.has_password) { "Change password" } else { "Set a password" }
+        <Card title=t("settings.remote") hint=t("settings.remote_hint")>
+            <Row label=t("settings.password") hint=t("settings.remote_password_hint")>
+                <input class=INPUT style="width: 14rem" type="password" placeholder=move || if status.get().and_then(|r| r.ok()).is_some_and(|s| s.has_password) { t("settings.change_password") } else { t("settings.set_password") }
                     prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e))/>
-                <button class=BTN disabled=move || saving.get() || password.get().chars().count() < 6 on:click=save_password>"Save"</button>
+                <button class=BTN disabled=move || saving.get() || password.get().chars().count() < 6 on:click=save_password>{t("action.save")}</button>
             </Row>
-            <Row label="Allow remote access">
+            <Row label=t("settings.allow_remote")>
                 <Toggle value=enabled on_change=set_enabled/>
             </Row>
-            <Row label="Port" hint="Change it if something else on this computer already uses it.">
+            <Row label=t("settings.port") hint=t("settings.port_hint")>
                 <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.remote.port).get().to_string()
                     on:change=move |e| {
                         match event_target_value(&e).trim().parse::<u16>() {
                             Ok(v) if v >= 1024 => update_settings_then(move |s| s.remote.port = v, move || status.refetch()),
-                            _ => reject_input(&e, setting(|s| s.remote.port).get_untracked().to_string(), "Pick a port between 1024 and 65535."),
+                            _ => reject_input(&e, setting(|s| s.remote.port).get_untracked().to_string(), t("settings.port_invalid")),
                         }
                     }/>
             </Row>
@@ -928,29 +929,29 @@ fn RemoteSection() -> impl IntoView {
                     let opds = s.urls.first().map(|u| format!("{u}/opds"));
                     view! {
                         <div class="rounded-xl bg-raised p-4">
-                            <p class="text-sm">"Open one of these on the other device:"</p>
+                            <p class="text-sm">{t("settings.remote_open")}</p>
                             <div class="mt-2 flex flex-col gap-1">
                                 {s.urls.into_iter().map(|u| view! { <code class="select-all text-sm text-accent-fg">{u}</code> }).collect_view()}
                             </div>
-                            <p class="mt-3 text-xs text-faint">"Only devices on your network can reach it. Your firewall may ask whether to allow yomimi."</p>
+                            <p class="mt-3 text-xs text-faint">{t("settings.remote_network_only")}</p>
                         </div>
                         {opds.map(|o| view! {
                             <div class="rounded-xl bg-raised p-4">
-                                <p class="text-sm">"OPDS catalog for reading apps"</p>
+                                <p class="text-sm">{t("settings.opds")}</p>
                                 <code class="mt-2 block select-all text-sm text-accent-fg">{o}</code>
-                                <p class="mt-3 text-xs text-faint">"Add this address in KOReader, Panels, Chunky, Moon+ Reader or any other OPDS reader. Use any user name and your remote access password. Your local manga, comics, novels and downloaded chapters are listed there."</p>
+                                <p class="mt-3 text-xs text-faint">{t("settings.opds_hint")}</p>
                             </div>
                         })}
                     }.into_any()
                 } else if enabled.get() && !s.has_password {
-                    view! { <p class="text-sm text-muted">"Set a password to start remote access."</p> }.into_any()
+                    view! { <p class="text-sm text-muted">{t("settings.remote_need_password")}</p> }.into_any()
                 } else {
                     ().into_any()
                 }
             })}
         </Card>
-        <Card title="Watch parties" hint="Start one from the player's menu. Everyone signed in to remote access gets a Join button and stays in sync with your playback. Party guests can't pause or seek for everyone.">
-            <p class="text-xs text-faint">"Works with the built-in player only."</p>
+        <Card title=t("settings.watch_parties") hint=t("settings.watch_parties_hint")>
+            <p class="text-xs text-faint">{t("settings.watch_parties_builtin")}</p>
         </Card>
     }
 }
@@ -961,8 +962,8 @@ fn RemoteSection() -> impl IntoView {
 fn ReaderSection() -> impl IntoView {
     let prefs = setting(|s| s.default_reader);
     view! {
-        <Card title=t("settings.reader") hint="Defaults for titles you haven't customised. Changes made inside the reader are remembered per title.">
-            <Row label="Layout">
+        <Card title=t("settings.reader") hint=t("settings.reader_hint")>
+            <Row label=t("settings.layout")>
                 <select class=SELECT on:change=move |e| {
                     let m = match event_target_value(&e).as_str() { "double" => ReaderMode::Double, "strip" => ReaderMode::Strip, _ => ReaderMode::Paged };
                     update_settings(move |s| s.default_reader.mode = m)
@@ -972,7 +973,7 @@ fn ReaderSection() -> impl IntoView {
                     <option value="strip" selected=move || prefs.get().mode == ReaderMode::Strip>{t("reader.strip")}</option>
                 </select>
             </Row>
-            <Row label="Fit">
+            <Row label=t("settings.fit")>
                 <select class=SELECT on:change=move |e| {
                     let f = match event_target_value(&e).as_str() { "width" => ReaderFit::Width, "original" => ReaderFit::Original, _ => ReaderFit::Height };
                     update_settings(move |s| s.default_reader.fit = f)
@@ -982,7 +983,7 @@ fn ReaderSection() -> impl IntoView {
                     <option value="original" selected=move || prefs.get().fit == ReaderFit::Original>{t("reader.original")}</option>
                 </select>
             </Row>
-            <Row label="Reading direction">
+            <Row label=t("settings.reading_direction")>
                 <select class=SELECT on:change=move |e| {
                     let d = if event_target_value(&e) == "ltr" { ReadingDirection::Ltr } else { ReadingDirection::Rtl };
                     update_settings(move |s| s.default_reader.direction = d)
@@ -991,8 +992,8 @@ fn ReaderSection() -> impl IntoView {
                     <option value="ltr" selected=move || prefs.get().direction == ReadingDirection::Ltr>{t("reader.ltr")}</option>
                 </select>
             </Row>
-            <SwitchRow label="Auto-next chapter" hint="At the end of a chapter, open the next one after a 3-second countdown." value=setting(|s| s.default_reader.auto_next) set=|s, v| s.default_reader.auto_next = v/>
-            <Row label="Auto-scroll speed" hint="Long strip only. Press P in the reader to start or stop.">
+            <SwitchRow label=t("settings.auto_next") hint=t("settings.auto_next_hint") value=setting(|s| s.default_reader.auto_next) set=|s, v| s.default_reader.auto_next = v/>
+            <Row label=t("settings.scroll_speed") hint=t("settings.scroll_speed_hint")>
                 <span class="w-10 text-right text-xs tabular-nums text-muted">{move || format!("{} / 10", prefs.get().scroll_speed)}</span>
                 <input type="range" min="1" max="10" class="w-40 accent-[var(--accent-9)]" prop:value=move || prefs.get().scroll_speed.to_string()
                     on:change=move |e| {
@@ -1024,36 +1025,36 @@ fn DownloadsSection() -> impl IntoView {
                 on:change=move |e| {
                     match event_target_value(&e).trim().parse::<u8>() {
                         Ok(v) if (min..=max).contains(&v) => update_settings(move |s| set(s, v)),
-                        _ => reject_input(&e, value.get_untracked().to_string(), &format!("Enter a whole number from {min} to {max}.")),
+                        _ => reject_input(&e, value.get_untracked().to_string(), &tf("settings.whole_number", &[&min.to_string(), &max.to_string()])),
                     }
                 }/>
         }
     };
     view! {
-        <Card title="Built-in sources" hint="Sources that come with yomimi. Other sites come through extensions.">
+        <Card title=t("settings.builtin_sources") hint=t("settings.builtin_sources_hint")>
             {move || match builtins.get() {
                 None => view! { <Spinner/> }.into_any(),
                 Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
                 Some(Ok(list)) => list.into_iter().map(|e| {
                     let id = e.id.clone();
                     view! {
-                        <Row label=e.name.clone() hint="Uses the official MangaDex API. Chapters are credited to their scanlation groups.">
+                        <Row label=e.name.clone() hint=t("settings.mangadex_hint")>
                             <Toggle value=Signal::derive(move || e.enabled) on_change=Callback::new(move |v| toggle(id.clone(), v))/>
                         </Row>
                     }
                 }).collect_view().into_any(),
             }}
-            <Row label="MangaDex languages" hint="Language codes, comma separated, like en or en, es-la. Leave empty for every language.">
+            <Row label=t("settings.mangadex_languages") hint=t("settings.mangadex_languages_hint")>
                 <input class=format!("{INPUT} w-40") prop:value=move || setting(|s| s.mangadex.languages.clone()).get()
                     on:change=move |e| {
                         let v = event_target_value(&e).trim().to_string();
                         update_settings(move |s| s.mangadex.languages = v)
                     }/>
             </Row>
-            <SwitchRow label="MangaDex data saver" hint="Smaller, compressed pages." value=setting(|s| s.mangadex.data_saver) set=|s, v| s.mangadex.data_saver = v/>
+            <SwitchRow label=t("settings.mangadex_data_saver") hint=t("settings.mangadex_data_saver_hint") value=setting(|s| s.mangadex.data_saver) set=|s, v| s.mangadex.data_saver = v/>
         </Card>
-        <Card title="Defaults" hint="Used by Download on a title's page and as the starting point on the Downloader page.">
-            <Row label="Format">
+        <Card title=t("settings.defaults") hint=t("settings.defaults_hint")>
+            <Row label=t("settings.format")>
                 <select class=SELECT on:change=move |e| {
                     let f = OutputFormat::parse(&event_target_value(&e));
                     update_settings(move |s| s.downloads.format = f)
@@ -1061,17 +1062,17 @@ fn DownloadsSection() -> impl IntoView {
                     {OutputFormat::ALL.into_iter().map(|f| view! { <option value=f.as_str() selected=move || d.get().format == f>{f.label()}</option> }).collect_view()}
                 </select>
             </Row>
-            <Row label="Files">
+            <Row label=t("settings.files")>
                 <select class=SELECT on:change=move |e| {
                     let g = Grouping::parse(&event_target_value(&e));
                     update_settings(move |s| s.downloads.grouping = g)
                 }>
-                    <option value="chapter" selected=move || d.get().grouping == Grouping::Chapter>"One per chapter"</option>
-                    <option value="bundle" selected=move || d.get().grouping == Grouping::Bundle>"One bundle"</option>
-                    <option value="volume" selected=move || d.get().grouping == Grouping::Volume>"One per volume"</option>
+                    <option value="chapter" selected=move || d.get().grouping == Grouping::Chapter>{t("settings.group_chapter")}</option>
+                    <option value="bundle" selected=move || d.get().grouping == Grouping::Bundle>{t("settings.group_bundle")}</option>
+                    <option value="volume" selected=move || d.get().grouping == Grouping::Volume>{t("settings.group_volume")}</option>
                 </select>
             </Row>
-            <Row label="Reading direction" hint="Page order in EPUB and PDF files, and the Manga field in ComicInfo.">
+            <Row label=t("settings.reading_direction") hint=t("settings.download_direction_hint")>
                 <select class=SELECT on:change=move |e| {
                     let v = if event_target_value(&e) == "ltr" { ReadingDirection::Ltr } else { ReadingDirection::Rtl };
                     update_settings(move |s| s.downloads.direction = v)
@@ -1080,26 +1081,26 @@ fn DownloadsSection() -> impl IntoView {
                     <option value="ltr" selected=move || d.get().direction == ReadingDirection::Ltr>{t("reader.ltr")}</option>
                 </select>
             </Row>
-            <Row label="Chapter file name">
+            <Row label=t("settings.chapter_template")>
                 <input class=format!("{INPUT} w-64 font-mono") prop:value=move || d.get().chapter_template
                     on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.downloads.chapter_template = v) }/>
             </Row>
-            <Row label="Bundle file name">
+            <Row label=t("settings.bundle_template")>
                 <input class=format!("{INPUT} w-64 font-mono") prop:value=move || d.get().bundle_template
                     on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.downloads.bundle_template = v) }/>
             </Row>
-            <Row label="Volume file name">
+            <Row label=t("settings.volume_template")>
                 <input class=format!("{INPUT} w-64 font-mono") prop:value=move || d.get().volume_template
                     on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.downloads.volume_template = v) }/>
             </Row>
-            <p class="text-xs text-faint">"Placeholders: {series} {number} {title} {group} {volume} {range}"</p>
-            <SwitchRow label="Skip files that already exist" value=setting(|s| s.downloads.skip_existing) set=|s, v| s.downloads.skip_existing = v/>
-            <SwitchRow label="Folder per series" hint="Save into manga/<series>/ instead of straight into manga/." value=setting(|s| s.downloads.series_folder) set=|s, v| s.downloads.series_folder = v/>
+            <p class="text-xs text-faint">{t("settings.template_placeholders")}</p>
+            <SwitchRow label=t("settings.skip_existing") value=setting(|s| s.downloads.skip_existing) set=|s, v| s.downloads.skip_existing = v/>
+            <SwitchRow label=t("settings.series_folder") hint=t("settings.series_folder_hint") value=setting(|s| s.downloads.series_folder) set=|s, v| s.downloads.series_folder = v/>
         </Card>
-        <Card title="Speed" hint="Higher numbers finish sooner but put more load on the site. MangaDex requests are always kept under its rate limits.">
-            <Row label="Files at once" hint="1 to 5">{number(Signal::derive(move || d.get().chapter_concurrency), 1, MAX_CHAPTER_CONCURRENCY, |s, v| s.downloads.chapter_concurrency = v)}</Row>
-            <Row label="Pages at once" hint="Per file, 1 to 10">{number(Signal::derive(move || d.get().page_concurrency), 1, MAX_PAGE_CONCURRENCY, |s, v| s.downloads.page_concurrency = v)}</Row>
-            <Row label="Retries per page" hint="With a growing pause between tries">{number(Signal::derive(move || d.get().retries), 0, MAX_RETRIES, |s, v| s.downloads.retries = v)}</Row>
+        <Card title=t("settings.speed") hint=t("settings.speed_hint")>
+            <Row label=t("settings.files_at_once") hint=tf("settings.range", &["1", &MAX_CHAPTER_CONCURRENCY.to_string()])>{number(Signal::derive(move || d.get().chapter_concurrency), 1, MAX_CHAPTER_CONCURRENCY, |s, v| s.downloads.chapter_concurrency = v)}</Row>
+            <Row label=t("settings.pages_at_once") hint=tf("settings.per_file_range", &["1", &MAX_PAGE_CONCURRENCY.to_string()])>{number(Signal::derive(move || d.get().page_concurrency), 1, MAX_PAGE_CONCURRENCY, |s, v| s.downloads.page_concurrency = v)}</Row>
+            <Row label=t("settings.retries") hint=t("settings.retries_hint")>{number(Signal::derive(move || d.get().retries), 0, MAX_RETRIES, |s, v| s.downloads.retries = v)}</Row>
         </Card>
         {ipc::is_tauri().then(|| view! { <PostCommandCard/> })}
     }
@@ -1122,18 +1123,18 @@ fn PostCommandCard() -> impl IntoView {
             match ipc::set_post_download_command(&v).await {
                 Ok(()) => {
                     command.set(v.trim().to_string());
-                    toast.info(if v.trim().is_empty() { "No command will run after downloads." } else { "Saved. It runs after the next finished download." });
+                    toast.info(if v.trim().is_empty() { t("settings.post_cmd_cleared") } else { t("settings.post_cmd_saved") });
                 }
-                Err(e) => toast.error(format!("Couldn't save the command: {e}")),
+                Err(e) => toast.error(tf("settings.post_cmd_failed", &[&e])),
             }
         });
     };
     view! {
-        <Card title="After a download" hint="A command to run each time a manga file finishes downloading, for example to copy it to an e-reader or add it to another library. It runs in your system shell and can only be set from this computer.">
+        <Card title=t("settings.post_cmd") hint=t("settings.post_cmd_hint")>
             <input class=format!("{INPUT} font-mono") placeholder="cp \"$YOMIMI_FILE\" ~/Books/" prop:value=move || command.get()
                 on:input=move |_| touched.set_value(true)
                 on:change=move |e| save(event_target_value(&e))/>
-            <p class="text-xs leading-relaxed text-faint">"Variables: YOMIMI_FILE (the file or folder), YOMIMI_FOLDER, YOMIMI_SERIES, YOMIMI_CHAPTERS (like 1,2,3), YOMIMI_FORMAT (cbz, epub, pdf or raw) and YOMIMI_SOURCE. On Windows, write them as %YOMIMI_FILE%. Leave empty to run nothing."</p>
+            <p class="text-xs leading-relaxed text-faint">{t("settings.post_cmd_vars")}</p>
         </Card>
     }
 }
@@ -1161,7 +1162,7 @@ fn AppearanceSection() -> impl IntoView {
         });
     };
     view! {
-        <Card title="Accent colour" hint="Used for buttons, highlights and progress bars.">
+        <Card title=t("settings.accent") hint=t("settings.accent_hint")>
             <div class="flex flex-wrap gap-3">
                 {ACCENTS.iter().map(|(id, c9, _, _)| {
                     let id = id.to_string();
@@ -1182,17 +1183,17 @@ fn AppearanceSection() -> impl IntoView {
                 }).collect_view()}
             </div>
         </Card>
-        <Card title="Background image" hint="Shown softly behind the app. The image is copied into yomimi's data folder.">
-            <Row label="Image">
+        <Card title=t("settings.background") hint=t("settings.background_hint")>
+            <Row label=t("settings.image")>
                 <Show when=move || appearance.get().background.is_some()>
-                    <button class=BTN_GHOST on:click=clear>"Remove"</button>
+                    <button class=BTN_GHOST on:click=clear>{t("action.remove")}</button>
                 </Show>
                 <button class=BTN on:click=pick>
-                    {move || if appearance.get().background.is_some() { "Change…" } else { "Choose…" }}
+                    {move || if appearance.get().background.is_some() { t("settings.change_ellipsis") } else { t("settings.choose_ellipsis") }}
                 </button>
             </Row>
             <Show when=move || appearance.get().background.is_some()>
-                <Row label="Visibility" hint="How strongly the image shows through.">
+                <Row label=t("settings.visibility") hint=t("settings.visibility_hint")>
                     <input
                         type="range" min="5" max="80" step="5" class="w-40 accent-[var(--accent-9)]"
                         prop:value=move || appearance.get().background_opacity.to_string()
@@ -1203,7 +1204,7 @@ fn AppearanceSection() -> impl IntoView {
                     />
                     <span class="w-10 text-right text-xs tabular-nums text-faint">{move || format!("{}%", appearance.get().background_opacity)}</span>
                 </Row>
-                <SwitchRow label="Blur" value=setting(|s| s.appearance.background_blur) set=|s, v| s.appearance.background_blur = v/>
+                <SwitchRow label=t("settings.blur") value=setting(|s| s.appearance.background_blur) set=|s, v| s.appearance.background_blur = v/>
             </Show>
         </Card>
     }
@@ -1247,7 +1248,7 @@ fn ExtensionsSection() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match ipc::install_extension_url(&u).await {
                 Ok(e) => {
-                    toast.info(format!("Installed {}", e.name));
+                    toast.info(tf("settings.installed_name", &[&e.name]));
                     url.set(String::new());
                     installed.refetch();
                 }
@@ -1260,7 +1261,7 @@ fn ExtensionsSection() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match ipc::install_extension_file().await {
                 Ok(Some(e)) => {
-                    toast.info(format!("Installed {}", e.name));
+                    toast.info(tf("settings.installed_name", &[&e.name]));
                     installed.refetch();
                 }
                 Ok(None) => {}
@@ -1279,13 +1280,13 @@ fn ExtensionsSection() -> impl IntoView {
 
     view! {
         <div class="mb-5 rounded-xl bg-accent-bg px-4 py-3 text-xs leading-relaxed text-accent-fg">
-            "yomimi includes a built-in MangaDex source that uses its official API. Other sites come through extensions: Lua scripts you install yourself. Only install ones you trust, and respect the terms and laws that apply to the sites they use."
+            {t("settings.extensions_notice")}
         </div>
-        <Card title="Installed">
+        <Card title=t("settings.installed_title")>
             {move || match installed.get() {
                 None => view! { <Spinner/> }.into_any(),
                 Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
-                Some(Ok(list)) if list.is_empty() => view! { <p class="text-sm text-muted">"No extensions installed."</p> }.into_any(),
+                Some(Ok(list)) if list.is_empty() => view! { <p class="text-sm text-muted">{t("settings.no_extensions")}</p> }.into_any(),
                 Some(Ok(list)) => view! {
                     <div class="-my-2 flex flex-col divide-y divide-border">
                         {list.into_iter().map(|e| view! { <ExtensionRow e=e on_change=Callback::new(move |_| installed.refetch())/> }).collect_view()}
@@ -1295,19 +1296,19 @@ fn ExtensionsSection() -> impl IntoView {
             <div class="flex flex-wrap gap-2 border-t border-border pt-4">
                 <input class=INPUT style="flex:1 1 16rem" placeholder="https://…/source.lua" prop:value=move || url.get() on:input=move |e| url.set(event_target_value(&e))
                     on:keydown=move |e| if e.key() == "Enter" { install(url.get_untracked()) }/>
-                <button class=BTN_PRIMARY disabled=move || busy.get() || url.get().trim().is_empty() on:click=move |_| install(url.get_untracked())>"Install"</button>
-                <button class=BTN on:click=install_file><Icon name="file" class="h-4 w-4"/>"From file"</button>
-                <button class=BTN_GHOST title="Reload" on:click=reload><Icon name="refresh" class="h-4 w-4"/></button>
+                <button class=BTN_PRIMARY disabled=move || busy.get() || url.get().trim().is_empty() on:click=move |_| install(url.get_untracked())>{t("action.install")}</button>
+                <button class=BTN on:click=install_file><Icon name="file" class="h-4 w-4"/>{t("settings.from_file")}</button>
+                <button class=BTN_GHOST title=t("settings.reload") on:click=reload><Icon name="refresh" class="h-4 w-4"/></button>
             </div>
         </Card>
-        <Card title="Repository" hint="An extension repository is a URL to an index.json listing extensions. See extensions/README.md for the format.">
+        <Card title=t("settings.repository") hint=t("settings.repository_hint")>
             <div class="flex gap-2">
                 <input class=INPUT placeholder="https://…/index.json" prop:value=move || repo_url.get()
                     on:change=move |e| {
                         let v = event_target_value(&e).trim().to_string();
                         update_settings_then(move |s| s.extension_repo = v, load_index);
                     }/>
-                <button class=BTN title="Refresh the list" aria-label="Refresh the list" disabled=move || index_loading.get() on:click=move |_| load_index()><Icon name="refresh" class="h-4 w-4"/></button>
+                <button class=BTN title=t("settings.refresh_list") aria-label=t("settings.refresh_list") disabled=move || index_loading.get() on:click=move |_| load_index()><Icon name="refresh" class="h-4 w-4"/></button>
             </div>
             {move || match index.get() {
                 None if index_loading.get() => view! { <Spinner/> }.into_any(),
@@ -1321,12 +1322,11 @@ fn ExtensionsSection() -> impl IntoView {
                             {list.into_iter().filter(|r| !r.nsfw || show_nsfw.get_untracked()).map(|r| {
                                 let have = installed_ids.iter().find(|(id, _)| *id == r.id).map(|(_, v)| v.clone());
                                 let file_url = resolve(&base, &r.file);
-                                let label = match &have {
-                                    None => "Install",
-                                    Some(v) if *v != r.version => "Update",
-                                    Some(_) => "Installed",
+                                let (label, disabled) = match &have {
+                                    None => (t("action.install"), false),
+                                    Some(v) if *v != r.version => (t("settings.update"), false),
+                                    Some(_) => (t("settings.installed"), true),
                                 };
-                                let disabled = label == "Installed";
                                 view! {
                                     <div class="flex items-center gap-3 py-2.5">
                                         <KindBadge kind=r.kind/>
@@ -1358,8 +1358,8 @@ fn resolve(index_url: &str, file: &str) -> String {
 #[component]
 fn KindBadge(kind: MediaKind) -> impl IntoView {
     let (label, icon) = match kind {
-        MediaKind::Anime => ("Anime", "tv"),
-        MediaKind::Manga => ("Manga", "book"),
+        MediaKind::Anime => (t("nav.anime"), "tv"),
+        MediaKind::Manga => (t("nav.manga"), "book"),
     };
     view! {
         <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-raised text-muted" title=label>
@@ -1403,13 +1403,13 @@ fn ExtensionRow(e: ExtensionInfo, on_change: Callback<()>) -> impl IntoView {
                     <p class="text-xs text-faint">{format!("{} · v{}", e.id, e.version)}</p>
                 </div>
                 <Show when=move || builtin fallback=move || ()>
-                    <span class="rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted">"Built in"</span>
+                    <span class="rounded-md bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted">{t("settings.built_in")}</span>
                 </Show>
                 <Show when=move || confirm.get() fallback=move || (!builtin).then(|| view! {
-                    <button class=BTN_GHOST title="Uninstall" on:click=move |_| confirm.set(true)><Icon name="trash" class="h-4 w-4"/></button>
+                    <button class=BTN_GHOST title=t("settings.uninstall") on:click=move |_| confirm.set(true)><Icon name="trash" class="h-4 w-4"/></button>
                 })>
-                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>"Cancel"</button>
-                    <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm text-danger hover:bg-danger/25" on:click=uninstall>"Uninstall"</button>
+                    <button class=BTN_GHOST on:click=move |_| confirm.set(false)>{t("action.cancel")}</button>
+                    <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm text-danger hover:bg-danger/25" on:click=uninstall>{t("settings.uninstall")}</button>
                 </Show>
                 <Toggle value=enabled.into() on_change=toggle/>
             </div>
@@ -1430,7 +1430,7 @@ fn DataSection() -> impl IntoView {
     let export = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::export_data().await {
-                Ok(Some(p)) => toast.info(format!("Saved to {p}")),
+                Ok(Some(p)) => toast.info(tf("settings.saved_to", &[&p])),
                 Ok(None) => {}
                 Err(e) => toast.error(e),
             }
@@ -1441,7 +1441,7 @@ fn DataSection() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match ipc::import_data().await {
                 Ok(Some(n)) => {
-                    toast.info(format!("Imported {n} entries"));
+                    toast.info(tf("settings.imported_entries", &[&n.to_string()]));
                     if let Ok(s) = ipc::get_settings().await {
                         let relabel = ctx.with_untracked(|c| c.as_ref().is_some_and(|c| c.language != s.language));
                         ctx.set(Some(s));
@@ -1461,16 +1461,16 @@ fn DataSection() -> impl IntoView {
                 Ok(()) => {
                     cache.refetch();
                     cache_cleared.update(|n| *n += 1);
-                    toast.info("Page cache cleared.");
+                    toast.info(t("settings.cache_cleared"));
                 }
-                Err(e) => toast.error(format!("Couldn't clear the page cache: {e}")),
+                Err(e) => toast.error(tf("settings.cache_clear_failed", &[&e])),
             }
         });
     };
 
     view! {
         <Card title=t("settings.general")>
-            <Row label="Language" hint="The interface reloads to apply it.">
+            <Row label=t("settings.language") hint=t("settings.language_hint")>
                 <select class=SELECT on:change=move |e| {
                     let Some(mut s) = ctx.get_untracked() else { return };
                     s.language = event_target_value(&e);
@@ -1486,22 +1486,22 @@ fn DataSection() -> impl IntoView {
                     }).collect_view()}
                 </select>
             </Row>
-            <SwitchRow label="Show adult content" value=setting(|s| s.show_adult) set=|s, v| s.show_adult = v/>
-            <SwitchRow label="Offline mode" hint="Only downloaded chapters and local files; no network requests." value=setting(|s| s.offline_mode) set=|s, v| s.offline_mode = v/>
+            <SwitchRow label=t("settings.show_adult") value=setting(|s| s.show_adult) set=|s, v| s.show_adult = v/>
+            <SwitchRow label=t("settings.offline") hint=t("settings.offline_hint") value=setting(|s| s.offline_mode) set=|s, v| s.offline_mode = v/>
         </Card>
         <Card title=t("settings.data")>
-            <Row label="Backup" hint="Your library, progress, source links and settings as JSON. The AniList token is not included.">
-                <button class=BTN on:click=export>"Export"</button>
-                <button class=BTN on:click=import>"Import"</button>
+            <Row label=t("settings.backup") hint=t("settings.backup_hint")>
+                <button class=BTN on:click=export>{t("settings.export")}</button>
+                <button class=BTN on:click=import>{t("settings.import")}</button>
             </Row>
-            <Row label="Page cache" hint="Manga pages kept on disk for faster re-reading.">
+            <Row label=t("settings.page_cache") hint=t("settings.page_cache_hint")>
                 <span class="text-xs tabular-nums text-muted">{move || cache.get().and_then(|r| r.ok()).map(fmt_bytes).unwrap_or_default()}</span>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(2048); update_settings(move |s| s.page_cache_mb = v) }>
                     {[512u64, 1024, 2048, 4096, 8192].into_iter().map(|mb| view! {
                         <option value=mb.to_string() selected=move || setting(|s| s.page_cache_mb).get() == mb>{fmt_bytes(mb * 1024 * 1024)}</option>
                     }).collect_view()}
                 </select>
-                <button class=BTN on:click=clear>"Clear"</button>
+                <button class=BTN on:click=clear>{t("settings.clear")}</button>
             </Row>
         </Card>
         <StorageCard on_clear_cache=Callback::new(move |_| cache.refetch()) cache_cleared=cache_cleared/>
@@ -1523,7 +1523,7 @@ fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> im
         leptos::task::spawn_local(async move {
             match ipc::delete_manga_series(&name).await {
                 Ok(_) => {
-                    toast.info(format!("Deleted {name}"));
+                    toast.info(tf("settings.deleted_name", &[&name]));
                     confirm.set(None);
                     usage.refetch();
                 }
@@ -1535,8 +1535,8 @@ fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> im
     let prune = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::prune_downloads().await {
-                Ok(0) => toast.info("Every download still has its file"),
-                Ok(n) => toast.info(format!("Removed {n} missing download(s) from the list")),
+                Ok(0) => toast.info(t("settings.prune_none")),
+                Ok(n) => toast.info(tf("settings.pruned", &[&n.to_string()])),
                 Err(e) => toast.error(e),
             }
         });
@@ -1553,17 +1553,17 @@ fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> im
         });
     };
     view! {
-        <Card title="Storage" hint="What yomimi keeps on this computer. Your library and history live in the database and are never removed here.">
+        <Card title=t("settings.storage") hint=t("settings.storage_hint")>
             {move || match usage.get() {
                 None => view! { <div class="grid h-16 place-items-center"><Spinner/></div> }.into_any(),
                 Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
                 Some(Ok(u)) => {
                     let manga_total: u64 = u.manga.iter().map(|m| m.bytes).sum();
                     let parts = [
-                        ("Saved chapters", manga_total, "bg-accent"),
-                        ("Page cache", u.page_cache, "bg-sky-400"),
-                        ("Other downloads", u.other_downloads, "bg-emerald-400"),
-                        ("Database", u.database, "bg-amber-400"),
+                        (t("settings.saved_chapters"), manga_total, "bg-accent"),
+                        (t("settings.page_cache"), u.page_cache, "bg-sky-400"),
+                        (t("settings.other_downloads"), u.other_downloads, "bg-emerald-400"),
+                        (t("settings.database"), u.database, "bg-amber-400"),
                     ];
                     let total: u64 = parts.iter().map(|p| p.1).sum::<u64>().max(1);
                     view! {
@@ -1583,16 +1583,16 @@ fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> im
                                 }).collect_view()}
                             </div>
                         </div>
-                        <Row label="Page cache" hint="Pages read online, kept to open faster next time.">
-                            <button class=BTN on:click=clear_cache>"Clear cache"</button>
+                        <Row label=t("settings.page_cache") hint=t("settings.page_cache_online_hint")>
+                            <button class=BTN on:click=clear_cache>{t("settings.clear_cache")}</button>
                         </Row>
-                        <Row label="Download list" hint="Forget finished downloads whose files were moved or deleted.">
-                            <button class=BTN on:click=prune>"Clean up"</button>
+                        <Row label=t("settings.download_list") hint=t("settings.download_list_hint")>
+                            <button class=BTN on:click=prune>{t("settings.clean_up")}</button>
                         </Row>
                         <div>
-                            <p class="mb-2 text-sm">"Saved chapters by series"</p>
+                            <p class="mb-2 text-sm">{t("settings.saved_by_series")}</p>
                             {if u.manga.is_empty() {
-                                view! { <p class="text-xs text-faint">"No downloaded chapters yet."</p> }.into_any()
+                                view! { <p class="text-xs text-faint">{t("settings.no_downloaded_chapters")}</p> }.into_any()
                             } else {
                                 view! {
                                     <div class="flex max-h-80 flex-col overflow-y-auto rounded-xl ring-1 ring-border">
@@ -1604,20 +1604,20 @@ fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> im
                                             view! {
                                                 <div class="flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-0">
                                                     <span class="min-w-0 flex-1 truncate">{m.name.clone()}</span>
-                                                    <span class="text-xs text-faint">{format!("{} file{}", m.files, if m.files == 1 { "" } else { "s" })}</span>
+                                                    <span class="text-xs text-faint">{if m.files == 1 { t("settings.one_file").to_string() } else { tf("settings.n_files", &[&m.files.to_string()]) }}</span>
                                                     <span class="w-20 text-right text-xs tabular-nums text-muted">{fmt_bytes(m.bytes)}</span>
                                                     {move || if asking() {
                                                         let n = n2.clone();
                                                         view! {
                                                             <span class="flex items-center gap-1">
-                                                                <button class="rounded-pill bg-danger px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50" disabled=move || busy.get() on:click=move |_| delete_series(n.clone())>"Delete"</button>
-                                                                <button class="rounded-pill px-2 py-1 text-xs text-muted hover:text-text" on:click=move |_| confirm.set(None)>"Keep"</button>
+                                                                <button class="rounded-pill bg-danger px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50" disabled=move || busy.get() on:click=move |_| delete_series(n.clone())>{t("action.delete")}</button>
+                                                                <button class="rounded-pill px-2 py-1 text-xs text-muted hover:text-text" on:click=move |_| confirm.set(None)>{t("settings.keep")}</button>
                                                             </span>
                                                         }.into_any()
                                                     } else {
                                                         let n = n3.clone();
                                                         view! {
-                                                            <button class="grid h-7 w-7 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete this series' downloads" on:click=move |_| confirm.set(Some(n.clone()))>
+                                                            <button class="grid h-7 w-7 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title=t("settings.delete_series") on:click=move |_| confirm.set(Some(n.clone()))>
                                                                 <Icon name="trash" class="h-4 w-4"/>
                                                             </button>
                                                         }.into_any()
@@ -1663,14 +1663,14 @@ fn DnsCard() -> impl IntoView {
         });
     };
     let providers = [
-        ("system", "System resolver"),
+        ("system", t("settings.dns_system")),
         ("cloudflare", "Cloudflare (1.1.1.1)"),
         ("google", "Google"),
         ("adguard", "AdGuard"),
-        ("custom", "Custom"),
+        ("custom", t("settings.dns_custom")),
     ];
     view! {
-        <Card title="Network" hint="DNS-over-HTTPS looks up sources and AniList over an encrypted connection, which gets around DNS blocking by some networks. If it fails, yomimi falls back to the system resolver. Torrents aren't affected.">
+        <Card title=t("settings.network") hint=t("settings.network_hint")>
             <Row label="DNS-over-HTTPS">
                 <select class=SELECT on:change=move |e| {
                     let v = event_target_value(&e);
@@ -1681,16 +1681,16 @@ fn DnsCard() -> impl IntoView {
                         <option value=id selected=move || dns.get().provider == id>{name}</option>
                     }).collect_view()}
                 </select>
-                <button class=BTN disabled=move || testing.get() on:click=test>{move || if testing.get() { "Testing…" } else { "Test" }}</button>
+                <button class=BTN disabled=move || testing.get() on:click=test>{move || if testing.get() { t("settings.testing") } else { t("settings.test") }}</button>
             </Row>
             <Show when=move || dns.get().provider == "custom">
-                <Row label="Server" hint="A JSON DoH endpoint, like https://dns.example/resolve">
+                <Row label=t("settings.dns_server") hint=t("settings.dns_server_hint")>
                     <input class=format!("{INPUT} w-72") placeholder="https://" prop:value=move || custom.get()
                         on:input=move |e| custom.set(event_target_value(&e))
                         on:change=move |_| {
                             let v = custom.get_untracked().trim().to_string();
                             if !v.is_empty() && !v.starts_with("https://") {
-                                toast.error("The address must start with https://");
+                                toast.error(t("settings.dns_https"));
                                 return;
                             }
                             update_settings(move |s| s.dns.custom = v)
@@ -1698,15 +1698,15 @@ fn DnsCard() -> impl IntoView {
                 </Row>
             </Show>
             {move || result.get().map(|r| match r {
-                Ok(t) => view! {
+                Ok(res) => view! {
                     <p class="text-xs text-success">
-                        {format!("{} answered in {} ms: {}", if t.via_doh { "DNS-over-HTTPS" } else { "System resolver" }, t.millis, t.addresses.into_iter().take(3).collect::<Vec<_>>().join(", "))}
+                        {tf("settings.dns_answered", &[if res.via_doh { "DNS-over-HTTPS" } else { t("settings.dns_system") }, &res.millis.to_string(), &res.addresses.into_iter().take(3).collect::<Vec<_>>().join(", ")])}
                     </p>
                 }.into_any(),
                 Err(e) => view! { <p class="text-xs text-danger">{e}</p> }.into_any(),
             })}
             <Show when=changed>
-                <p class="rounded-xl bg-accent-bg px-3 py-2 text-xs text-accent-fg">"Restart yomimi to use the new DNS setting."</p>
+                <p class="rounded-xl bg-accent-bg px-3 py-2 text-xs text-accent-fg">{t("settings.dns_restart")}</p>
             </Show>
         </Card>
     }
@@ -1746,37 +1746,37 @@ fn AboutSection() -> impl IntoView {
         <section class="mb-5 flex flex-col items-center rounded-2xl bg-surface px-5 py-8 text-center ring-1 ring-border">
             <img src="/mark.svg" alt="" class="h-20 w-20"/>
             <p class="mt-3 text-lg font-semibold">"yomimi"</p>
-            <p class="text-sm text-muted">{move || info.get().and_then(|r| r.ok()).map(|i| format!("Version {}", i.version)).unwrap_or_default()}</p>
+            <p class="text-sm text-muted">{move || info.get().and_then(|r| r.ok()).map(|i| tf("settings.version", &[&i.version])).unwrap_or_default()}</p>
             <div class="mt-4 flex items-center gap-2">
                 {move || match update.get() {
                     Some(Some(v)) => view! {
                         <button class=BTN_PRIMARY disabled=move || installing.get() on:click=install>
                             {move || installing.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
-                            {format!("Install {v} and restart")}
+                            {tf("settings.install_restart", &[&v])}
                         </button>
                     }.into_any(),
-                    Some(None) => view! { <p class="text-sm text-success">"You're on the latest version."</p> }.into_any(),
+                    Some(None) => view! { <p class="text-sm text-success">{t("settings.up_to_date")}</p> }.into_any(),
                     None => view! {
                         <button class=BTN disabled=move || checking.get() on:click=check>
                             {move || checking.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
-                            "Check for updates"
+                            {t("settings.check_updates")}
                         </button>
                     }.into_any(),
                 }}
             </div>
         </section>
-        <Card title="Paths">
+        <Card title=t("settings.paths")>
             {move || info.get().and_then(|r| r.ok()).map(|i| view! {
                 <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-xs">
-                    <dt class="text-muted">"Data"</dt><dd class="break-all font-mono">{i.data_dir}</dd>
-                    <dt class="text-muted">"Downloads"</dt><dd class="break-all font-mono">{i.downloads_dir}</dd>
+                    <dt class="text-muted">{t("settings.data")}</dt><dd class="break-all font-mono">{i.data_dir}</dd>
+                    <dt class="text-muted">{t("settings.downloads")}</dt><dd class="break-all font-mono">{i.downloads_dir}</dd>
                     <dt class="text-muted">"ffmpeg"</dt><dd class="break-all font-mono">{i.ffmpeg}</dd>
-                    <dt class="text-muted">"Encoder"</dt><dd class="font-mono">{i.encoder.unwrap_or_else(|| "not detected yet".into())}</dd>
+                    <dt class="text-muted">{t("settings.encoder")}</dt><dd class="font-mono">{i.encoder.unwrap_or_else(|| t("settings.not_detected").into())}</dd>
                 </dl>
             })}
         </Card>
         <p class="text-center text-xs leading-relaxed text-faint">
-            "Metadata from AniList. Skip times from AniSkip. Playback by ffmpeg. yomimi hosts no content."
+            {t("settings.credits")}
         </p>
     }
 }

@@ -74,7 +74,7 @@ pub fn Rail() -> impl IntoView {
                             <div class="relative shrink-0">
                                 <img src=v.avatar.unwrap_or_default() class="h-8 w-8 rounded-full bg-raised object-cover"/>
                                 <Show when=move || { pending > 0 }>
-                                    <span class="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface" title="Changes waiting to sync"></span>
+                                    <span class="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface" title=t("rail.pending_sync")></span>
                                 </Show>
                             </div>
                             <span class="truncate whitespace-nowrap text-sm opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">{v.name}</span>

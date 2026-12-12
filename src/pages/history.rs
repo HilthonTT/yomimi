@@ -7,7 +7,7 @@ use crate::app::{LibraryVersion, ResumeRequest};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN_GHOST, Empty, ErrorBox, PageHeader, Spinner, Tabs};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{fmt_num, fmt_time};
 
@@ -17,9 +17,9 @@ fn day_label(ts: i64) -> String {
     let start = |d: &js_sys::Date| js_sys::Date::new_with_year_month_day(d.get_full_year(), d.get_month() as i32, d.get_date() as i32).get_time();
     let days = ((start(&today) - start(&date)) / 86_400_000.0).round() as i64;
     match days {
-        0 => "Today".into(),
-        1 => "Yesterday".into(),
-        2..=6 => format!("{days} days ago"),
+        0 => t("history.today").into(),
+        1 => t("history.yesterday").into(),
+        2..=6 => tf("history.days_ago", &[&days.to_string()]),
         _ => date.to_locale_date_string("default", &wasm_bindgen::JsValue::UNDEFINED).into(),
     }
 }
@@ -32,11 +32,11 @@ fn clock(ts: i64) -> String {
 fn detail(h: &HistoryEntry) -> (String, Option<f64>) {
     match h.media.kind {
         MediaKind::Manga => {
-            let mut s = format!("Chapter {}", fmt_num(h.unit));
+            let mut s = tf("downloader.chapter_n", &[&fmt_num(h.unit)]);
             let ratio = match (h.position, h.total) {
                 (Some(p), Some(n)) if n > 0.0 => {
                     let shown = (p.floor() + 1.0).min(n);
-                    s.push_str(&format!(" · page {} of {}", shown, n));
+                    s.push_str(&tf("history.page_of", &[&shown.to_string(), &n.to_string()]));
                     Some(((p + 1.0) / n).clamp(0.0, 1.0))
                 }
                 _ => None,
@@ -44,7 +44,7 @@ fn detail(h: &HistoryEntry) -> (String, Option<f64>) {
             (s, ratio)
         }
         MediaKind::Anime => {
-            let mut s = format!("Episode {}", fmt_num(h.unit));
+            let mut s = tf("history.episode", &[&fmt_num(h.unit)]);
             let ratio = match (h.position, h.total) {
                 (Some(p), Some(d)) if d > 0.0 => {
                     s.push_str(&format!(" · {} / {}", fmt_time(p), fmt_time(d)));
@@ -102,15 +102,15 @@ pub fn History() -> impl IntoView {
                     {move || if confirm_clear.get() {
                         view! {
                             <span class="flex items-center gap-2 text-sm">
-                                <span class="text-muted">"Clear all history?"</span>
-                                <button class="rounded-pill bg-danger px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" on:click=move |_| remove(None)>"Clear"</button>
-                                <button class=BTN_GHOST on:click=move |_| confirm_clear.set(false)>"Cancel"</button>
+                                <span class="text-muted">{t("history.clear_confirm")}</span>
+                                <button class="rounded-pill bg-danger px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" on:click=move |_| remove(None)>{t("history.clear")}</button>
+                                <button class=BTN_GHOST on:click=move |_| confirm_clear.set(false)>{t("action.cancel")}</button>
                             </span>
                         }.into_any()
                     } else {
                         view! {
                             <button class=BTN_GHOST on:click=move |_| confirm_clear.set(true)>
-                                <Icon name="trash" class="h-4 w-4"/>"Clear"
+                                <Icon name="trash" class="h-4 w-4"/>{t("history.clear")}
                             </button>
                         }.into_any()
                     }}
@@ -119,8 +119,8 @@ pub fn History() -> impl IntoView {
             <div class="max-w-4xl px-10">
                 {move || match data.get() {
                     None => view! { <div class="grid h-40 place-items-center"><Spinner/></div> }.into_any(),
-                    Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your history: {e}") retry=Callback::new(move |_| data.refetch())/> }.into_any(),
-                    Some(Ok(items)) if items.is_empty() => view! { <Empty message="Titles you read or watch show up here."/> }.into_any(),
+                    Some(Err(e)) => view! { <ErrorBox message=tf("history.load_failed", &[&e]) retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+                    Some(Ok(items)) if items.is_empty() => view! { <Empty message=t("history.empty")/> }.into_any(),
                     Some(Ok(items)) => {
                         let mut groups: Vec<(String, Vec<HistoryEntry>)> = vec![];
                         for h in items {
@@ -153,7 +153,7 @@ pub fn History() -> impl IntoView {
                                                     <div class="min-w-0 flex-1">
                                                         <A href=href attr:class="block truncate text-sm font-medium hover:underline">{h.media.title.display()}</A>
                                                         <p class="mt-0.5 truncate text-xs text-muted">
-                                                            <span class="mr-2 rounded bg-raised px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-faint">{if is_manga { "Manga" } else { "Anime" }}</span>
+                                                            <span class="mr-2 rounded bg-raised px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-faint">{if is_manga { t("nav.manga") } else { t("nav.anime") }}</span>
                                                             {line}
                                                         </p>
                                                         {ratio.map(|r| view! {
@@ -171,9 +171,9 @@ pub fn History() -> impl IntoView {
                                                             navigate(&go, Default::default());
                                                         }>
                                                         <Icon name=if is_manga { "book" } else { "play" } class="h-3.5 w-3.5"/>
-                                                        {if is_manga { "Continue" } else { "Open" }}
+                                                        {if is_manga { t("details.continue") } else { t("downloader.open") }}
                                                     </button>
-                                                    <button class="grid h-8 w-8 place-items-center rounded-full text-faint opacity-0 transition hover:bg-hover hover:text-text group-hover:opacity-100 focus-visible:opacity-100" title="Remove from history" aria-label="Remove from history" on:click=move |_| remove(Some(id))>
+                                                    <button class="grid h-8 w-8 place-items-center rounded-full text-faint opacity-0 transition hover:bg-hover hover:text-text group-hover:opacity-100 focus-visible:opacity-100" title=t("history.remove") aria-label=t("history.remove") on:click=move |_| remove(Some(id))>
                                                         <Icon name="x" class="h-4 w-4"/>
                                                     </button>
                                                 </div>

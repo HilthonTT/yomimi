@@ -4,7 +4,7 @@ use yomimi_core::{Browse, ListStatus, MediaKind};
 use crate::app::LibraryVersion;
 use crate::components::card::{MediaCard, Shelf, entry_progress, entry_subtitle};
 use crate::components::ui::Spinner;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 
 #[component]
@@ -68,7 +68,7 @@ pub fn Home() -> impl IntoView {
             let meta = [
                 m.format.as_deref().map(crate::util::fmt_format),
                 m.year.map(|y| y.to_string()),
-                m.episodes.map(|e| format!("{e} {}", t("details.episodes").to_lowercase())),
+                m.episodes.map(|e| tf("dl.episodes", &[&e.to_string()])),
                 m.score.map(|s| format!("★ {s}%")),
             ]
             .into_iter()
@@ -110,7 +110,7 @@ pub fn Home() -> impl IntoView {
                     .find_map(|r| r.get().and_then(|r| r.err()));
                 failed.map(|e| view! {
                     <div class="mx-10 flex flex-wrap items-center gap-3 rounded-card bg-surface p-5">
-                        <p class="min-w-0 flex-1 text-sm text-muted">{format!("Couldn't load what's trending from AniList. {e}")}</p>
+                        <p class="min-w-0 flex-1 text-sm text-muted">{tf("home.trending_failed", &[&e])}</p>
                         <button class=crate::components::ui::BTN on:click=move |_| {
                             trending_anime.refetch();
                             season.refetch();

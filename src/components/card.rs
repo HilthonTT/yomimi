@@ -2,6 +2,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use yomimi_core::{LibraryEntry, MediaSummary};
 
+use crate::i18n::tf;
 use crate::util::fmt_num;
 
 /// Cover-first 2:3 poster with the title below the art.
@@ -56,10 +57,11 @@ pub fn entry_progress(e: &LibraryEntry) -> Option<f32> {
 }
 
 pub fn entry_subtitle(e: &LibraryEntry) -> String {
-    let unit = if e.media.kind == yomimi_core::MediaKind::Anime { "Ep" } else { "Ch" };
+    let anime = e.media.kind == yomimi_core::MediaKind::Anime;
+    let progress = fmt_num(e.progress);
     match e.media.total_units() {
-        Some(t) => format!("{unit} {} / {t}", fmt_num(e.progress)),
-        None => format!("{unit} {}", fmt_num(e.progress)),
+        Some(total) => tf(if anime { "card.ep_of" } else { "card.ch_of" }, &[&progress, &total.to_string()]),
+        None => tf(if anime { "card.ep" } else { "card.ch" }, &[&progress]),
     }
 }
 

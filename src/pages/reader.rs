@@ -11,7 +11,7 @@ use crate::app::{Immersive, ReaderCtx, ReaderState};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{ErrorBox, Spinner};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::fmt_num;
 
@@ -39,7 +39,7 @@ pub fn Reader() -> impl IntoView {
                     let navigate = navigate.clone();
                     view! {
                         <div class="grid h-full place-items-center text-center">
-                            <button class="text-sm text-accent-fg hover:underline" on:click=move |_| navigate("/", Default::default())>"Nothing open. Go home"</button>
+                            <button class="text-sm text-accent-fg hover:underline" on:click=move |_| navigate("/", Default::default())>{t("reader.nothing_open")}</button>
                         </div>
                     }.into_any()
                 }
@@ -159,7 +159,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     };
     let has_next = index + 1 < state.chapters.len();
     let has_prev = index > 0;
-    let next_label = state.chapters.get(index + 1).map(|c| format!("Ch {}", fmt_num(c.number)));
+    let next_label = state.chapters.get(index + 1).map(|c| tf("reader.ch_n", &[&fmt_num(c.number)]));
 
     let poke_bar = move || {
         bar.set(true);
@@ -326,6 +326,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         }
     });
 
+    let progress_failed = t("reader.progress_failed");
     Effect::new(move |_| {
         let p = page.get();
         let end = at_end.get();
@@ -363,7 +364,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                         Ok(_) => progress_warned.set_value(false),
                         Err(e) if !progress_warned.get_value() => {
                             progress_warned.set_value(true);
-                            toast.error(format!("Couldn't save your reading progress: {e}"));
+                            toast.error(progress_failed.replace("{0}", &e));
                         }
                         Err(_) => {}
                     }
@@ -636,8 +637,8 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
 
     let title = state.title.clone();
     let chapter_label = format!(
-        "Ch {}{}",
-        fmt_num(number),
+        "{}{}",
+        tf("reader.ch_n", &[&fmt_num(number)]),
         chapter.title.clone().filter(|t| !t.is_empty()).map(|t| format!(" · {t}")).unwrap_or_default()
     );
     let chapter_end = move || {
@@ -655,7 +656,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     view! {
         <div class="relative h-full w-full" on:mousemove=move |e| if e.client_y() < 90 && !autoscroll.get_untracked() { poke_bar() }>
             <div class=move || if bar.get() { "absolute inset-x-0 top-0 z-20 flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent px-5 pt-4 pb-8 transition-opacity duration-150" } else { "pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-5 pt-4 pb-8 opacity-0 transition-opacity duration-150" }>
-                <button class="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20" title="Back (Esc)" on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
+                <button class="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20" title=t("reader.back_esc") on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
                     <Icon name="back" class="h-4 w-4"/>
                 </button>
                 <div class="min-w-0 flex-1">
@@ -688,18 +689,18 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 }>
                     {move || if prefs.get().direction == ReadingDirection::Rtl { t("reader.rtl") } else { t("reader.ltr") }}
                 </button>
-                <button class=move || if panel.get() { CHROME_BTN_ON } else { CHROME_BTN } title="Chapters (C)" on:click=move |_| panel.update(|v| *v = !*v)>
+                <button class=move || if panel.get() { CHROME_BTN_ON } else { CHROME_BTN } title=t("reader.chapters_key") on:click=move |_| panel.update(|v| *v = !*v)>
                     <Icon name="list" class="h-4 w-4"/>
                 </button>
                 <div class="relative">
-                    <button class=move || if menu.get() { CHROME_BTN_ON } else { CHROME_BTN } title="Reader settings" on:click=move |_| menu.update(|v| *v = !*v)>
+                    <button class=move || if menu.get() { CHROME_BTN_ON } else { CHROME_BTN } title=t("reader.settings") on:click=move |_| menu.update(|v| *v = !*v)>
                         <Icon name="settings" class="h-4 w-4"/>
                     </button>
                     <Show when=move || menu.get()>
                         <ReaderMenu prefs=prefs save=Callback::new(save_prefs)/>
                     </Show>
                 </div>
-                <button class=CHROME_BTN title="Fullscreen (F)" on:click=move |_| toggle_fullscreen()>
+                <button class=CHROME_BTN title=t("reader.fullscreen_key") on:click=move |_| toggle_fullscreen()>
                     {move || if fullscreen.get() { view! { <Icon name="minimize" class="h-4 w-4"/> } } else { view! { <Icon name="fullscreen" class="h-4 w-4"/> } }}
                 </button>
             </div>
@@ -761,11 +762,11 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                                         }.into_any()
                                     } else {
                                         view! {
-                                            <button class="absolute inset-y-0 left-0 w-1/3 cursor-w-resize focus:outline-none" aria-label="Left" on:click=move |_| go_left()></button>
-                                            <button class="absolute inset-y-0 left-1/3 w-1/3 focus:outline-none" aria-label="Menu" title="Double-click to zoom"
+                                            <button class="absolute inset-y-0 left-0 w-1/3 cursor-w-resize focus:outline-none" aria-label=t("reader.left") on:click=move |_| go_left()></button>
+                                            <button class="absolute inset-y-0 left-1/3 w-1/3 focus:outline-none" aria-label=t("reader.menu") title=t("reader.dblclick_zoom")
                                                 on:click=move |_| poke_bar()
                                                 on:dblclick=move |e| zoom_at(2.0, Some((f64::from(e.client_x()), f64::from(e.client_y()))))></button>
-                                            <button class="absolute inset-y-0 right-0 w-1/3 cursor-e-resize focus:outline-none" aria-label="Right" on:click=move |_| go_right()></button>
+                                            <button class="absolute inset-y-0 right-0 w-1/3 cursor-e-resize focus:outline-none" aria-label=t("reader.right") on:click=move |_| go_right()></button>
                                         }.into_any()
                                     }}
                                 </div>
@@ -779,10 +780,10 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 <div class="animate-fade-in absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col bg-[#111113]/95 text-white shadow-2xl backdrop-blur-md">
                     <div class="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
                         <div>
-                            <p class="text-sm font-semibold">"Chapters"</p>
-                            <p class="text-xs text-white/50">{format!("{} of {}", index + 1, chapters.with_value(|l| l.len()))}</p>
+                            <p class="text-sm font-semibold">{t("details.chapters")}</p>
+                            <p class="text-xs text-white/50">{tf("novel.chapter_of", &[&(index + 1).to_string(), &chapters.with_value(|l| l.len()).to_string()])}</p>
                         </div>
-                        <button class="grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white" title="Close" aria-label="Close chapter list" on:click=move |_| panel.set(false)>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white" title=t("action.close") aria-label=t("reader.close_list") on:click=move |_| panel.set(false)>
                             <Icon name="x" class="h-4 w-4"/>
                         </button>
                     </div>
@@ -792,7 +793,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                             chapters.with_value(|list| list.iter().enumerate().rev().map(|(i, c)| {
                                 let current = i == index;
                                 let read = c.number <= read_upto;
-                                let label = c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| format!("Chapter {}", fmt_num(c.number)));
+                                let label = c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| tf("reader.chapter_n", &[&fmt_num(c.number)]));
                                 let class = if current {
                                     "flex w-full items-center gap-3 rounded-lg bg-accent/25 px-3 py-2 text-left text-sm text-white"
                                 } else if read {
@@ -837,13 +838,13 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                     </Show>
                     <Show when=move || prefs.get().mode == ReaderMode::Strip>
                         <span class=move || if bar.get() { "h-4 w-px bg-white/20" } else { "hidden" }></span>
-                        <button class="flex items-center gap-1.5 hover:text-white" title="Auto-scroll (P)" on:click=move |_| toggle_scroll()>
+                        <button class="flex items-center gap-1.5 hover:text-white" title=t("reader.autoscroll_key") on:click=move |_| toggle_scroll()>
                             {move || if autoscroll.get() { view! { <Icon name="pause" class="h-3.5 w-3.5"/> }.into_any() } else { view! { <Icon name="scroll" class="h-4 w-4"/> }.into_any() }}
-                            <span>{move || if autoscroll.get() { "Scrolling" } else { "Auto-scroll" }}</span>
+                            <span>{move || if autoscroll.get() { t("reader.scrolling") } else { t("reader.autoscroll") }}</span>
                         </button>
-                        <button class="grid h-5 w-5 place-items-center rounded-full hover:bg-white/10" title="Slower (-)" on:click=move |_| change_speed(-1)><Icon name="minus" class="h-3 w-3"/></button>
+                        <button class="grid h-5 w-5 place-items-center rounded-full hover:bg-white/10" title=t("reader.slower") on:click=move |_| change_speed(-1)><Icon name="minus" class="h-3 w-3"/></button>
                         <span class="w-4 text-center tabular-nums">{move || prefs.get().scroll_speed}</span>
-                        <button class="grid h-5 w-5 place-items-center rounded-full hover:bg-white/10" title="Faster (+)" on:click=move |_| change_speed(1)><Icon name="plus" class="h-3 w-3"/></button>
+                        <button class="grid h-5 w-5 place-items-center rounded-full hover:bg-white/10" title=t("reader.faster") on:click=move |_| change_speed(1)><Icon name="plus" class="h-3 w-3"/></button>
                     </Show>
                 </div>
             </div>
@@ -854,23 +855,23 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
 #[component]
 fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl IntoView {
     let shortcuts: [(&str, &str); 10] = [
-        ("← → / A D", "Turn page"),
-        ("Space / PgUp PgDn", "Page or screen"),
-        ("↑ ↓", "Scroll long strip"),
-        ("P", "Auto-scroll"),
-        ("+ −", "Zoom / scroll speed"),
-        ("Double-click", "Zoom at point"),
-        ("[ ]", "Previous / next chapter"),
-        ("C", "Chapter list"),
-        ("M · F · Tab", "Layout · fullscreen · toolbar"),
-        ("Esc", "Back"),
+        ("← → / A D", t("reader.sc_turn")),
+        ("Space / PgUp PgDn", t("reader.sc_page")),
+        ("↑ ↓", t("reader.sc_strip")),
+        ("P", t("reader.autoscroll")),
+        ("+ −", t("reader.sc_zoom")),
+        (t("reader.double_click"), t("reader.sc_zoom_point")),
+        ("[ ]", t("reader.sc_chapters")),
+        ("C", t("reader.sc_list")),
+        ("M · F · Tab", t("reader.sc_misc")),
+        ("Esc", t("novel.back")),
     ];
     view! {
         <div class="animate-fade-in absolute top-11 right-0 z-30 w-72 rounded-2xl bg-[#111113]/95 p-4 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md">
             <label class="flex cursor-pointer items-center justify-between gap-3">
                 <span>
-                    <span class="block">"Auto-next chapter"</span>
-                    <span class="block text-xs text-white/50">"Open the next chapter after a short countdown."</span>
+                    <span class="block">{t("reader.auto_next")}</span>
+                    <span class="block text-xs text-white/50">{t("reader.auto_next_hint")}</span>
                 </span>
                 <input type="checkbox" class="h-4 w-4 accent-[var(--accent-9)]" prop:checked=move || prefs.get().auto_next on:change=move |e| {
                     let mut p = prefs.get_untracked();
@@ -880,7 +881,7 @@ fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl
             </label>
             <div class="mt-4">
                 <div class="flex items-center justify-between text-xs text-white/60">
-                    <span>"Auto-scroll speed"</span>
+                    <span>{t("reader.speed")}</span>
                     <span class="tabular-nums">{move || prefs.get().scroll_speed}" / 10"</span>
                 </div>
                 <input type="range" min="1" max="10" class="mt-1 w-full accent-white" prop:value=move || prefs.get().scroll_speed.to_string()
@@ -893,7 +894,7 @@ fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl
                     }/>
             </div>
             <div class="mt-4 border-t border-white/10 pt-3">
-                <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">"Shortcuts"</p>
+                <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">{t("reader.shortcuts")}</p>
                 <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                     {shortcuts.into_iter().map(|(k, v)| view! {
                         <kbd class="whitespace-nowrap font-sans text-white/80">{k}</kbd>
@@ -960,13 +961,13 @@ fn ChapterEnd(
                     </button>
                     {move || remaining.get().map(|n| view! {
                         <p class="flex items-center gap-2 text-xs text-white/50">
-                            {format!("Opening in {n}…")}
-                            <button class="text-white/70 underline hover:text-white" on:click=move |_| cancelled.set(true)>"Cancel"</button>
+                            {tf("reader.opening_in", &[&n.to_string()])}
+                            <button class="text-white/70 underline hover:text-white" on:click=move |_| cancelled.set(true)>{t("action.cancel")}</button>
                         </p>
                     })}
                 }.into_any()
             } else {
-                view! { <p class="text-xs text-white/40">"You're all caught up."</p> }.into_any()
+                view! { <p class="text-xs text-white/40">{t("reader.caught_up")}</p> }.into_any()
             }}
         </div>
     }

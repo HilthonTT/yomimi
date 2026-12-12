@@ -6,7 +6,7 @@ use yomimi_core::{Browse as BrowseKind, MediaKind, MediaSummary};
 use crate::components::card::MediaGrid;
 use crate::components::icons::Icon;
 use crate::components::ui::{BTN, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 
 #[component]
@@ -100,13 +100,13 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
                         }
                         let q = debounced.get();
                         if !q.trim().is_empty() {
-                            return view! { <Empty message=format!("No results for \u{201c}{}\u{201d}. Try a shorter title or another spelling.", q.trim())/> }.into_any();
+                            return view! { <Empty message=tf("browse.no_results", &[q.trim()])/> }.into_any();
                         }
                     }
                     view! { <MediaGrid items=items.get()/> }.into_any()
                 }}
                 <Show when=move || debounced.get().trim().is_empty() && !items.get().is_empty()>
-                    {move || error.get().map(|e| view! { <p class="mt-8 text-center text-sm text-danger">{format!("Couldn't load more: {e}")}</p> })}
+                    {move || error.get().map(|e| view! { <p class="mt-8 text-center text-sm text-danger">{tf("browse.more_failed", &[&e])}</p> })}
                     <div class="mt-10 flex justify-center">
                         <button class=BTN disabled=move || loading.get() on:click=move |_| {
                             page.update(|p| *p += 1);

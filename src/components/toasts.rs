@@ -58,7 +58,7 @@ pub fn ToastHost() -> impl IntoView {
                     } else {
                         format!("{base} bg-raised/95 text-text ring-1 ring-white/5")
                     }
-                } title="Click to dismiss" on:click=move |_| t.0.update(|list| list.retain(|x| x.0 != item.0))>{item.1.clone()}</div>
+                } title=crate::i18n::t("toasts.dismiss") on:click=move |_| t.0.update(|list| list.retain(|x| x.0 != item.0))>{item.1.clone()}</div>
             </For>
         </div>
     }

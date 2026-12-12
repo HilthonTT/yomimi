@@ -8,7 +8,7 @@ use crate::app::LibraryVersion;
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Tabs, Toggle};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::pages::settings::{setting, update_settings};
 use crate::util::fmt_num;
@@ -35,7 +35,8 @@ fn day_label(ts: i64) -> String {
     let _ = js_sys::Reflect::set(&opts, &"weekday".into(), &"long".into());
     let _ = js_sys::Reflect::set(&opts, &"month".into(), &"short".into());
     let _ = js_sys::Reflect::set(&opts, &"day".into(), &"numeric".into());
-    d.to_locale_date_string("default", &opts).into()
+    let lang = use_context::<crate::i18n::Lang>().map(|l| l.0.get_untracked()).unwrap_or_else(|| "default".into());
+    d.to_locale_date_string(&lang, &opts).into()
 }
 
 fn clock(ts: i64) -> String {
@@ -47,17 +48,17 @@ fn ago(ts: i64) -> String {
     let now = (js_sys::Date::now() / 1000.0) as i64;
     let s = now - ts;
     match s {
-        ..60 => "just now".into(),
-        60..3600 => format!("{} min ago", s / 60),
-        3600..86400 => format!("{} h ago", s / 3600),
-        _ => format!("{} d ago", s / 86400),
+        ..60 => t("schedule.just_now").into(),
+        60..3600 => tf("schedule.min_ago", &[&(s / 60).to_string()]),
+        3600..86400 => tf("schedule.h_ago", &[&(s / 3600).to_string()]),
+        _ => tf("schedule.d_ago", &[&(s / 86400).to_string()]),
     }
 }
 
 #[component]
 pub fn Schedule() -> impl IntoView {
     let view = RwSignal::new(View::Calendar);
-    let views = vec![(View::Calendar, "Calendar".to_string()), (View::Auto, "Auto-download".to_string())];
+    let views = vec![(View::Calendar, t("schedule.calendar").to_string()), (View::Auto, t("schedule.auto_download").to_string())];
     view! {
         <div class="pb-12">
             <PageHeader title=t("nav.schedule")>
@@ -103,8 +104,8 @@ fn Calendar() -> impl IntoView {
                 let open = open.clone();
                 view! {
                     <section class="mb-10">
-                        <h2 class="mb-1 text-lg font-semibold tracking-tight">"Catch up"</h2>
-                        <p class="mb-4 text-sm text-muted">"Episodes that aired since you last watched."</p>
+                        <h2 class="mb-1 text-lg font-semibold tracking-tight">{t("schedule.catch_up")}</h2>
+                        <p class="mb-4 text-sm text-muted">{t("schedule.catch_up_hint")}</p>
                         <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
                             {items.into_iter().map(|b| {
                                 let open = open.clone();
@@ -115,9 +116,9 @@ fn Calendar() -> impl IntoView {
                                         <img src=b.media.cover.clone().unwrap_or_default() class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-sm font-medium">{b.media.title.display()}</p>
-                                            <p class="mt-0.5 text-xs text-faint">{format!("Watched {} · aired {}", fmt_num(b.progress), b.latest_aired)}</p>
+                                            <p class="mt-0.5 text-xs text-faint">{tf("schedule.watched_aired", &[&fmt_num(b.progress), &b.latest_aired.to_string()])}</p>
                                         </div>
-                                        <span class="shrink-0 rounded-pill bg-accent-bg px-2.5 py-0.5 text-xs text-accent-fg">{format!("{left} new")}</span>
+                                        <span class="shrink-0 rounded-pill bg-accent-bg px-2.5 py-0.5 text-xs text-accent-fg">{tf("schedule.new_count", &[&left.to_string()])}</span>
                                     </button>
                                 }
                             }).collect_view()}
@@ -128,10 +129,10 @@ fn Calendar() -> impl IntoView {
         }
 
         <div class="mb-4 flex items-center justify-between gap-4">
-            <h2 class="text-lg font-semibold tracking-tight">"This week"</h2>
+            <h2 class="text-lg font-semibold tracking-tight">{t("schedule.this_week")}</h2>
             <label class="flex items-center gap-3 text-sm text-muted">
                 <Toggle value=mine_only.into() on_change=Callback::new(move |v| mine_only.set(v))/>
-                "Only my list"
+                {t("schedule.only_mine")}
             </label>
         </div>
 
@@ -153,7 +154,7 @@ fn Calendar() -> impl IntoView {
                     days.entry(day).or_default().push(a);
                 }
                 if days.is_empty() {
-                    return view! { <Empty message="Nothing airing in this window."/> }.into_any();
+                    return view! { <Empty message=t("schedule.empty")/> }.into_any();
                 }
                 let open = open.clone();
                 view! {
@@ -162,8 +163,8 @@ fn Calendar() -> impl IntoView {
                             let open = open.clone();
                             let mine = mine.clone();
                             let label = match day {
-                                d if d == today => format!("Today · {}", day_label(d)),
-                                d if d < today => format!("Yesterday · {}", day_label(d)),
+                                d if d == today => tf("schedule.today", &[&day_label(d)]),
+                                d if d < today => tf("schedule.yesterday", &[&day_label(d)]),
                                 d => day_label(d),
                             };
                             view! {
@@ -182,11 +183,11 @@ fn Calendar() -> impl IntoView {
                                                     <div class="min-w-0 flex-1">
                                                         <p class="truncate text-sm">{a.media.title.display()}</p>
                                                         <p class="text-xs text-faint">
-                                                            {format!("Episode {}", a.episode)}
+                                                            {tf("schedule.episode", &[&a.episode.to_string()])}
                                                             {a.media.episodes.map(|n| format!(" / {n}"))}
                                                         </p>
                                                     </div>
-                                                    {in_list.then(|| view! { <span class="h-2 w-2 shrink-0 rounded-full bg-accent" title="In your library"></span> })}
+                                                    {in_list.then(|| view! { <span class="h-2 w-2 shrink-0 rounded-full bg-accent" title=t("palette.library")></span> })}
                                                 </button>
                                             }
                                         }).collect_view()}
@@ -224,7 +225,7 @@ fn AutoDownload() -> impl IntoView {
     let check = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::check_airing_now().await {
-                Ok(()) => toast.info("Checking for new episodes…"),
+                Ok(()) => toast.info(t("schedule.checking")),
                 Err(e) => toast.error(e),
             }
         });
@@ -234,36 +235,36 @@ fn AutoDownload() -> impl IntoView {
         <section class="mb-8 rounded-2xl bg-surface p-5 ring-1 ring-border">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="max-w-xl">
-                    <h2 class="text-[15px] font-semibold">"Auto-download"</h2>
+                    <h2 class="text-[15px] font-semibold">{t("schedule.auto_download")}</h2>
                     <p class="mt-1 text-xs text-muted">
-                        "yomimi checks AniList every 15 minutes. When a new episode of a show with a rule airs, it searches your anime extensions and downloads the best release that passes the filters."
+                        {t("schedule.auto_hint")}
                     </p>
                 </div>
-                <button class=BTN on:click=check><Icon name="refresh" class="h-4 w-4"/>"Check now"</button>
+                <button class=BTN on:click=check><Icon name="refresh" class="h-4 w-4"/>{t("schedule.check_now")}</button>
             </div>
             <div class="mt-4 flex flex-wrap gap-x-8 gap-y-3 border-t border-border pt-4 text-sm">
                 <label class="flex items-center gap-3">
                     <Toggle value=enabled on_change=Callback::new(move |v| update_settings(move |s| s.auto_download_enabled = v))/>
-                    "Download automatically"
+                    {t("schedule.download_auto")}
                 </label>
                 <label class="flex items-center gap-3">
                     <Toggle value=notify_new on_change=Callback::new(move |v| update_settings(move |s| s.notifications.new_episodes = v))/>
-                    "Notify me about new episodes"
+                    {t("schedule.notify_new")}
                 </label>
                 <label class="flex items-center gap-3">
                     <Toggle value=notify_dl on_change=Callback::new(move |v| update_settings(move |s| s.notifications.auto_downloads = v))/>
-                    "Notify me when a download starts"
+                    {t("schedule.notify_dl")}
                 </label>
             </div>
         </section>
 
         <div class="mb-4 flex items-center justify-between gap-4">
-            <h2 class="text-lg font-semibold tracking-tight">"Rules"</h2>
+            <h2 class="text-lg font-semibold tracking-tight">{t("schedule.rules")}</h2>
             <button class=BTN on:click=move |_| adding.update(|a| *a = !*a)>
                 {move || if adding.get() {
-                    view! { <Icon name="x" class="h-4 w-4"/>"Cancel" }.into_any()
+                    view! { <Icon name="x" class="h-4 w-4"/>{t("action.cancel")} }.into_any()
                 } else {
-                    view! { <Icon name="plus" class="h-4 w-4"/>"Add rule" }.into_any()
+                    view! { <Icon name="plus" class="h-4 w-4"/>{t("schedule.add_rule")} }.into_any()
                 }}
             </button>
         </div>
@@ -277,9 +278,9 @@ fn AutoDownload() -> impl IntoView {
 
         {move || match rules.get() {
             None => view! { <Loading/> }.into_any(),
-            Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your auto-download rules: {e}") retry=Callback::new(move |_| version.update(|v| *v += 1))/> }.into_any(),
+            Some(Err(e)) => view! { <ErrorBox message=tf("schedule.rules_error", &[&e]) retry=Callback::new(move |_| version.update(|v| *v += 1))/> }.into_any(),
             Some(Ok(list)) if list.is_empty() => view! {
-                <p class="rounded-card bg-surface p-6 text-sm text-muted">"No rules yet. Add one here, or use the Auto-download button on an airing show's page."</p>
+                <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("schedule.no_rules")}</p>
             }.into_any(),
             Some(Ok(list)) => {
                 let srcs: Vec<(String, String)> = sources.get().and_then(|r| r.ok()).unwrap_or_default()
@@ -298,7 +299,7 @@ fn AutoDownload() -> impl IntoView {
             let names: BTreeMap<i64, String> = rules.get().and_then(|r| r.ok()).unwrap_or_default()
                 .into_iter().filter_map(|r| r.media.map(|m| (m.id, m.title.display()))).collect();
             view! {
-                <h2 class="mt-12 mb-4 text-lg font-semibold tracking-tight">"Recent activity"</h2>
+                <h2 class="mt-12 mb-4 text-lg font-semibold tracking-tight">{t("schedule.recent")}</h2>
                 <div class="flex flex-col gap-0.5">
                     {items.into_iter().map(|h| {
                         let show = names.get(&h.media_id).cloned().unwrap_or_else(|| format!("#{}", h.media_id));
@@ -309,7 +310,7 @@ fn AutoDownload() -> impl IntoView {
                                     <Icon name=if failed { "x" } else { "check" } class="h-4 w-4"/>
                                 </span>
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm">{format!("{show} · Episode {}", fmt_num(h.episode))}</p>
+                                    <p class="truncate text-sm">{tf("schedule.show_episode", &[&show, &fmt_num(h.episode)])}</p>
                                     <p class="truncate text-xs text-faint">{h.error.clone().unwrap_or(h.title.clone())}</p>
                                 </div>
                                 <span class="shrink-0 text-xs text-faint">{ago(h.at)}</span>
@@ -372,13 +373,13 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     };
     let summary = move || {
         let r = saved.get();
-        let mut parts = vec![if r.resolution.is_empty() { "Any quality".to_string() } else { format!("{}p", r.resolution) }];
-        parts.push(format!("from episode {}", r.from_episode));
+        let mut parts = vec![if r.resolution.is_empty() { t("schedule.any_quality").to_string() } else { format!("{}p", r.resolution) }];
+        parts.push(tf("schedule.from_episode", &[&r.from_episode.to_string()]));
         if !r.include.is_empty() {
-            parts.push(format!("with {}", r.include.join(", ")));
+            parts.push(tf("schedule.with", &[&r.include.join(", ")]));
         }
         if r.delay_minutes > 0 {
-            parts.push(format!("wait {} min", r.delay_minutes));
+            parts.push(tf("schedule.wait", &[&r.delay_minutes.to_string()]));
         }
         parts.join(" · ")
     };
@@ -386,14 +387,14 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     view! {
         <div class="rounded-xl bg-surface px-3 py-2.5">
             <div class="flex items-center gap-3">
-                <button class="shrink-0" title="Open details" aria-label="Open details" on:click=move |_| navigate(&format!("/media/{media_id}"), Default::default())>
+                <button class="shrink-0" title=t("schedule.open_details") aria-label=t("schedule.open_details") on:click=move |_| navigate(&format!("/media/{media_id}"), Default::default())>
                     <img src=cover alt="" class="h-14 w-10 rounded-md bg-raised object-cover" loading="lazy"/>
                 </button>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-medium">{title}</p>
                     <p class="mt-0.5 truncate text-xs text-faint">
                         {summary}
-                        {view.last_episode.map(|e| format!(" · last got episode {}", fmt_num(e)))}
+                        {view.last_episode.map(|e| tf("schedule.last_got", &[&fmt_num(e)]))}
                     </p>
                 </div>
                 <Toggle value=Signal::derive(move || saved.get().enabled) on_change=Callback::new(move |v| {
@@ -406,28 +407,28 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
                         discard();
                     }
                     open.update(|o| *o = !*o);
-                }>{move || if open.get() { "Cancel" } else { "Edit" }}</button>
-                <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Delete rule" aria-label="Delete rule" on:click=remove>
+                }>{move || if open.get() { t("action.cancel") } else { t("schedule.edit") }}</button>
+                <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title=t("schedule.delete_rule") aria-label=t("schedule.delete_rule") on:click=remove>
                     <Icon name="trash" class="h-4 w-4"/>
                 </button>
             </div>
             <Show when=move || open.get()>
                 <div class="mt-4 grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
                     <label class="flex flex-col gap-1.5 text-xs text-muted">
-                        "Quality"
+                        {t("schedule.quality")}
                         <select class=SELECT on:change=move |e| rule.update(|r| r.resolution = event_target_value(&e))>
-                            {[("", "Any"), ("2160", "2160p"), ("1080", "1080p"), ("720", "720p"), ("480", "480p")].into_iter().map(|(v, l)| view! {
+                            {[("", t("schedule.any")), ("2160", "2160p"), ("1080", "1080p"), ("720", "720p"), ("480", "480p")].into_iter().map(|(v, l)| view! {
                                 <option value=v selected=move || rule.get().resolution == v>{l}</option>
                             }).collect_view()}
                         </select>
                     </label>
                     <label class="flex flex-col gap-1.5 text-xs text-muted">
-                        "Extension"
+                        {t("schedule.extension")}
                         <select class=SELECT on:change=move |e| {
                             let v = event_target_value(&e);
                             rule.update(|r| r.source_id = (!v.is_empty()).then_some(v));
                         }>
-                            <option value="" selected=move || rule.get().source_id.is_none()>"All anime extensions"</option>
+                            <option value="" selected=move || rule.get().source_id.is_none()>{t("schedule.all_extensions")}</option>
                             {sources.clone().into_iter().map(|(id, name)| {
                                 let id2 = id.clone();
                                 view! { <option value=id selected=move || rule.get().source_id.as_deref() == Some(id2.as_str())>{name}</option> }
@@ -435,25 +436,25 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
                         </select>
                     </label>
                     <label class="flex flex-col gap-1.5 text-xs text-muted">
-                        "Must contain (comma separated)"
+                        {t("schedule.must_contain")}
                         <input class=INPUT placeholder="SubsPlease, HEVC" prop:value=move || include.get() on:input=move |e| include.set(event_target_value(&e))/>
                     </label>
                     <label class="flex flex-col gap-1.5 text-xs text-muted">
-                        "Must not contain"
+                        {t("schedule.must_not_contain")}
                         <input class=INPUT placeholder="batch, dub" prop:value=move || exclude.get() on:input=move |e| exclude.set(event_target_value(&e))/>
                     </label>
                     <label class="flex flex-col gap-1.5 text-xs text-muted">
-                        "Start from episode"
+                        {t("schedule.start_from")}
                         <input class=INPUT type="number" min="1" prop:value=move || rule.get().from_episode.to_string()
                             on:change=move |e| rule.update(|r| r.from_episode = event_target_value(&e).parse().unwrap_or(1).max(1))/>
                     </label>
                     <label class="flex flex-col gap-1.5 text-xs text-muted">
-                        "Wait after airing (minutes)"
+                        {t("schedule.wait_after")}
                         <input class=INPUT type="number" min="0" prop:value=move || rule.get().delay_minutes.to_string()
                             on:change=move |e| rule.update(|r| r.delay_minutes = event_target_value(&e).parse().unwrap_or(0))/>
                     </label>
                     <div class="flex justify-end sm:col-span-2">
-                        <button class=BTN_PRIMARY on:click=move |_| { save_now(); open.set(false); }>"Save"</button>
+                        <button class=BTN_PRIMARY on:click=move |_| { save_now(); open.set(false); }>{t("action.save")}</button>
                     </div>
                 </div>
             </Show>
@@ -493,10 +494,10 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
         leptos::task::spawn_local(async move {
             match ipc::save_auto_rule(&rule).await {
                 Ok(_) => {
-                    toast.info(format!("Auto-downloading {}", m.title.display()));
+                    toast.info(tf("schedule.auto_downloading", &[&m.title.display()]));
                     on_added.run(());
                 }
-                Err(e) => toast.error(format!("Couldn't add the rule: {e}")),
+                Err(e) => toast.error(tf("schedule.add_failed", &[&e])),
             }
             adding.set(false);
         });
@@ -520,12 +521,12 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
     view! {
         <div class="mb-6 rounded-2xl bg-surface p-5">
             <form class="flex gap-2" on:submit=move |e| { e.prevent_default(); search(); }>
-                <input class=INPUT placeholder="Search AniList for an anime…" prop:value=move || query.get() on:input=move |e| query.set(event_target_value(&e))/>
-                <button class=BTN type="submit">{move || searching.get().then(|| view! { <Spinner class="h-4 w-4"/> })}"Search"</button>
+                <input class=INPUT placeholder=t("schedule.search_placeholder") prop:value=move || query.get() on:input=move |e| query.set(event_target_value(&e))/>
+                <button class=BTN type="submit">{move || searching.get().then(|| view! { <Spinner class="h-4 w-4"/> })}{t("nav.search")}</button>
             </form>
             <div class="mt-5">
                 {move || match results.get() {
-                    Some(r) if r.is_empty() => view! { <p class="text-sm text-faint">"No results."</p> }.into_any(),
+                    Some(r) if r.is_empty() => view! { <p class="text-sm text-faint">{t("schedule.no_results")}</p> }.into_any(),
                     Some(r) => grid(r.into_iter().map(|m| (m, 0.0)).collect()).into_any(),
                     None => {
                         let airing: Vec<(MediaSummary, f64)> = watching.get().and_then(|r| r.ok()).unwrap_or_default().into_iter()
@@ -535,7 +536,7 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
                             ().into_any()
                         } else {
                             view! {
-                                <p class="mb-3 text-xs text-muted">"Airing shows in your library"</p>
+                                <p class="mb-3 text-xs text-muted">{t("schedule.airing_in_library")}</p>
                                 {grid(airing)}
                             }.into_any()
                         }

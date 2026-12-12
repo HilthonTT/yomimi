@@ -11,7 +11,7 @@ use crate::app::{AppSettings, MediaBase};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Toggle};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{cover_src, fmt_num};
 
@@ -59,7 +59,7 @@ pub fn Downloader() -> impl IntoView {
             match ipc::check_bookmarks().await {
                 Ok(list) => {
                     let n = list.iter().filter(|b| b.has_new()).count();
-                    toast.info(if n == 0 { "No new chapters".to_string() } else { format!("New chapters in {n} series") });
+                    toast.info(if n == 0 { t("downloader.no_new_chapters").to_string() } else { tf("downloader.new_chapters_in", &[&n.to_string()]) });
                     saved.set(list);
                 }
                 Err(e) => toast.error(e),
@@ -127,11 +127,11 @@ pub fn Downloader() -> impl IntoView {
 
     view! {
         <div class="pb-16">
-            <PageHeader title="Download manga"/>
+            <PageHeader title=t("downloader.title")/>
             <div class="max-w-5xl px-10">
                 <section class=CARD>
-                    <h2 class="text-[15px] font-semibold">"Paste a link"</h2>
-                    <p class="mt-1 text-xs leading-relaxed text-muted">"A MangaDex link, or a link to any site your extensions support. A chapter link selects that chapter for you."</p>
+                    <h2 class="text-[15px] font-semibold">{t("downloader.paste_link")}</h2>
+                    <p class="mt-1 text-xs leading-relaxed text-muted">{t("downloader.paste_link_hint")}</p>
                     <div class="mt-4 flex gap-2">
                         <div class="relative flex-1">
                             <Icon name="link" class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-faint"/>
@@ -140,19 +140,19 @@ pub fn Downloader() -> impl IntoView {
                                 on:keydown=move |e| if e.key() == "Enter" { open_url() }/>
                         </div>
                         <button class=BTN_PRIMARY disabled=move || resolving.get() || url.get().trim().is_empty() on:click=move |_| open_url()>
-                            <Show when=move || resolving.get() fallback=|| "Open"><Spinner class="h-4 w-4"/></Show>
+                            <Show when=move || resolving.get() fallback=|| t("downloader.open")><Spinner class="h-4 w-4"/></Show>
                         </button>
                     </div>
                     {move || url_error.get().map(|e| view! { <p class="mt-2 text-xs text-danger">{e}</p> })}
 
                     <div class="my-5 flex items-center gap-3 text-xs text-faint">
-                        <span class="h-px flex-1 bg-border"></span>"or search a source"<span class="h-px flex-1 bg-border"></span>
+                        <span class="h-px flex-1 bg-border"></span>{t("downloader.or_search")}<span class="h-px flex-1 bg-border"></span>
                     </div>
                     {move || match sources.get() {
                         None => view! { <Spinner/> }.into_any(),
                         Some(Err(e)) => view! { <p class="text-sm text-danger">{e}</p> }.into_any(),
                         Some(Ok(list)) if list.is_empty() => view! {
-                            <p class="text-sm text-muted">"No manga sources are turned on. Turn on MangaDex in Settings → Downloads, or install an extension."</p>
+                            <p class="text-sm text-muted">{t("downloader.no_sources")}</p>
                         }.into_any(),
                         Some(Ok(list)) => view! {
                             <div class="flex flex-wrap gap-2">
@@ -167,11 +167,11 @@ pub fn Downloader() -> impl IntoView {
                                         view! { <option value=s.id.clone() selected=move || source.get().as_deref() == Some(id.as_str())>{s.name}</option> }
                                     }).collect_view()}
                                 </select>
-                                <input class=INPUT style="flex:1 1 16rem" placeholder="Series title" prop:value=move || query.get()
+                                <input class=INPUT style="flex:1 1 16rem" placeholder=t("downloader.series_title") prop:value=move || query.get()
                                     on:input=move |e| query.set(event_target_value(&e))
                                     on:keydown=move |e| if e.key() == "Enter" { search() }/>
                                 <button class=BTN disabled=move || searching.get() || query.get().trim().is_empty() on:click=move |_| search()>
-                                    <Icon name="search" class="h-4 w-4"/>"Search"
+                                    <Icon name="search" class="h-4 w-4"/>{t("nav.search")}
                                 </button>
                             </div>
                         }.into_any(),
@@ -179,8 +179,8 @@ pub fn Downloader() -> impl IntoView {
                     {move || match results.get() {
                         None if searching.get() => view! { <Loading/> }.into_any(),
                         None => ().into_any(),
-                        Some((_, Err(e))) => view! { <p class="mt-3 text-sm text-danger">{format!("Search failed: {e}")}</p> }.into_any(),
-                        Some((_, Ok(found))) if found.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results on this source. Try a shorter title, or the title in another language."</p> }.into_any(),
+                        Some((_, Err(e))) => view! { <p class="mt-3 text-sm text-danger">{tf("downloader.search_failed", &[&e])}</p> }.into_any(),
+                        Some((_, Ok(found))) if found.is_empty() => view! { <p class="mt-3 text-sm text-faint">{t("downloader.no_results")}</p> }.into_any(),
                         Some((src, Ok(found))) => view! {
                             <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
                                 {found.into_iter().take(24).map(|e| {
@@ -205,10 +205,10 @@ pub fn Downloader() -> impl IntoView {
                 <Show when=move || saved.with(|s| !s.is_empty())>
                     <section class=CARD>
                         <div class="flex items-center gap-3">
-                            <h2 class="flex-1 text-[15px] font-semibold">"Bookmarks"</h2>
+                            <h2 class="flex-1 text-[15px] font-semibold">{t("downloader.bookmarks")}</h2>
                             <button class=BTN_GHOST disabled=move || checking.get() on:click=check>
                                 <Show when=move || checking.get() fallback=|| view! { <Icon name="refresh" class="h-4 w-4"/> }><Spinner class="h-4 w-4"/></Show>
-                                "Check for new chapters"
+                                {t("downloader.check_new")}
                             </button>
                         </div>
                         <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
@@ -228,7 +228,7 @@ pub fn Downloader() -> impl IntoView {
                                                 {b.entry.cover.clone().map(|c| view! { <img src=move || cover_src(&media_base.0.get(), &c) class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
                                                 {fresh.then(|| view! {
                                                     <span class="absolute top-2 left-2 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                                                        {format!("New · {}", b.latest.map(fmt_num).unwrap_or_default())}
+                                                        {tf("downloader.new_badge", &[&b.latest.map(fmt_num).unwrap_or_default()])}
                                                     </span>
                                                 })}
                                             </div>
@@ -236,7 +236,7 @@ pub fn Downloader() -> impl IntoView {
                                             <span class="-mt-1.5 truncate text-[11px] text-faint">{b.source_name.clone()}</span>
                                         </button>
                                         <button class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                                            title="Remove bookmark" aria-label="Remove bookmark"
+                                            title=t("downloader.remove_bookmark") aria-label=t("downloader.remove_bookmark")
                                             on:click=move |_| {
                                                 let (s, e) = (source_id.clone(), entry_id.clone());
                                                 leptos::task::spawn_local(async move {
@@ -383,7 +383,7 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                 let j = &jobs[0];
                 let name = output_name(&o, j.kind, &TemplateVars::for_job(&s, j.kind, j.volume.as_deref(), &j.items));
                 let folder = if o.series_folder { format!("{}/", yomimi_core::safe_name(&s)) } else { String::new() };
-                let more = if jobs.len() > 1 { format!("  (+{} more)", jobs.len() - 1) } else { String::new() };
+                let more = if jobs.len() > 1 { tf("downloader.plus_more", &[&(jobs.len() - 1).to_string()]) } else { String::new() };
                 Ok(format!("{folder}{name}{more}"))
             }
         }
@@ -398,7 +398,7 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let download = move |_| {
         let chosen = selected.get_untracked();
         if chosen.is_empty() {
-            toast.info("Select at least one chapter");
+            toast.info(t("downloader.select_one"));
             return;
         }
         let request = BatchRequest {
@@ -417,7 +417,7 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
             match ipc::queue_batch(&request).await {
                 Ok(n) => {
                     queued.set(Some(n));
-                    toast.info(if n == 0 { "Those files are already in the queue".to_string() } else { format!("Queued {n} download(s)") });
+                    toast.info(if n == 0 { t("downloader.already_queued").to_string() } else { tf("downloader.queued_toast", &[&n.to_string()]) });
                 }
                 Err(e) => toast.error(e),
             }
@@ -436,14 +436,14 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                     {cover.map(|c| view! { <img src=move || cover_src(&media_base.0.get(), &c) class="h-full w-full object-cover" referrerpolicy="no-referrer"/> })}
                 </div>
                 <div class="min-w-0 flex-1">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-faint">{format!("From {source_name}")}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-faint">{tf("downloader.from_source", &[&source_name])}</p>
                     <div class="mt-1 flex items-start gap-3">
                         <h2 class="min-w-0 flex-1 text-lg font-semibold tracking-tight">{picked.entry.title.clone()}</h2>
                         <button class=BTN on:click=toggle_bookmark>
                             <Show when=move || is_saved.get() fallback=|| view! { <Icon name="star" class="h-4 w-4"/> }>
                                 <Icon name="star" class="h-4 w-4 fill-current text-accent-fg"/>
                             </Show>
-                            {move || if is_saved.get() { "Bookmarked" } else { "Bookmark" }}
+                            {move || if is_saved.get() { t("downloader.bookmarked") } else { t("downloader.bookmark") }}
                         </button>
                     </div>
                     {move || preview.get().and_then(|r| r.ok()).and_then(|p| p.credit).map(|c| view! { <p class="mt-1 text-xs leading-relaxed text-muted">{c}</p> })}
@@ -452,12 +452,12 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                         (!g.is_empty()).then(|| {
                             let shown: Vec<String> = g.iter().take(6).cloned().collect();
                             let extra = g.len().saturating_sub(6);
-                            let text = if extra > 0 { format!("{} and {extra} more", shown.join(", ")) } else { shown.join(", ") };
-                            view! { <p class="mt-1 text-xs text-faint">{format!("Scanlation: {text}")}</p> }
+                            let text = if extra > 0 { tf("downloader.and_more", &[&shown.join(", "), &extra.to_string()]) } else { shown.join(", ") };
+                            view! { <p class="mt-1 text-xs text-faint">{tf("downloader.scanlation", &[&text])}</p> }
                         })
                     }}
                     <div class="mt-3 flex items-center gap-2">
-                        <span class="text-xs text-muted">"Save as"</span>
+                        <span class="text-xs text-muted">{t("downloader.save_as")}</span>
                         <input class=format!("{INPUT} h-9 max-w-sm") prop:value=move || series.get() on:input=move |e| series.set(event_target_value(&e))/>
                     </div>
                 </div>
@@ -468,31 +468,31 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
             None => view! { <Loading/> }.into_any(),
             Some(Err(e)) => view! { <ErrorBox message=e retry=Callback::new(move |_| preview.refetch())/> }.into_any(),
             Some(Ok(p)) if p.chapters.is_empty() => view! {
-                <p class="rounded-card bg-surface p-6 text-sm text-muted">"This series has no chapters to download in your languages. MangaDex languages are set in Settings → Downloads."</p>
+                <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("downloader.no_chapters")}</p>
             }.into_any(),
             Some(Ok(_)) => view! {
                 <section class=CARD>
                     <div class="flex flex-wrap items-end gap-3">
-                        <label class="flex flex-col gap-1 text-xs text-muted">"Language"
+                        <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.language")}
                             <select class=SELECT on:change=move |e| language.set(event_target_value(&e))>
-                                <option value="" selected=move || language.get().is_empty()>"All languages"</option>
+                                <option value="" selected=move || language.get().is_empty()>{t("downloader.all_languages")}</option>
                                 {move || languages.get().into_iter().map(|l| {
                                     let l2 = l.clone();
                                     view! { <option value=l.clone() selected=move || language.get() == l2>{l.clone()}</option> }
                                 }).collect_view()}
                             </select>
                         </label>
-                        <label class="flex flex-col gap-1 text-xs text-muted">"Scanlation group"
+                        <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.scanlation_group")}
                             <select class=SELECT on:change=move |e| group.set(event_target_value(&e))>
-                                <option value=ALL_GROUPS selected=move || group.get() == ALL_GROUPS>"Every release"</option>
-                                <option value="" selected=move || group.get().is_empty()>"One per chapter"</option>
+                                <option value=ALL_GROUPS selected=move || group.get() == ALL_GROUPS>{t("downloader.every_release")}</option>
+                                <option value="" selected=move || group.get().is_empty()>{t("downloader.one_per_chapter")}</option>
                                 {move || groups.get().into_iter().map(|g| {
                                     let g2 = g.clone();
-                                    view! { <option value=g.clone() selected=move || group.get() == g2>{format!("Prefer {g}")}</option> }
+                                    view! { <option value=g.clone() selected=move || group.get() == g2>{tf("downloader.prefer", &[&g])}</option> }
                                 }).collect_view()}
                             </select>
                         </label>
-                        <label class="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted">"Chapters"
+                        <label class="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted">{t("details.chapters")}
                             <input class=INPUT placeholder="all, 1-10, 3,5,7, 100-" prop:value=move || range.get() on:input=move |e| range.set(event_target_value(&e))/>
                         </label>
                     </div>
@@ -502,14 +502,14 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                             None => view! {
                                 <span class="font-medium tabular-nums text-accent-fg">{move || {
                                     let n = selected.with(|s| s.len());
-                                    format!("{n} chapter{} selected", if n == 1 { "" } else { "s" })
+                                    if n == 1 { t("downloader.selected_one").to_string() } else { tf("downloader.selected_many", &[&n.to_string()]) }
                                 }}</span>
-                                <span class="text-faint">{move || format!("of {}", visible.with(|v| v.len()))}</span>
+                                <span class="text-faint">{move || tf("downloader.of_total", &[&visible.with(|v| v.len()).to_string()])}</span>
                             }.into_any(),
                         }}
                         <span class="flex-1"></span>
-                        <button class=BTN_GHOST on:click=move |_| { range.set(String::new()); checked.set(visible.with(|v| v.iter().map(|c| c.id.clone()).collect())); }>"Select all"</button>
-                        <button class=BTN_GHOST on:click=move |_| { range.set(String::new()); checked.set(HashSet::new()); }>"Clear"</button>
+                        <button class=BTN_GHOST on:click=move |_| { range.set(String::new()); checked.set(visible.with(|v| v.iter().map(|c| c.id.clone()).collect())); }>{t("downloader.select_all")}</button>
+                        <button class=BTN_GHOST on:click=move |_| { range.set(String::new()); checked.set(HashSet::new()); }>{t("downloader.clear")}</button>
                     </div>
                     <div class="mt-3 max-h-[26rem] overflow-y-auto rounded-xl ring-1 ring-border">
                         {move || visible.get().into_iter().map(|c| {
@@ -522,9 +522,9 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                                         on:change=move |_| checked.update(|s| if !s.remove(&id2) { s.insert(id2.clone()); })/>
                                     <span class="w-14 shrink-0 text-sm tabular-nums text-accent-fg">{fmt_num(c.number)}</span>
                                     <span class="min-w-0 flex-1 truncate text-sm">
-                                        {c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| format!("Chapter {}", fmt_num(c.number)))}
+                                        {c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| tf("downloader.chapter_n", &[&fmt_num(c.number)]))}
                                     </span>
-                                    {c.volume.clone().map(|v| view! { <span class="shrink-0 text-xs text-faint">{format!("Vol. {v}")}</span> })}
+                                    {c.volume.clone().map(|v| view! { <span class="shrink-0 text-xs text-faint">{tf("downloader.vol", &[&v])}</span> })}
                                     <span class="hidden max-w-48 truncate text-xs text-faint md:block">{c.group.clone().unwrap_or_default()}</span>
                                     {c.language.clone().map(|l| view! { <span class="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[11px] uppercase text-muted">{l}</span> })}
                                     <span class="w-20 shrink-0 text-right text-xs text-faint">{c.date.clone().unwrap_or_default()}</span>
@@ -535,23 +535,23 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                 </section>
 
                 <section class=CARD>
-                    <h2 class="text-[15px] font-semibold">"Output"</h2>
+                    <h2 class="text-[15px] font-semibold">{t("downloader.output")}</h2>
                     <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <label class="flex flex-col gap-1 text-xs text-muted">"Format"
+                        <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.format")}
                             <select class=SELECT on:change=move |e| { let f = OutputFormat::parse(&event_target_value(&e)); set_opts(Box::new(move |o| o.format = f)) }>
                                 {OutputFormat::ALL.into_iter().map(|f| view! {
                                     <option value=f.as_str() selected=move || opts.with(|o| o.format == f)>{f.label()}</option>
                                 }).collect_view()}
                             </select>
                         </label>
-                        <label class="flex flex-col gap-1 text-xs text-muted">"Files"
+                        <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.files")}
                             <select class=SELECT on:change=move |e| { let g = Grouping::parse(&event_target_value(&e)); set_opts(Box::new(move |o| o.grouping = g)) }>
-                                <option value="chapter" selected=move || opts.with(|o| o.grouping == Grouping::Chapter)>"One per chapter"</option>
-                                <option value="bundle" selected=move || opts.with(|o| o.grouping == Grouping::Bundle)>"One bundle"</option>
-                                <option value="volume" selected=move || opts.with(|o| o.grouping == Grouping::Volume)>"One per volume"</option>
+                                <option value="chapter" selected=move || opts.with(|o| o.grouping == Grouping::Chapter)>{t("downloader.one_per_chapter")}</option>
+                                <option value="bundle" selected=move || opts.with(|o| o.grouping == Grouping::Bundle)>{t("downloader.one_bundle")}</option>
+                                <option value="volume" selected=move || opts.with(|o| o.grouping == Grouping::Volume)>{t("downloader.one_per_volume")}</option>
                             </select>
                         </label>
-                        <label class="flex flex-col gap-1 text-xs text-muted">"Reading direction"
+                        <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.reading_direction")}
                             <select class=SELECT on:change=move |e| {
                                 let d = if event_target_value(&e) == "ltr" { ReadingDirection::Ltr } else { ReadingDirection::Rtl };
                                 set_opts(Box::new(move |o| o.direction = d))
@@ -562,14 +562,14 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                         </label>
                     </div>
                     <Show when=move || opts.with(|o| o.grouping == Grouping::Volume)>
-                        <label class="mt-4 flex flex-col gap-1 text-xs text-muted">"Volumes"
-                            <input class=INPUT placeholder="Empty: use the source's volumes. Or chapters per volume, like 1-7/8-16"
+                        <label class="mt-4 flex flex-col gap-1 text-xs text-muted">{t("downloader.volumes")}
+                            <input class=INPUT placeholder=t("downloader.volumes_placeholder")
                                 prop:value=move || opts.with(|o| o.volume_ranges.clone())
                                 on:input=move |e| { let v = event_target_value(&e); set_opts(Box::new(move |o| o.volume_ranges = v)) }/>
                         </label>
                         {move || volume_error().map(|e| view! { <p class="mt-1 text-xs text-danger">{e}</p> })}
                     </Show>
-                    <label class="mt-4 flex flex-col gap-1 text-xs text-muted">"File name"
+                    <label class="mt-4 flex flex-col gap-1 text-xs text-muted">{t("downloader.file_name")}
                         <input class=format!("{INPUT} font-mono") prop:value=move || opts.with(|o| o.template(o.grouping).to_string())
                             on:input=move |e| {
                                 let v = event_target_value(&e);
@@ -580,50 +580,50 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                                 }))
                             }/>
                     </label>
-                    <p class="mt-1 text-xs text-faint">"Placeholders: {series} {number} {title} {group} {volume} {range}"</p>
+                    <p class="mt-1 text-xs text-faint">{format!("{} {{series}} {{number}} {{title}} {{group}} {{volume}} {{range}}", t("downloader.placeholders"))}</p>
                     <p class="mt-2 truncate rounded-lg bg-raised px-3 py-2 font-mono text-xs">
                         {move || match file_preview() {
-                            Ok(name) if name.is_empty() => view! { <span class="text-faint">"Select chapters to preview the file name"</span> }.into_any(),
+                            Ok(name) if name.is_empty() => view! { <span class="text-faint">{t("downloader.preview_hint")}</span> }.into_any(),
                             Ok(name) => view! { <span class="text-text">{name}</span> }.into_any(),
                             Err(e) => view! { <span class="text-danger">{e}</span> }.into_any(),
                         }}
                     </p>
                     {move || opts.with(|o| o.format == OutputFormat::Pdf).then(|| view! {
-                        <p class="mt-2 text-xs text-faint">"PDF can't hold AVIF images; if a source serves AVIF, pick CBZ, EPUB or Images."</p>
+                        <p class="mt-2 text-xs text-faint">{t("downloader.pdf_avif")}</p>
                     })}
 
                     <button class=format!("{BTN_GHOST} mt-3 -ml-3") on:click=move |_| advanced.update(|a| *a = !*a)>
-                        {move || if advanced.get() { view! { <Icon name="down" class="h-4 w-4"/> } } else { view! { <Icon name="right" class="h-4 w-4"/> } }}"More options"
+                        {move || if advanced.get() { view! { <Icon name="down" class="h-4 w-4"/> } } else { view! { <Icon name="right" class="h-4 w-4"/> } }}{t("downloader.more_options")}
                     </button>
                     <Show when=move || advanced.get()>
                         <div class="mt-2 flex flex-col gap-4">
-                            <OptionRow label="Skip files that already exist">
+                            <OptionRow label=t("downloader.skip_existing")>
                                 <Toggle value=Signal::derive(move || opts.with(|o| o.skip_existing)) on_change=Callback::new(move |v| set_opts(Box::new(move |o| o.skip_existing = v)))/>
                             </OptionRow>
-                            <OptionRow label="Put files in a folder named after the series">
+                            <OptionRow label=t("downloader.series_folder")>
                                 <Toggle value=Signal::derive(move || opts.with(|o| o.series_folder)) on_change=Callback::new(move |v| set_opts(Box::new(move |o| o.series_folder = v)))/>
                             </OptionRow>
-                            <OptionRow label="Pages at once" hint="Per chapter">
+                            <OptionRow label=t("downloader.pages_at_once") hint=t("downloader.per_chapter")>
                                 <input type="number" min="1" max=MAX_PAGE_CONCURRENCY.to_string() class=format!("{INPUT} w-20")
                                     prop:value=move || opts.with(|o| o.page_concurrency.to_string())
                                     on:change=move |e| {
                                         match event_target_value(&e).trim().parse::<u8>() {
                                             Ok(v) if (1..=MAX_PAGE_CONCURRENCY).contains(&v) => set_opts(Box::new(move |o| o.page_concurrency = v)),
-                                            _ => crate::pages::settings::reject_input(&e, opts.with_untracked(|o| o.page_concurrency.to_string()), &format!("Enter a whole number from 1 to {MAX_PAGE_CONCURRENCY}.")),
+                                            _ => crate::pages::settings::reject_input(&e, opts.with_untracked(|o| o.page_concurrency.to_string()), &tf("downloader.whole_number", &["1", &MAX_PAGE_CONCURRENCY.to_string()])),
                                         }
                                     }/>
                             </OptionRow>
-                            <OptionRow label="Retries per page" hint="With a growing pause between tries">
+                            <OptionRow label=t("downloader.retries") hint=t("downloader.retries_hint")>
                                 <input type="number" min="0" max=MAX_RETRIES.to_string() class=format!("{INPUT} w-20")
                                     prop:value=move || opts.with(|o| o.retries.to_string())
                                     on:change=move |e| {
                                         match event_target_value(&e).trim().parse::<u8>() {
                                             Ok(v) if v <= MAX_RETRIES => set_opts(Box::new(move |o| o.retries = v)),
-                                            _ => crate::pages::settings::reject_input(&e, opts.with_untracked(|o| o.retries.to_string()), &format!("Enter a whole number from 0 to {MAX_RETRIES}.")),
+                                            _ => crate::pages::settings::reject_input(&e, opts.with_untracked(|o| o.retries.to_string()), &tf("downloader.whole_number", &["0", &MAX_RETRIES.to_string()])),
                                         }
                                     }/>
                             </OptionRow>
-                            <p class="text-xs text-faint">"How many files download at once is set in Settings → Downloads."</p>
+                            <p class="text-xs text-faint">{t("downloader.concurrency_hint")}</p>
                         </div>
                     </Show>
                 </section>
@@ -633,12 +633,12 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                         <Icon name="download" class="h-4 w-4"/>
                         {move || {
                             let n = plan.with(|p| p.as_ref().map(|j| j.len()).unwrap_or(0));
-                            if selected.with(|s| s.is_empty()) { "Download".to_string() } else { format!("Download {n} file{}", if n == 1 { "" } else { "s" }) }
+                            if selected.with(|s| s.is_empty()) { t("details.download").to_string() } else if n == 1 { t("downloader.download_one").to_string() } else { tf("downloader.download_many", &[&n.to_string()]) }
                         }}
                     </button>
                     {move || queued.get().map(|n| view! {
-                        <span class="text-sm text-muted">{format!("Queued {n}.")}</span>
-                        <A href="/downloads" attr:class=BTN>"Open Downloads"</A>
+                        <span class="text-sm text-muted">{tf("downloader.queued_n", &[&n.to_string()])}</span>
+                        <A href="/downloads" attr:class=BTN>{t("downloader.open_downloads")}</A>
                     })}
                 </div>
             }.into_any(),

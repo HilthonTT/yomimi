@@ -25,7 +25,7 @@ pub fn Details() -> impl IntoView {
     view! {
         {move || match data.get() {
             None => view! { <Loading/> }.into_any(),
-            Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load this title: {e}") retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+            Some(Err(e)) => view! { <ErrorBox message=tf("details.load_failed", &[&e]) retry=Callback::new(move |_| data.refetch())/> }.into_any(),
             Some(Ok(d)) if d.summary.id != id() => view! { <Loading/> }.into_any(),
             Some(Ok(d)) => view! { <DetailsView details=d/> }.into_any(),
         }}
@@ -93,7 +93,7 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
                         {description.clone()}
                     </p>
                     <button class="mt-2 text-xs text-accent-fg hover:underline" on:click=move |_| expanded.update(|e| *e = !*e)>
-                        {move || if expanded.get() { "Less" } else { "More" }}
+                        {move || if expanded.get() { t("details.less") } else { t("details.more") }}
                     </button>
                 </div>
             </Show>
@@ -134,6 +134,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
         }
     });
     let rule_busy = RwSignal::new(false);
+    let (auto_off, auto_on) = (t("details.auto_dl_off"), t("details.auto_dl_on"));
     let toggle_rule = move |_| {
         if rule_busy.get_untracked() {
             return;
@@ -143,10 +144,10 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
         let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
         leptos::task::spawn_local(async move {
             let res = match current {
-                Some(r) => ipc::delete_auto_rule(r.id).await.map(|_| "Auto-download off"),
+                Some(r) => ipc::delete_auto_rule(r.id).await.map(|_| auto_off),
                 None => {
                     let r = yomimi_core::AutoRule { media_id, from_episode: progress.floor() as i64 + 1, ..Default::default() };
-                    ipc::save_auto_rule(&r).await.map(|_| "New episodes will download automatically. Adjust filters in Schedule → Auto-download.")
+                    ipc::save_auto_rule(&r).await.map(|_| auto_on)
                 }
             };
             match res {
@@ -180,6 +181,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
     };
     let pending = RwSignal::new(None::<f64>);
     let step_seq = StoredValue::new(0u32);
+    let progress_failed = t("details.progress_failed");
     let step = move |delta: f64| {
         let current = pending.get_untracked().or_else(|| entry.get_untracked().map(|e| e.progress)).unwrap_or(0.0);
         let next = (current + delta).max(0.0);
@@ -199,7 +201,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                     }
                     match res {
                         Ok(e) => entry.set(Some(e)),
-                        Err(err) => toast.error(format!("Couldn't save your progress: {err}")),
+                        Err(err) => toast.error(progress_failed.replace("{0}", &err)),
                     }
                     pending.set(None);
                 });
@@ -207,7 +209,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
             std::time::Duration::from_millis(400),
         );
     };
-    let unit = if kind == MediaKind::Anime { "Ep" } else { "Ch" };
+    let unit = if kind == MediaKind::Anime { "details.ep_n" } else { "details.ch_n" };
 
     view! {
         <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -225,26 +227,26 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                         <option value="REMOVE">{t("details.remove")}</option>
                     </select>
                     <div class="flex items-center gap-1 rounded-pill bg-surface p-1">
-                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" title="One less" aria-label="One less" on:click=move |_| step(-1.0)>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" title=t("details.one_less") aria-label=t("details.one_less") on:click=move |_| step(-1.0)>
                             <Icon name="minus" class="h-4 w-4"/>
                         </button>
                         <span class="min-w-20 px-2 text-center text-sm tabular-nums">
-                            {move || format!("{unit} {}", fmt_num(pending.get().unwrap_or(e.progress)))}
+                            {move || tf(unit, &[&fmt_num(pending.get().unwrap_or(e.progress))])}
                             {total.map(|t| format!(" / {t}"))}
                         </span>
-                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" title="One more" aria-label="One more" on:click=move |_| step(1.0)>
+                        <button class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text" title=t("details.one_more") aria-label=t("details.one_more") on:click=move |_| step(1.0)>
                             <Icon name="plus" class="h-4 w-4"/>
                         </button>
                     </div>
-                    {(!e.synced).then(|| view! { <span class="text-xs text-faint" title="Will sync to AniList">"● not synced yet"</span> })}
+                    {(!e.synced).then(|| view! { <span class="text-xs text-faint" title=t("details.will_sync")>{format!("● {}", t("details.not_synced"))}</span> })}
                 }.into_any(),
             }}
             {airing.then(|| view! {
-                <button class=BTN_GHOST title="Download new episodes as they air" disabled=move || rule_busy.get() on:click=toggle_rule>
+                <button class=BTN_GHOST title=t("details.auto_dl_hint") disabled=move || rule_busy.get() on:click=toggle_rule>
                     {move || if rule.get().flatten().is_some() {
-                        view! { <Icon name="check" class="h-4 w-4 text-accent-fg"/>"Auto-downloading" }.into_any()
+                        view! { <Icon name="check" class="h-4 w-4 text-accent-fg"/>{t("details.auto_downloading")} }.into_any()
                     } else {
-                        view! { <Icon name="download" class="h-4 w-4"/>"Auto-download" }.into_any()
+                        view! { <Icon name="download" class="h-4 w-4"/>{t("details.auto_download")} }.into_any()
                     }}
                 </button>
             })}
@@ -325,10 +327,10 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                         }
                     }>
                         <Icon name="play" class="h-4 w-4"/>
-                        {move || format!("{} · Ep {}", if next_ep() > 1 { t("details.continue") } else { t("details.start") }, next_ep())}
+                        {move || format!("{} · {}", if next_ep() > 1 { t("details.continue") } else { t("details.start") }, tf("details.ep_n", &[&next_ep().to_string()]))}
                     </button>
-                    <button class=BTN_GHOST on:click=play_local title="Play a video file from disk">
-                        <Icon name="file" class="h-4 w-4"/>"Local file"
+                    <button class=BTN_GHOST on:click=play_local title=t("details.local_file_hint")>
+                        <Icon name="file" class="h-4 w-4"/>{t("details.local_file")}
                     </button>
                 </div>
             </div>
@@ -342,19 +344,19 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                             <div class="flex items-center gap-4 px-4 py-3">
                                 <button class="flex min-w-0 flex-1 items-center gap-4 text-left" on:click=move |_| open_ep.update(|o| *o = if *o == Some(n) { None } else { Some(n) })>
                                     <span class=move || if watched() { "w-8 text-sm tabular-nums text-faint" } else { "w-8 text-sm tabular-nums text-accent-fg" }>{n}</span>
-                                    <span class=move || if watched() { "flex-1 text-sm text-faint" } else { "flex-1 text-sm" }>{format!("Episode {n}")}</span>
-                                    {move || resume().map(|p| view! { <span class="rounded-pill bg-accent-bg px-2 py-0.5 text-xs text-accent-fg">{format!("Resume {}", crate::util::fmt_time(p))}</span> })}
+                                    <span class=move || if watched() { "flex-1 text-sm text-faint" } else { "flex-1 text-sm" }>{tf("details.episode_n", &[&n.to_string()])}</span>
+                                    {move || resume().map(|p| view! { <span class="rounded-pill bg-accent-bg px-2 py-0.5 text-xs text-accent-fg">{tf("details.resume_at", &[&crate::util::fmt_time(p)])}</span> })}
                                 </button>
                                 <Show when=move || on_disk(n)>
                                     <button
                                         class="inline-flex items-center gap-1.5 rounded-pill bg-raised px-2.5 py-1 text-xs text-muted transition-colors duration-150 hover:bg-hover hover:text-text"
-                                        title="Play the file from your local library"
+                                        title=t("details.play_local_hint")
                                         on:click={
                                             let play_disk = play_disk.clone();
                                             move |_| play_disk(n)
                                         }
                                     >
-                                        <Icon name="folder" class="h-3.5 w-3.5"/>"Local"
+                                        <Icon name="folder" class="h-3.5 w-3.5"/>{t("details.local")}
                                     </button>
                                 </Show>
                                 <button
@@ -429,10 +431,11 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
             slow.try_set(false);
         });
     });
+    let (added, debrid_started, sent_to) = (t("details.added_downloads"), t("details.debrid_started"), t("details.sent_to"));
     let download = move |c: StreamCandidate| {
         leptos::task::spawn_local(async move {
             match ipc::add_torrent(&c, media_id, episode).await {
-                Ok(_) => toast.info("Added to downloads"),
+                Ok(_) => toast.info(added),
                 Err(e) => toast.error(e),
             }
         });
@@ -440,7 +443,7 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let debrid_dl = move |c: StreamCandidate| {
         leptos::task::spawn_local(async move {
             match ipc::debrid_download(media_id, episode, &c).await {
-                Ok(name) => toast.info(format!("Downloading with {name}. You'll get a notification when it's done.")),
+                Ok(name) => toast.info(debrid_started.replace("{0}", &name)),
                 Err(e) => toast.error(e),
             }
         });
@@ -448,7 +451,7 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let send = move |c: StreamCandidate| {
         leptos::task::spawn_local(async move {
             match ipc::send_to_client(Some(media_id), Some(episode), &c).await {
-                Ok(name) => toast.info(format!("Sent to {name}")),
+                Ok(name) => toast.info(sent_to.replace("{0}", &name)),
                 Err(e) => toast.error(e),
             }
         });
@@ -514,7 +517,7 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                 <Spinner class="h-3.5 w-3.5"/>
                                 <span class="min-w-0 flex-1 truncate">
                                     {if p.status == "ready" {
-                                        format!("{}: ready, starting playback…", p.service)
+                                        tf("details.debrid_ready", &[&p.service])
                                     } else {
                                         format!("{}: {} {:.0}%", p.service, p.status, p.progress * 100.0)
                                     }}
@@ -546,7 +549,7 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                                         <p class="text-xs text-faint">
                                                             {[c.resolution.clone().map(|r| format!("{r}p").replace("pp", "p")),
                                                               c.size.map(fmt_bytes),
-                                                              c.seeders.map(|s| format!("{s} seeders"))]
+                                                              c.seeders.map(|s| tf("details.seeders", &[&s.to_string()]))]
                                                               .into_iter().flatten().collect::<Vec<_>>().join(" · ")}
                                                         </p>
                                                     </div>
@@ -760,6 +763,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         }
     });
 
+    let match_failed = t("details.match_failed");
     let pick_match = move |e: SourceEntry| {
         let Some(src) = source.get_untracked() else { return };
         let l = SourceLink { media_id, source_id: src, entry_id: e.id, entry_title: e.title };
@@ -772,7 +776,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                     link.set(Some(l));
                     rematch.set(false);
                 }
-                Err(e) => toast.error(format!("Couldn't save the match: {e}")),
+                Err(e) => toast.error(match_failed.replace("{0}", &e)),
             }
         });
     };
@@ -862,7 +866,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         }
         let current = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
         if current < low {
-            toast.info("Those chapters are already unread");
+            toast.info(t("details.already_unread"));
             return;
         }
         let before = all.iter().map(|c| c.number).filter(|n| *n < low).fold(0.0, f64::max);
@@ -881,15 +885,16 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     });
     on_cleanup(move || esc.remove());
 
+    let queued = t("details.queued");
     let download = move |list: Vec<Chapter>| {
         let Some(l) = link.get_untracked() else { return };
         if list.is_empty() {
-            toast.info("Nothing to download");
+            toast.info(t("details.nothing_to_download"));
             return;
         }
         leptos::task::spawn_local(async move {
             match ipc::download_chapters(media_id, &l.source_id, &list).await {
-                Ok(n) => toast.info(format!("Queued {n} chapter(s)")),
+                Ok(n) => toast.info(queued.replace("{0}", &n.to_string())),
                 Err(e) => toast.error(e),
             }
         });
@@ -912,7 +917,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 let open_resume = open_resume.clone();
                 resume_index(&all).map(|(i, started)| {
                     let c = all[i].clone();
-                    let label = if started { format!("Continue · Ch {}", fmt_num(c.number)) } else { format!("Start reading · Ch {}", fmt_num(c.number)) };
+                    let ch = tf("details.ch_n", &[&fmt_num(c.number)]);
+                    let label = format!("{} · {ch}", if started { t("details.continue") } else { t("details.start_reading") });
                     view! {
                         <button class=format!("{BTN_PRIMARY} mb-5") on:click=move |_| open_resume(i, all.clone())>
                             <Icon name="book" class="h-4 w-4"/>{label}
@@ -922,30 +928,30 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             }}
             <Show when=move || selecting.get()>
                 <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-card bg-raised/95 px-3 py-2 shadow-lg backdrop-blur">
-                    <span class="mr-2 text-sm font-medium tabular-nums">{move || format!("{} selected", selected.with(|s| s.len()))}</span>
-                    <button class=BTN_GHOST on:click=move |_| select_where(false)>"All"</button>
-                    <button class=BTN_GHOST on:click=move |_| select_where(true)>"Unread"</button>
+                    <span class="mr-2 text-sm font-medium tabular-nums">{move || tf("details.selected", &[&selected.with(|s| s.len()).to_string()])}</span>
+                    <button class=BTN_GHOST on:click=move |_| select_where(false)>{t("library.all")}</button>
+                    <button class=BTN_GHOST on:click=move |_| select_where(true)>{t("details.unread")}</button>
                     <span class="flex-1"></span>
-                    <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_read><Icon name="check" class="h-4 w-4"/>"Mark read"</button>
-                    <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_unread><Icon name="refresh" class="h-4 w-4"/>"Mark unread"</button>
+                    <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_read><Icon name="check" class="h-4 w-4"/>{t("details.mark_read")}</button>
+                    <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_unread><Icon name="refresh" class="h-4 w-4"/>{t("details.mark_unread")}</button>
                     <Show when=move || !is_local()>
-                        <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=download_selected><Icon name="download" class="h-4 w-4"/>"Download"</button>
+                        <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=download_selected><Icon name="download" class="h-4 w-4"/>{t("details.download")}</button>
                     </Show>
-                    <button class=BTN on:click=move |_| { selecting.set(false); selected.set(Default::default()); }>"Done"</button>
+                    <button class=BTN on:click=move |_| { selecting.set(false); selected.set(Default::default()); }>{t("details.done")}</button>
                 </div>
             </Show>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-lg font-semibold tracking-tight">{t("details.chapters")}</h2>
                 <div class="flex flex-wrap items-center gap-2">
                     <Show when=move || !all_chapters().is_empty() && !selecting.get()>
-                        <button class=BTN_GHOST title="Select chapters to mark or download (Esc to leave)" on:click=move |_| selecting.set(true)>
-                            <Icon name="check" class="h-4 w-4"/>"Select"
+                        <button class=BTN_GHOST title=t("details.select_hint") on:click=move |_| selecting.set(true)>
+                            <Icon name="check" class="h-4 w-4"/>{t("details.select")}
                         </button>
                     </Show>
                     {move || {
                         let mut srcs: Vec<(String, String)> = sources.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().map(|s| (s.id, s.name)).collect();
                         if has_local() {
-                            srcs.insert(0, ("local".into(), "Local files".into()));
+                            srcs.insert(0, ("local".into(), t("nav.local").into()));
                         }
                         (!srcs.is_empty()).then_some(srcs)
                     }.map(|srcs| view! {
@@ -961,7 +967,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                             <button class=BTN_GHOST on:click=move |_| rematch.set(true)>{t("details.change_match")}</button>
                         </Show>
                         <button class=BTN_GHOST on:click=move |_| newest_first.update(|v| *v = !*v)>
-                            <Icon name="refresh" class="h-4 w-4"/>{move || if newest_first.get() { "Newest first" } else { "Oldest first" }}
+                            <Icon name="refresh" class="h-4 w-4"/>{move || if newest_first.get() { t("details.newest_first") } else { t("details.oldest_first") }}
                         </button>
                     </Show>
                     <Show when=move || link.get().is_some() && !is_local()>
@@ -981,7 +987,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             {move || match sources.get() {
                 None => view! { <Loading/> }.into_any(),
                 Some(Ok(s)) if s.is_empty() && !has_local() => view! { <p class="rounded-card bg-surface p-6 text-sm text-muted">{t("details.no_sources")}</p> }.into_any(),
-                Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your manga sources: {e}") retry=Callback::new(move |_| sources.refetch())/> }.into_any(),
+                Some(Err(e)) => view! { <ErrorBox message=tf("details.sources_failed", &[&e]) retry=Callback::new(move |_| sources.refetch())/> }.into_any(),
                 Some(Ok(_)) => ().into_any(),
             }}
 
@@ -989,7 +995,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 Some(Ok(Some(found))) => view! {
                     <div class="mb-6 rounded-card bg-surface p-4">
                         <p class="mb-3 text-sm text-muted">{t("details.pick_match")}</p>
-                        {found.is_empty().then(|| view! { <p class="text-sm text-faint">"No results on this source."</p> })}
+                        {found.is_empty().then(|| view! { <p class="text-sm text-faint">{t("details.no_results")}</p> })}
                         <div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-4">
                             {found.into_iter().take(18).map(|e| {
                                 let e2 = e.clone();
@@ -1011,8 +1017,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             }}
 
             {move || link.get().filter(|l| l.source_id != "local").map(|l| {
-                let credit = if l.source_id == "builtin:mangadex" { " · Chapters from MangaDex, credited to their scanlation groups" } else { "" };
-                view! { <p class="mb-3 text-xs text-faint">{format!("Matched: {}{credit}", l.entry_title)}</p> }
+                let credit = if l.source_id == "builtin:mangadex" { format!(" · {}", t("details.mangadex_credit")) } else { String::new() };
+                view! { <p class="mb-3 text-xs text-faint">{format!("{}{credit}", tf("details.matched", &[&l.entry_title]))}</p> }
             })}
 
             {move || match chapters.get() {
@@ -1057,15 +1063,15 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                             }>
                                             <span class=move || if read() { "w-14 shrink-0 text-sm tabular-nums text-faint" } else { "w-14 shrink-0 text-sm tabular-nums text-accent-fg" }>{fmt_num(c.number)}</span>
                                             <span class=move || if read() { "min-w-0 flex-1 truncate text-sm text-faint" } else { "min-w-0 flex-1 truncate text-sm" }>
-                                                {c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| format!("Chapter {}", fmt_num(c.number)))}
+                                                {c.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| tf("details.chapter_n", &[&fmt_num(c.number)]))}
                                             </span>
                                             <span class="hidden truncate text-xs text-faint md:block md:max-w-48">{c.group.clone().unwrap_or_default()}</span>
                                             <span class="w-24 shrink-0 text-right text-xs text-faint">{c.date.clone().unwrap_or_default()}</span>
                                         </button>
                                         {if is_local() {
-                                            view! { <span class="grid h-8 w-8 place-items-center text-faint" title="On disk"><Icon name="folder" class="h-4 w-4"/></span> }.into_any()
+                                            view! { <span class="grid h-8 w-8 place-items-center text-faint" title=t("details.on_disk")><Icon name="folder" class="h-4 w-4"/></span> }.into_any()
                                         } else if is_dl {
-                                            view! { <span class="grid h-8 w-8 place-items-center text-success" title="Downloaded"><Icon name="check" class="h-4 w-4"/></span> }.into_any()
+                                            view! { <span class="grid h-8 w-8 place-items-center text-success" title=t("dl.downloaded")><Icon name="check" class="h-4 w-4"/></span> }.into_any()
                                         } else {
                                             view! {
                                                 <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" title=t("details.download") on:click=move |_| download(vec![c_dl.clone()])>

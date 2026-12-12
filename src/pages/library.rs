@@ -4,7 +4,7 @@ use yomimi_core::{ListStatus, MediaKind};
 use crate::app::LibraryVersion;
 use crate::components::card::EntryGrid;
 use crate::components::ui::{Empty, ErrorBox, PageHeader, SkeletonGrid, Tabs};
-use crate::i18n::{status_key, t};
+use crate::i18n::{status_key, t, tf};
 use crate::ipc;
 
 #[component]
@@ -31,7 +31,7 @@ pub fn Library() -> impl IntoView {
             <div class="px-10">
                 {move || match data.get() {
                     None => view! { <SkeletonGrid/> }.into_any(),
-                    Some(Err(e)) => view! { <ErrorBox message=format!("Couldn't load your library: {e}") retry=Callback::new(move |_| data.refetch())/> }.into_any(),
+                    Some(Err(e)) => view! { <ErrorBox message=tf("library.load_failed", &[&e]) retry=Callback::new(move |_| data.refetch())/> }.into_any(),
                     Some(Ok(all)) if all.is_empty() => view! { <Empty message=t("library.empty")/> }.into_any(),
                     Some(Ok(all)) => {
                         let counts: Vec<(ListStatus, usize)> = ListStatus::ALL
@@ -52,7 +52,7 @@ pub fn Library() -> impl IntoView {
                                 }).collect_view()}
                             </div>
                             {if shown.is_empty() {
-                                view! { <Empty message="Nothing here."/> }.into_any()
+                                view! { <Empty message=t("library.nothing_here")/> }.into_any()
                             } else {
                                 view! { <EntryGrid items=shown/> }.into_any()
                             }}

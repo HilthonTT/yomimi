@@ -7,7 +7,7 @@ use crate::components::card::MediaCard;
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs, Toggle};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::fmt_num;
 
@@ -55,11 +55,11 @@ pub fn Local() -> impl IntoView {
     let run_scan = move || {
         if looping.get_value() {
             rescan.set_value(true);
-            toast.info("yomimi will scan again as soon as the current scan finishes.");
+            toast.info(t("local.rescan_queued"));
             return;
         }
         if scanning.get_untracked() {
-            toast.info("A scan is already running. Scan again when it finishes to include your change.");
+            toast.info(t("local.scan_running"));
             return;
         }
         looping.set_value(true);
@@ -68,18 +68,15 @@ pub fn Local() -> impl IntoView {
             loop {
             match ipc::scan_local_library().await {
                 Ok(s) => {
-                    toast.info(format!(
-                        "Found {} file(s) in {} series · {} matched, {} unmatched",
-                        s.files, s.series, s.matched, s.unmatched
+                    toast.info(tf(
+                        "local.scan_result",
+                        &[&s.files.to_string(), &s.series.to_string(), &s.matched.to_string(), &s.unmatched.to_string()],
                     ));
                     if s.not_searched > 0 {
-                        toast.error(format!(
-                            "{} series couldn't be matched because AniList didn't answer (or offline mode is on). Scan again later.",
-                            s.not_searched
-                        ));
+                        toast.error(tf("local.not_searched", &[&s.not_searched.to_string()]));
                     }
                 }
-                Err(e) => toast.error(format!("The scan failed: {e}")),
+                Err(e) => toast.error(tf("local.scan_failed", &[&e])),
             }
             if !rescan.get_value() {
                 break;
@@ -152,16 +149,16 @@ pub fn Local() -> impl IntoView {
                     } else {
                         view! { <Icon name="refresh" class="h-4 w-4"/> }.into_any()
                     }}
-                    "Scan"
+                    {t("local.scan")}
                 </button>
             </PageHeader>
             <div class="px-10">
                 {move || scan.get().map(|p| view! {
                     <p class="mb-4 text-sm text-muted">
                         {if p.stage == "matching" {
-                            format!("Matching titles with AniList… {} / {}", p.done + 1, p.total)
+                            tf("local.matching", &[&(p.done + 1).to_string(), &p.total.to_string()])
                         } else {
-                            "Looking for files…".to_string()
+                            t("local.looking").to_string()
                         }}
                     </p>
                 })}
@@ -169,25 +166,25 @@ pub fn Local() -> impl IntoView {
                 <section class="mb-8 rounded-2xl bg-surface p-5 ring-1 ring-border">
                     <div class="flex items-center justify-between gap-4">
                         <div>
-                            <h2 class="text-[15px] font-semibold">{move || if kind.get() == MediaKind::Anime { "Anime folders" } else { "Manga folders" }}</h2>
+                            <h2 class="text-[15px] font-semibold">{move || if kind.get() == MediaKind::Anime { t("local.anime_folders") } else { t("local.manga_folders") }}</h2>
                             <p class="mt-1 text-xs text-muted">
                                 {move || if kind.get() == MediaKind::Anime {
-                                    "Video files anywhere inside these folders are matched to AniList by their names."
+                                    t("local.anime_folders_hint")
                                 } else {
-                                    "CBZ, ZIP and EPUB files and folders of images are matched to AniList by their names."
+                                    t("local.manga_folders_hint")
                                 }}
                             </p>
                         </div>
-                        <button class=BTN on:click=add_dir><Icon name="plus" class="h-4 w-4"/>"Add folder"</button>
+                        <button class=BTN on:click=add_dir><Icon name="plus" class="h-4 w-4"/>{t("local.add_folder")}</button>
                     </div>
                     <div class="mt-4 flex flex-wrap gap-x-8 gap-y-3 border-t border-border pt-4">
                         <label class="flex items-center gap-3 text-sm">
                             {option(|l| l.scan_on_startup, |l, v| l.scan_on_startup = v)}
-                            "Scan when yomimi starts"
+                            {t("local.scan_on_startup")}
                         </label>
                         <label class="flex items-center gap-3 text-sm">
                             {option(|l| l.prefer_local, |l, v| l.prefer_local = v)}
-                            "Prefer local files when playing and reading"
+                            {t("local.prefer_local")}
                         </label>
                     </div>
                     {move || {
@@ -200,7 +197,7 @@ pub fn Local() -> impl IntoView {
                                         <div class="flex items-center gap-3 rounded-xl bg-raised px-3 py-2">
                                             <Icon name="folder" class="h-4 w-4 shrink-0 text-faint"/>
                                             <span class="min-w-0 flex-1 truncate text-sm">{d}</span>
-                                            <button class="grid h-7 w-7 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title="Remove" on:click=move |_| remove_dir(d2.clone())>
+                                            <button class="grid h-7 w-7 place-items-center rounded-full text-faint hover:bg-hover hover:text-danger" title=t("action.remove") on:click=move |_| remove_dir(d2.clone())>
                                                 <Icon name="x" class="h-4 w-4"/>
                                             </button>
                                         </div>
@@ -222,7 +219,7 @@ pub fn Local() -> impl IntoView {
                         let (matched, unmatched): (Vec<LocalSeries>, Vec<LocalSeries>) =
                             all.into_iter().filter(|s| s.kind == k).partition(|s| s.media.is_some());
                         if matched.is_empty() && unmatched.is_empty() {
-                            return view! { <Empty message="Nothing here yet. Add a folder and scan it."/> }.into_any();
+                            return view! { <Empty message=t("local.empty")/> }.into_any();
                         }
                         let missing: Vec<LocalSeries> = matched.iter().filter(|s| !s.missing.is_empty()).cloned().collect();
                         view! {
@@ -230,14 +227,19 @@ pub fn Local() -> impl IntoView {
                             <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-7">
                                 {matched.into_iter().map(|s| {
                                     let media = s.media.clone().unwrap();
-                                    let unit = if s.kind == MediaKind::Anime { "episode" } else { "chapter" };
-                                    let sub = format!("{} {}{} on disk", s.units.len().max(s.files), unit, if s.units.len().max(s.files) == 1 { "" } else { "s" });
+                                    let n = s.units.len().max(s.files);
+                                    let sub = match (s.kind == MediaKind::Anime, n == 1) {
+                                        (true, true) => t("local.episode_on_disk").to_string(),
+                                        (true, false) => tf("local.episodes_on_disk", &[&n.to_string()]),
+                                        (false, true) => t("local.chapter_on_disk").to_string(),
+                                        (false, false) => tf("local.chapters_on_disk", &[&n.to_string()]),
+                                    };
                                     view! { <MediaCard media=media subtitle=sub/> }
                                 }).collect_view()}
                             </div>
                             {(!unmatched.is_empty()).then(|| view! {
-                                <h2 class="mt-12 mb-1 text-lg font-semibold tracking-tight">"Not matched"</h2>
-                                <p class="mb-4 text-sm text-muted">"These couldn't be matched automatically. Pick the right title for each."</p>
+                                <h2 class="mt-12 mb-1 text-lg font-semibold tracking-tight">{t("local.not_matched")}</h2>
+                                <p class="mb-4 text-sm text-muted">{t("local.not_matched_hint")}</p>
                                 <div class="flex flex-col gap-2">
                                     {unmatched.into_iter().map(|s| view! { <Unmatched series=s/> }).collect_view()}
                                 </div>
@@ -255,14 +257,14 @@ fn MissingEpisodes(items: Vec<LocalSeries>) -> impl IntoView {
     let navigate = use_navigate();
     view! {
         <section class="mb-10">
-            <h2 class="mb-4 text-lg font-semibold tracking-tight">"Missing episodes"</h2>
+            <h2 class="mb-4 text-lg font-semibold tracking-tight">{t("local.missing_episodes")}</h2>
             <div class="flex flex-col gap-2">
                 {items.into_iter().map(|s| {
                     let m = s.media.clone().unwrap();
                     let href = format!("/media/{}", m.id);
                     let navigate = navigate.clone();
                     let list = if s.missing.len() > 6 {
-                        format!("{} … {} ({} episodes)", fmt_num(s.missing[0]), fmt_num(*s.missing.last().unwrap()), s.missing.len())
+                        tf("local.missing_range", &[&fmt_num(s.missing[0]), &fmt_num(*s.missing.last().unwrap()), &s.missing.len().to_string()])
                     } else {
                         s.missing.iter().map(|n| fmt_num(*n)).collect::<Vec<_>>().join(", ")
                     };
@@ -271,9 +273,9 @@ fn MissingEpisodes(items: Vec<LocalSeries>) -> impl IntoView {
                             <img src=m.cover.clone().unwrap_or_default() class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate text-sm font-medium">{m.title.display()}</p>
-                                <p class="mt-0.5 truncate text-xs text-faint">{format!("Episode {list}")}</p>
+                                <p class="mt-0.5 truncate text-xs text-faint">{tf("local.missing_list", &[&list])}</p>
                             </div>
-                            <span class="shrink-0 rounded-pill bg-accent-bg px-2.5 py-0.5 text-xs text-accent-fg">{format!("{} missing", s.missing.len())}</span>
+                            <span class="shrink-0 rounded-pill bg-accent-bg px-2.5 py-0.5 text-xs text-accent-fg">{tf("local.missing_count", &[&s.missing.len().to_string()])}</span>
                         </button>
                     }
                 }).collect_view()}
@@ -304,7 +306,7 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
             opening.set(true);
             leptos::task::spawn_local(async move {
                 match ipc::local_series_chapters(&key).await {
-                    Ok(chapters) if chapters.is_empty() => toast.error("No readable chapters in this series."),
+                    Ok(chapters) if chapters.is_empty() => toast.error(t("local.no_chapters")),
                     Ok(chapters) => {
                         reader.set(Some(ReaderState {
                             media_id: None,
@@ -349,7 +351,7 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
                 <Icon name=if kind == MediaKind::Anime { "tv" } else { "book" } class="h-5 w-5 shrink-0 text-faint"/>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm">{series.title.clone()}</p>
-                    <p class="text-xs text-faint">{format!("{} file{}", series.files, if series.files == 1 { "" } else { "s" })}</p>
+                    <p class="text-xs text-faint">{if series.files == 1 { t("local.one_file").to_string() } else { tf("local.files", &[&series.files.to_string()]) }}</p>
                 </div>
                 {(kind == MediaKind::Manga).then(|| view! {
                     <button class=BTN disabled=move || opening.get() on:click=read>
@@ -361,17 +363,17 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
                     if open.get_untracked() && results.get_untracked().is_none() {
                         search();
                     }
-                }>{move || if open.get() { "Close" } else { "Match…" }}</button>
+                }>{move || if open.get() { t("action.close") } else { t("local.match") }}</button>
             </div>
             <Show when=move || open.get()>
                 <form class="mt-3 flex gap-2" on:submit=move |e| { e.prevent_default(); search(); }>
                     <input class=INPUT prop:value=move || query.get() on:input=move |e| query.set(event_target_value(&e))/>
-                    <button class=BTN type="submit">"Search"</button>
+                    <button class=BTN type="submit">{t("nav.search")}</button>
                 </form>
                 {move || match results.get() {
                     None => view! { <div class="mt-4 flex justify-center"><Spinner/></div> }.into_any(),
-                    Some(Err(e)) => view! { <p class="mt-3 text-sm text-danger">{format!("Search failed: {e}")}</p> }.into_any(),
-                    Some(Ok(r)) if r.is_empty() => view! { <p class="mt-3 text-sm text-faint">"No results. Try a shorter title or another spelling."</p> }.into_any(),
+                    Some(Err(e)) => view! { <p class="mt-3 text-sm text-danger">{tf("local.search_failed", &[&e])}</p> }.into_any(),
+                    Some(Ok(r)) if r.is_empty() => view! { <p class="mt-3 text-sm text-faint">{t("local.no_results")}</p> }.into_any(),
                     Some(Ok(r)) => {
                         view! {
                             <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">

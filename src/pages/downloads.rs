@@ -169,7 +169,7 @@ fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, error: RwSignal<Optio
         </Show>
         {move || match phase.get() {
             None if error.get().is_some() => view! {
-                <ErrorBox message=format!("Couldn't load your downloads: {}", error.get().unwrap_or_default()) retry=refresh/>
+                <ErrorBox message=tf("downloads.load_failed", &[&error.get().unwrap_or_default()]) retry=refresh/>
             }.into_any(),
             None => view! { <Loading/> }.into_any(),
             Some(true) => view! { <Empty message=t("downloads.empty")/> }.into_any(),
@@ -489,7 +489,7 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refres
                                             </button>
                                         }
                                     }>
-                                        <button class=BTN_GHOST on:click=move |_| confirm.set(None)>"Keep"</button>
+                                        <button class=BTN_GHOST on:click=move |_| confirm.set(None)>{t("downloads.keep")}</button>
                                         {
                                             let id5 = id5.clone();
                                             view! { <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" on:click=move |_| act.run((id5.clone(), true))>{t("dl.delete_service")}</button> }
@@ -603,7 +603,7 @@ fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, error: RwSignal<Option<
     view! {
         {move || match phase.get() {
             None if error.get().is_some() => view! {
-                <ErrorBox message=format!("Couldn't load your downloads: {}", error.get().unwrap_or_default()) retry=refresh/>
+                <ErrorBox message=tf("downloads.load_failed", &[&error.get().unwrap_or_default()]) retry=refresh/>
             }.into_any(),
             None => view! { <Loading/> }.into_any(),
             Some(true) => view! { <Empty message=t("downloads.empty")/> }.into_any(),

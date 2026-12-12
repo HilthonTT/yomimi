@@ -95,7 +95,7 @@ fn PartyJoin() -> impl IntoView {
                         <crate::components::icons::Icon name="play" class="h-4 w-4"/>
                     </span>
                     <span class="min-w-0">
-                        <span class="block text-xs opacity-80">"Watch party · join"</span>
+                        <span class="block text-xs opacity-80">{i18n::t("app.party_join")}</span>
                         <span class="block truncate text-sm font-semibold">{p.session.title.clone()}</span>
                     </span>
                 </button>
@@ -266,7 +266,7 @@ pub fn App() -> impl IntoView {
                 </Show>
                 <main class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden" id="main">
                     <Show when=move || ready.get() fallback=|| view! { <div class="h-full"></div> }>
-                        <Routes fallback=|| view! { <p class="p-10 text-muted">"Page not found."</p> }>
+                        <Routes fallback=|| view! { <p class="p-10 text-muted">{i18n::t("app.not_found")}</p> }>
                             <Route path=path!("/") view=Home/>
                             <Route path=path!("/anime") view=|| view! { <Browse kind=yomimi_core::MediaKind::Anime/> }/>
                             <Route path=path!("/manga") view=|| view! { <Browse kind=yomimi_core::MediaKind::Manga/> }/>

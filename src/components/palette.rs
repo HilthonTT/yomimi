@@ -190,7 +190,7 @@ pub fn Palette() -> impl IntoView {
                                     view! {
                                         {groups}
                                         {r.error.map(|e| view! { <p class="px-3 py-2 text-xs text-danger">{e}</p> })}
-                                        <Show when=move || empty><p class="px-3 py-6 text-center text-sm text-faint">"No results"</p></Show>
+                                        <Show when=move || empty><p class="px-3 py-6 text-center text-sm text-faint">{t("palette.no_results")}</p></Show>
                                     }.into_any()
                                 }
                             }

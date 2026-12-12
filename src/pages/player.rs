@@ -10,7 +10,7 @@ use crate::app::{AppSettings, ExternalEnded, Immersive, PartyCtx, Playback, clie
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_PRIMARY, Spinner};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::fmt_time;
 
@@ -51,8 +51,8 @@ pub fn Player() -> impl IntoView {
                     view! {
                         <div class="grid h-full place-items-center text-center">
                             <div>
-                                <p class="text-muted">"Nothing is playing."</p>
-                                <button class="mt-4 text-sm text-accent-fg hover:underline" on:click=move |_| navigate("/", Default::default())>"Go home"</button>
+                                <p class="text-muted">{t("player.nothing_playing")}</p>
+                                <button class="mt-4 text-sm text-accent-fg hover:underline" on:click=move |_| navigate("/", Default::default())>{t("player.go_home")}</button>
                             </div>
                         </div>
                     }.into_any()
@@ -88,11 +88,12 @@ fn ExternalView(session: PlaybackSession) -> impl IntoView {
             }
         });
     };
+    let last_in_playlist = t("player.last_in_playlist");
     let next = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::playlist_next().await {
                 Ok(Some(s)) => playback.set(Some(s)),
-                Ok(None) => toast.info("That was the last episode in the playlist."),
+                Ok(None) => toast.info(last_in_playlist),
                 Err(e) => toast.error(e),
             }
         });
@@ -109,23 +110,23 @@ fn ExternalView(session: PlaybackSession) -> impl IntoView {
                     {
                         let player = player.clone();
                         let finished = finished.clone();
-                        move || if finished() { format!("{player} was closed.") } else { format!("Playing in {player}. Progress is saved as you watch.") }
+                        move || if finished() { tf("player.ext_closed", &[&player]) } else { tf("player.ext_playing", &[&player]) }
                     }
                 </p>
                 {playlist.clone().map(|p| view! {
-                    <p class="mt-1 text-xs text-faint">{format!("{} · {} of {}", p.name, p.index + 1, p.total)}</p>
+                    <p class="mt-1 text-xs text-faint">{tf("player.playlist_pos", &[&p.name, &(p.index + 1).to_string(), &p.total.to_string()])}</p>
                 })}
                 <div class="mt-8 flex flex-wrap justify-center gap-3">
                     {
                         let finished = finished.clone();
                         move || (!finished()).then(|| view! {
-                            <button class=BTN on:click=stop><Icon name="x" class="h-4 w-4"/>{format!("Close {}", session.external.clone().unwrap_or_default())}</button>
+                            <button class=BTN on:click=stop><Icon name="x" class="h-4 w-4"/>{tf("player.close_ext", &[&session.external.clone().unwrap_or_default()])}</button>
                         })
                     }
                     {playlist.filter(|p| p.index + 1 < p.total).map(|_| view! {
-                        <button class=BTN on:click=next><Icon name="next" class="h-4 w-4"/>"Next in playlist"</button>
+                        <button class=BTN on:click=next><Icon name="next" class="h-4 w-4"/>{t("player.next_in_playlist")}</button>
                     })}
-                    <button class=BTN_PRIMARY on:click=move |_| back()><Icon name="back" class="h-4 w-4"/>"Back"</button>
+                    <button class=BTN_PRIMARY on:click=move |_| back()><Icon name="back" class="h-4 w-4"/>{t("novel.back")}</button>
                 </div>
             </div>
         </div>
@@ -317,6 +318,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         });
     }
 
+    let last_in_playlist = t("player.last_in_playlist");
+    let last_episode = t("player.last_episode");
+    let no_streams = t("details.no_streams");
     let next_episode = {
         let s = session.clone();
         Callback::new(move |_: ()| {
@@ -330,7 +334,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     next_loading.set(false);
                     match res {
                         Ok(Some(new)) => playback.set(Some(new)),
-                        Ok(None) => toast.info("That was the last episode in the playlist."),
+                        Ok(None) => toast.info(last_in_playlist),
                         Err(e) => toast.error(e),
                     }
                 });
@@ -338,7 +342,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
             let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
             if total_eps.get_untracked().is_some_and(|t| ep >= t as f64) {
-                toast.info("That was the last episode.");
+                toast.info(last_episode);
                 return;
             }
             next_loading.set(true);
@@ -355,7 +359,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     None => match ipc::find_streams(media, next).await {
                         Ok(groups) => match yomimi_core::best_candidate(&groups, &prefs) {
                             Some(c) => ipc::play_episode(media, next, &c).await,
-                            None => Err(t("details.no_streams").to_string()),
+                            None => Err(no_streams.to_string()),
                         },
                         Err(e) => Err(e),
                     },
@@ -612,7 +616,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             let p = party.get();
             match p {
                 None if seen.get_value() => {
-                    toast.info("The host ended the watch party.");
+                    toast.info(t("player.party_host_ended"));
                     navigate("/", Default::default());
                 }
                 None => {}
@@ -636,6 +640,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
         });
     }
+    let (party_ended, party_started) = (t("player.party_ended"), t("player.party_started"));
     let toggle_party = {
         let s = session.clone();
         move |_| {
@@ -644,9 +649,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             let stop = hosting.get_untracked();
             leptos::task::spawn_local(async move {
                 let res = if stop {
-                    ipc::party_stop(&client_id()).await.map(|_| "Watch party ended.")
+                    ipc::party_stop(&client_id()).await.map(|_| party_ended)
                 } else {
-                    ipc::party_start(&client_id(), &s, pos).await.map(|_| "Watch party started. Everyone signed in to remote access gets a Join button.")
+                    ipc::party_start(&client_id(), &s, pos).await.map(|_| party_started)
                 };
                 match res {
                     Ok(msg) => toast.info(msg),
@@ -703,7 +708,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 on:waiting=move |_| buffering.set(true)
                 on:canplay=move |_| buffering.set(false)
                 on:ended=on_ended
-                on:error=move |_| { buffering.set(false); toast.error("Playback failed. The stream may not be ready yet; try seeking or reopening."); }
+                on:error=move |_| { buffering.set(false); toast.error(t("player.playback_failed")); }
             ></video>
 
             <Show when=move || buffering.get()>
@@ -717,7 +722,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             </Show>
 
             <div class=move || if controls.get() { "absolute inset-x-0 top-0 flex items-center gap-4 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-10 transition-opacity duration-150" } else { "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-4 px-6 pt-5 pb-10 opacity-0 transition-opacity duration-150" }>
-                <button class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white backdrop-blur-md hover:bg-white/20" title="Back" aria-label="Back" on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
+                <button class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white backdrop-blur-md hover:bg-white/20" title=t("novel.back") aria-label=t("novel.back") on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
                     <Icon name="back" class="h-5 w-5"/>
                 </button>
                 <p class="truncate text-[15px] font-medium text-white">{title}</p>
@@ -761,7 +766,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         />
                     </div>
                     <div class="mt-2 flex items-center gap-2 text-white">
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title="Play or pause (Space)" aria-label="Play or pause" on:click=move |_| toggle_play()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.play_pause_key") aria-label=t("player.play_pause") on:click=move |_| toggle_play()>
                             {move || if playing.get() { view! { <Icon name="pause" class="h-5 w-5"/> } } else { view! { <Icon name="play" class="h-5 w-5"/> } }}
                         </button>
                         <Show when=move || has_next.get() && !guest>
@@ -770,7 +775,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </button>
                         </Show>
                         <div class="group/vol flex items-center">
-                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title="Mute (M)" aria-label="Mute" on:click=move |_| {
+                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.mute_key") aria-label=t("player.mute") on:click=move |_| {
                                 if let Some(v) = video.get_untracked() { let m = !v.muted(); v.set_muted(m); muted.set(m); }
                             }>
                                 {move || if muted.get() || volume.get() == 0.0 { view! { <Icon name="mute" class="h-5 w-5"/> } } else { view! { <Icon name="volume" class="h-5 w-5"/> } }}
@@ -785,11 +790,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             {move || format!("{} / {}", fmt_time(scrub.get().unwrap_or_else(position)), fmt_time(duration))}
                         </span>
                         <div class="flex-1"></div>
-                        {guest.then(|| view! { <span class="rounded-pill bg-white/10 px-3 py-1 text-xs text-white/80">"Watch party"</span> })}
+                        {guest.then(|| view! { <span class="rounded-pill bg-white/10 px-3 py-1 text-xs text-white/80">{t("player.watch_party")}</span> })}
                         <Show when=move || !guest>
                             <button
                                 class=move || if hosting.get() { "grid h-10 w-10 place-items-center rounded-full bg-white/15 text-accent-fg hover:bg-white/20" } else { "grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" }
-                                title=move || if hosting.get() { "End watch party" } else { "Start a watch party" }
+                                title=move || if hosting.get() { t("player.end_party") } else { t("player.start_party") }
                                 on:click=toggle_party.clone()
                             >
                                 <Icon name="user" class="h-5 w-5"/>
@@ -806,7 +811,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                     {move || tracks.get().into_iter().map(|tr| {
                                         let id = tr.id;
                                         let label = [tr.title.clone(), tr.language.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-                                        let label = if label.is_empty() { format!("Track {id}") } else { label };
+                                        let label = if label.is_empty() { tf("player.track_n", &[&id.to_string()]) } else { label };
                                         view! { <MenuItem label=label active=Signal::derive(move || track.get() == Some(id)) on_click=Callback::new(move |_| choose_track(Some(id)))/> }
                                     }).collect_view()}
                                     <div class="my-1 h-px bg-white/10"></div>
@@ -849,7 +854,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </div>
                         </Show>
 
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title="Fullscreen (F)" aria-label="Fullscreen" on:click=move |_| toggle_fullscreen()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.fullscreen_key") aria-label=t("novel.fullscreen") on:click=move |_| toggle_fullscreen()>
                             {move || if fullscreen.get() { view! { <Icon name="minimize" class="h-5 w-5"/> } } else { view! { <Icon name="fullscreen" class="h-5 w-5"/> } }}
                         </button>
                     </div>
