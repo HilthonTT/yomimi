@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use yomimi_core::{
-    BatchRequest, Chapter, DownloadSettings, Grouping, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
+    BatchRequest, Bookmark, Chapter, DownloadSettings, Grouping, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
     ReadingDirection, SourceEntry, TemplateVars, dedupe_chapters, output_name, parse_ranges, parse_volume_groups, plan_jobs,
 };
 
@@ -41,6 +41,30 @@ pub fn Downloader() -> impl IntoView {
     let results = RwSignal::new(None::<Result<Vec<SourceEntry>, String>>);
     let searching = RwSignal::new(false);
     let picked = RwSignal::new(None::<Picked>);
+    let saved = RwSignal::new(Vec::<Bookmark>::new());
+    let checking = RwSignal::new(false);
+    let toast = toasts();
+
+    leptos::task::spawn_local(async move {
+        if let Ok(list) = ipc::bookmarks().await {
+            saved.set(list);
+        }
+    });
+
+    let check = move |_| {
+        checking.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::check_bookmarks().await {
+                Ok(list) => {
+                    let n = list.iter().filter(|b| b.has_new()).count();
+                    toast.info(if n == 0 { "No new chapters".to_string() } else { format!("New chapters in {n} series") });
+                    saved.set(list);
+                }
+                Err(e) => toast.error(e),
+            }
+            checking.set(false);
+        });
+    };
 
     Effect::new(move |_| {
         if source.get_untracked().is_some() {
@@ -165,7 +189,59 @@ pub fn Downloader() -> impl IntoView {
                         }.into_any(),
                     }}
                 </section>
-                {move || picked.get().map(|p| view! { <Batch picked=p/> })}
+                <Show when=move || saved.with(|s| !s.is_empty())>
+                    <section class=CARD>
+                        <div class="flex items-center gap-3">
+                            <h2 class="flex-1 text-[15px] font-semibold">"Bookmarks"</h2>
+                            <button class=BTN_GHOST disabled=move || checking.get() on:click=check>
+                                <Show when=move || checking.get() fallback=|| view! { <Icon name="refresh" class="h-4 w-4"/> }><Spinner class="h-4 w-4"/></Show>
+                                "Check for new chapters"
+                            </button>
+                        </div>
+                        <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
+                            {move || saved.get().into_iter().map(|b| {
+                                let open = b.clone();
+                                let fresh = b.has_new();
+                                let (source_id, entry_id) = (b.source_id.clone(), b.entry.id.clone());
+                                view! {
+                                    <div class="group relative flex flex-col gap-2">
+                                        <button class="flex flex-col gap-2 text-left" on:click=move |_| picked.set(Some(Picked {
+                                            source_id: open.source_id.clone(),
+                                            source_name: open.source_name.clone(),
+                                            entry: open.entry.clone(),
+                                            preselect: None,
+                                        }))>
+                                            <div class="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
+                                                {b.entry.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
+                                                {fresh.then(|| view! {
+                                                    <span class="absolute top-2 left-2 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                                                        {format!("New · {}", b.latest.map(fmt_num).unwrap_or_default())}
+                                                    </span>
+                                                })}
+                                            </div>
+                                            <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{b.entry.title.clone()}</span>
+                                            <span class="-mt-1.5 truncate text-[11px] text-faint">{b.source_name.clone()}</span>
+                                        </button>
+                                        <button class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                                            title="Remove bookmark"
+                                            on:click=move |_| {
+                                                let (s, e) = (source_id.clone(), entry_id.clone());
+                                                leptos::task::spawn_local(async move {
+                                                    match ipc::remove_bookmark(&s, &e).await {
+                                                        Ok(()) => saved.update(|l| l.retain(|b| !(b.source_id == s && b.entry.id == e))),
+                                                        Err(err) => toast.error(err),
+                                                    }
+                                                });
+                                            }>
+                                            <Icon name="x" class="h-3.5 w-3.5"/>
+                                        </button>
+                                    </div>
+                                }
+                            }).collect_view()}
+                        </div>
+                    </section>
+                </Show>
+                {move || picked.get().map(|p| view! { <Batch picked=p saved=saved/> })}
             </div>
         </div>
     }
@@ -179,8 +255,9 @@ fn unique<'a>(items: impl Iterator<Item = &'a str>) -> Vec<String> {
 }
 
 #[component]
-fn Batch(picked: Picked) -> impl IntoView {
+fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let toast = toasts();
+    let entry = StoredValue::new(picked.entry.clone());
     let settings = expect_context::<AppSettings>().0;
     let source_id = StoredValue::new(picked.source_id.clone());
     let entry_id = StoredValue::new(picked.entry.id.clone());
@@ -199,6 +276,37 @@ fn Batch(picked: Picked) -> impl IntoView {
     let queued = RwSignal::new(None::<usize>);
 
     let all = Memo::new(move |_| preview.get().and_then(|r| r.ok()).map(|p| p.chapters).unwrap_or_default());
+    let newest = Memo::new(move |_| all.with(|a| a.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max)));
+    let is_saved = Memo::new(move |_| {
+        let (s, e) = (source_id.get_value(), entry_id.get_value());
+        saved.with(|l| l.iter().any(|b| b.source_id == s && b.entry.id == e))
+    });
+    Effect::new(move |_| {
+        let Some(n) = newest.get() else { return };
+        let (s, e) = (source_id.get_value(), entry_id.get_value());
+        saved.update(|l| {
+            for b in l.iter_mut().filter(|b| b.source_id == s && b.entry.id == e) {
+                let top = b.latest.map_or(n, |l| l.max(n));
+                b.latest = Some(top);
+                b.seen = Some(top);
+            }
+        });
+    });
+    let toggle_bookmark = move |_| {
+        let (s, e) = (source_id.get_value(), entry.get_value());
+        let latest = newest.get_untracked();
+        let remove = is_saved.get_untracked();
+        leptos::task::spawn_local(async move {
+            let res = if remove { ipc::remove_bookmark(&s, &e.id).await } else { ipc::add_bookmark(&s, &e, latest).await };
+            match res {
+                Ok(()) => match ipc::bookmarks().await {
+                    Ok(list) => saved.set(list),
+                    Err(err) => toast.error(err),
+                },
+                Err(err) => toast.error(err),
+            }
+        });
+    };
     let languages = Memo::new(move |_| all.with(|a| unique(a.iter().filter_map(|c| c.language.as_deref()))));
     let in_language = Memo::new(move |_| {
         let l = language.get();
@@ -315,7 +423,15 @@ fn Batch(picked: Picked) -> impl IntoView {
                 </div>
                 <div class="min-w-0 flex-1">
                     <p class="text-xs font-semibold uppercase tracking-wider text-faint">{format!("From {source_name}")}</p>
-                    <h2 class="mt-1 text-lg font-semibold tracking-tight">{picked.entry.title.clone()}</h2>
+                    <div class="mt-1 flex items-start gap-3">
+                        <h2 class="min-w-0 flex-1 text-lg font-semibold tracking-tight">{picked.entry.title.clone()}</h2>
+                        <button class=BTN on:click=toggle_bookmark>
+                            <Show when=move || is_saved.get() fallback=|| view! { <Icon name="star" class="h-4 w-4"/> }>
+                                <Icon name="star" class="h-4 w-4 fill-current text-accent-fg"/>
+                            </Show>
+                            {move || if is_saved.get() { "Bookmarked" } else { "Bookmark" }}
+                        </button>
+                    </div>
                     {move || preview.get().and_then(|r| r.ok()).and_then(|p| p.credit).map(|c| view! { <p class="mt-1 text-xs leading-relaxed text-muted">{c}</p> })}
                     {move || {
                         let g = groups.get();

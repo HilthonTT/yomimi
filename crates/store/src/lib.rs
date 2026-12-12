@@ -1,5 +1,6 @@
-mod history;
 mod airing;
+mod bookmarks;
+mod history;
 mod local;
 mod mal;
 mod playlists;
@@ -678,6 +679,7 @@ impl Store {
             "version": 1,
             "settings": self.settings().await?,
             "library": self.library(None).await?,
+            "bookmarks": self.bookmarks().await?,
         }))
     }
 
@@ -687,6 +689,12 @@ impl Store {
             self.save_settings(&s).await?;
         }
         let mut n = 0;
+        if let Some(list) = v.get("bookmarks") {
+            let list: Vec<yomimi_core::Bookmark> = serde_json::from_value(list.clone())?;
+            for b in &list {
+                self.import_bookmark(b).await?;
+            }
+        }
         if let Some(lib) = v.get("library") {
             let entries: Vec<LibraryEntry> = serde_json::from_value(lib.clone())?;
             for e in &entries {

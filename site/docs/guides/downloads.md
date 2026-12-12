@@ -95,6 +95,10 @@ Set the defaults in **Settings → Downloads**. Under **More options**, the Down
 
 With **Skip files that already exist** on (the default), a download whose file is already there is marked finished without downloading anything. A file that is already waiting in the queue isn't queued twice.
 
+### Bookmarks {#bookmarks}
+
+Click **Bookmark** next to a series on the Downloader page to keep it, whatever source it comes from and whether or not it's on AniList. Bookmarks appear as covers on the Downloader page; click one to open its chapters, or the **×** on its cover to remove it. **Check for new chapters** asks each source for its newest chapter and marks the series that have moved on since you last opened them with **New**. Opening the series clears the mark. Bookmarks are included in backups.
+
 ### From a title's page {#from-a-titles-page}
 
 On a manga's details page:

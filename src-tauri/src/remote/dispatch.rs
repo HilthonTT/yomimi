@@ -164,6 +164,20 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { request } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::downloader::queue_batch(app.clone(), app.state(), request).await)
         }
+        "bookmarks" => to_json(crate::commands::bookmarks::bookmarks(app.state()).await),
+        "add_bookmark" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, entry: SourceEntry, latest: Option<f64> }
+            let A { source_id, entry, latest } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::bookmarks::add_bookmark(app.state(), source_id, entry, latest).await)
+        }
+        "remove_bookmark" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, entry_id: String }
+            let A { source_id, entry_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::bookmarks::remove_bookmark(app.state(), source_id, entry_id).await)
+        }
+        "check_bookmarks" => to_json(crate::commands::bookmarks::check_bookmarks(app.state()).await),
         "get_library" => {
             #[derive(Deserialize)]
             struct A { kind: Option<MediaKind> }

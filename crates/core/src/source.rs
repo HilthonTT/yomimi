@@ -118,3 +118,23 @@ pub struct StreamResults {
     pub candidates: Vec<StreamCandidate>,
     pub error: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bookmark {
+    pub source_id: String,
+    #[serde(default)]
+    pub source_name: String,
+    pub entry: SourceEntry,
+    #[serde(default)]
+    pub seen: Option<f64>,
+    #[serde(default)]
+    pub latest: Option<f64>,
+    #[serde(default)]
+    pub added_at: i64,
+}
+
+impl Bookmark {
+    pub fn has_new(&self) -> bool {
+        matches!((self.latest, self.seen), (Some(l), Some(s)) if l > s)
+    }
+}

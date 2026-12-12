@@ -58,6 +58,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Save as CBZ (with ComicInfo.xml), fixed-layout EPUB 3, PDF or a folder of images, right-to-left or left-to-right.
   - One file per chapter, one bundle for the whole selection, or one per volume, with file name templates.
   - Filter by language and scanlation group. Several files and pages download at once, with retries, pause and resume.
+  - Bookmark series from any source, AniList or not, and check them for new chapters.
 - **Built-in MangaDex:** search, chapters and pages through the official MangaDex API, credited to MangaDex and each scanlation group.
 - **History:** recently read and watched titles, grouped by day, with resume.
 - **Remote access:** use yomimi from a browser on your network, start watch parties, and read your local library in KOReader, Panels, Chunky or any OPDS app, with page streaming for CBZ files.

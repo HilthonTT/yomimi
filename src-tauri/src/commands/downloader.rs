@@ -42,6 +42,9 @@ pub async fn resolve_url(state: State<'_, AppState>, url: String) -> Result<Reso
 pub async fn download_preview(state: State<'_, AppState>, source_id: String, entry_id: String) -> Result<DownloadPreview> {
     let source = state.manga_source(&source_id)?;
     let chapters = source.chapters(&entry_id).await?;
+    if let Some(n) = super::bookmarks::newest(&chapters) {
+        state.store.bookmark_seen(&source_id, &entry_id, n).await?;
+    }
     let credit = state.builtins.get(&source_id).ok().map(|b| b.credit().to_string());
     Ok(DownloadPreview { source_name: state.source_name(&source_id), source_id, credit, chapters })
 }

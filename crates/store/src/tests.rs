@@ -322,3 +322,45 @@ async fn mal_ids_and_imports() {
     let pending: Vec<i64> = s.mal_pending().await.unwrap().iter().map(|e| e.media.id).collect();
     assert_eq!(pending, vec![1]);
 }
+
+#[tokio::test]
+async fn bookmarks_track_new_chapters() {
+    let s = Store::in_memory().await.unwrap();
+    let entry = yomimi_core::SourceEntry { id: "/m/1".into(), title: "One".into(), cover: None };
+    s.add_bookmark("ext", &entry, Some(10.0)).await.unwrap();
+    let b = &s.bookmarks().await.unwrap()[0];
+    assert_eq!((b.seen, b.latest), (Some(10.0), Some(10.0)));
+    assert!(!b.has_new());
+
+    s.bookmark_latest("ext", "/m/1", 12.0).await.unwrap();
+    s.bookmark_latest("ext", "/m/1", 11.0).await.unwrap();
+    let b = &s.bookmarks().await.unwrap()[0];
+    assert_eq!((b.seen, b.latest), (Some(10.0), Some(12.0)));
+    assert!(b.has_new());
+
+    s.bookmark_seen("ext", "/m/1", 11.0).await.unwrap();
+    let b = &s.bookmarks().await.unwrap()[0];
+    assert_eq!((b.seen, b.latest), (Some(12.0), Some(12.0)));
+
+    let renamed = yomimi_core::SourceEntry { title: "One!".into(), ..entry.clone() };
+    s.add_bookmark("ext", &renamed, None).await.unwrap();
+    let b = &s.bookmarks().await.unwrap()[0];
+    assert_eq!((b.entry.title.as_str(), b.seen), ("One!", Some(12.0)));
+
+    let backup = s.export_json().await.unwrap();
+    s.remove_bookmark("ext", "/m/1").await.unwrap();
+    assert!(s.bookmarks().await.unwrap().is_empty());
+    s.import_json(&backup).await.unwrap();
+    assert_eq!(s.bookmarks().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn bookmark_without_known_chapters_starts_counting_at_first_check() {
+    let s = Store::in_memory().await.unwrap();
+    let entry = yomimi_core::SourceEntry { id: "e".into(), title: "E".into(), cover: None };
+    s.add_bookmark("ext", &entry, None).await.unwrap();
+    s.bookmark_latest("ext", "e", 5.0).await.unwrap();
+    let b = &s.bookmarks().await.unwrap()[0];
+    assert_eq!((b.seen, b.latest), (Some(5.0), Some(5.0)));
+    assert!(!b.has_new());
+}

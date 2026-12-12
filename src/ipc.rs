@@ -264,6 +264,22 @@ pub async fn download_preview(source_id: &str, entry_id: &str) -> Result<Downloa
     call("download_preview", &json!({ "source_id": source_id, "entry_id": entry_id })).await
 }
 
+pub async fn bookmarks() -> Result<Vec<Bookmark>, String> {
+    call0("bookmarks").await
+}
+
+pub async fn add_bookmark(source_id: &str, entry: &SourceEntry, latest: Option<f64>) -> Result<(), String> {
+    call("add_bookmark", &json!({ "source_id": source_id, "entry": entry, "latest": latest })).await
+}
+
+pub async fn remove_bookmark(source_id: &str, entry_id: &str) -> Result<(), String> {
+    call("remove_bookmark", &json!({ "source_id": source_id, "entry_id": entry_id })).await
+}
+
+pub async fn check_bookmarks() -> Result<Vec<Bookmark>, String> {
+    call0("check_bookmarks").await
+}
+
 pub async fn queue_batch(request: &BatchRequest) -> Result<usize, String> {
     call("queue_batch", &json!({ "request": request })).await
 }
