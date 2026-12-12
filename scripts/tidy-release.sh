@@ -41,16 +41,31 @@ while IFS=$'\t' read -r asset name; do
   sleep 1
 done <<<"$assets"
 
-if [[ "$has_updater" != 0 && ${#renames[@]} -gt 0 ]]; then
+if [[ "$has_updater" != 0 ]]; then
+  # Point latest.json at the renamed files, and take each signature from its .sig
+  # asset: Windows installers are signed again after code signing.
   manifest_dir=$(mktemp -d)
-  gh release download "$TAG" --repo "$REPO" --pattern latest.json --dir "$manifest_dir"
-  for ((i = 0; i < ${#renames[@]}; i += 2)); do
-    old="${renames[i]}" new="${renames[i + 1]}"
-    OLD="/$old\"" NEW="/$new\"" python3 -c 'import os,sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace(os.environ["OLD"], os.environ["NEW"]))' "$manifest_dir/latest.json"
-  done
+  gh release download "$TAG" --repo "$REPO" --pattern latest.json --pattern '*.sig' --dir "$manifest_dir"
+  printf '%s\n' "${renames[@]}" >"$manifest_dir/renames.txt"
+  python3 - "$manifest_dir" <<'PY'
+import json, os, sys
+d = sys.argv[1]
+path = os.path.join(d, "latest.json")
+manifest = json.load(open(path))
+pairs = open(os.path.join(d, "renames.txt")).read().split("\n")
+renames = dict(zip(pairs[0::2], pairs[1::2]))
+for platform in manifest.get("platforms", {}).values():
+    base, name = platform["url"].rsplit("/", 1)
+    sig = os.path.join(d, name + ".sig")
+    if os.path.exists(sig):
+        platform["signature"] = open(sig).read().strip()
+    if name in renames:
+        platform["url"] = f"{base}/{renames[name]}"
+json.dump(manifest, open(path, "w"), indent=2)
+PY
   gh release upload "$TAG" "$manifest_dir/latest.json" --repo "$REPO" --clobber
   rm -rf "$manifest_dir"
-  echo "updated latest.json links"
+  echo "updated latest.json"
 fi
 
 sums_jq='.assets[] | select(.name | endswith(".sig") or . == "latest.json" or . == "SHA256SUMS.txt" | not) | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
