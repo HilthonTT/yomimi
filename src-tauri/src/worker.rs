@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -16,6 +17,9 @@ use yomimi_store::DownloadJob;
 use crate::AppState;
 
 pub use yomimi_core::safe_name;
+
+pub const POST_COMMAND_KEY: &str = "post_download_command";
+const POST_COMMAND_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
 pub struct Jobs {
@@ -107,8 +111,9 @@ async fn run(app: AppHandle, job: DownloadJob, generation: u64, cancel: Arc<Atom
     let state = app.state::<AppState>();
     let id = job.download.id.clone();
     let res = download(&app, &state, &job, &cancel).await;
+    let wrote = matches!(res, Ok(true));
     let outcome = match res {
-        Ok(()) => state.store.finish_job(&id, "done", None).await,
+        Ok(_) => state.store.finish_job(&id, "done", None).await,
         Err(_) if cancel.load(Ordering::Relaxed) => Ok(()),
         Err(e) => {
             tracing::warn!("download {id} failed: {e:#}");
@@ -121,6 +126,62 @@ async fn run(app: AppHandle, job: DownloadJob, generation: u64, cancel: Arc<Atom
     state.jobs.finish(&id, generation);
     state.downloads_wake.notify_one();
     let _ = app.emit("downloads-changed", ());
+    if wrote {
+        after_download(&app, &job).await;
+    }
+}
+
+async fn after_download(app: &AppHandle, job: &DownloadJob) {
+    let state = app.state::<AppState>();
+    let line = match state.store.get_value(POST_COMMAND_KEY).await {
+        Ok(Some(c)) if !c.trim().is_empty() => c,
+        Ok(_) => return,
+        Err(e) => {
+            tracing::warn!("couldn't read the post-download command: {e:#}");
+            return;
+        }
+    };
+    let d = &job.download;
+    let path = PathBuf::from(&d.path);
+    let chapters: Vec<String> = job.items.iter().map(|i| num_str(i.number)).collect();
+    let mut c = post_command(&line);
+    c.env("YOMIMI_FILE", &path)
+        .env("YOMIMI_FOLDER", path.parent().unwrap_or(&path))
+        .env("YOMIMI_SERIES", d.series.as_deref().unwrap_or(&d.title))
+        .env("YOMIMI_FORMAT", d.format.as_str())
+        .env("YOMIMI_CHAPTERS", chapters.join(","))
+        .env("YOMIMI_SOURCE", &job.source_id)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let problem = match tokio::time::timeout(POST_COMMAND_TIMEOUT, c.output()).await {
+        Err(_) => Some("timed out after 10 minutes".to_string()),
+        Ok(Err(e)) => Some(format!("couldn't start: {e}")),
+        Ok(Ok(out)) if !out.status.success() => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+            Some(if last.is_empty() { format!("exited with {}", out.status) } else { format!("exited with {}: {last}", out.status) })
+        }
+        Ok(Ok(_)) => None,
+    };
+    if let Some(p) = problem {
+        tracing::warn!("post-download command for {} {p}", d.path);
+        let _ = app.emit("toast", format!("Post-download command {p}"));
+    }
+}
+
+fn post_command(line: &str) -> tokio::process::Command {
+    #[cfg(windows)]
+    {
+        let mut c = yomimi_media::transcode::command(Path::new("cmd"));
+        c.arg("/D").arg("/C").raw_arg(line);
+        c
+    }
+    #[cfg(not(windows))]
+    {
+        let mut c = yomimi_media::transcode::command(Path::new("sh"));
+        c.arg("-c").arg(line);
+        c
+    }
 }
 
 pub fn chapter_title(item: &JobItem) -> String {
@@ -217,11 +278,11 @@ async fn chapter_images(
         .await
 }
 
-async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: &AtomicBool) -> anyhow::Result<()> {
+async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: &AtomicBool) -> anyhow::Result<bool> {
     let d = &job.download;
     let path = PathBuf::from(&d.path);
     if job.options.skip_existing && path.exists() {
-        return Ok(());
+        return Ok(false);
     }
     let source = state.manga_source(&job.source_id)?;
     let options = job.options.clone().clamped();
@@ -241,7 +302,8 @@ async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: 
         chapters.push(BookChapter { title: chapter_title(item), pages: images });
     }
     still_wanted(state, &d.id, cancel).await?;
-    write(state, job, chapters).await
+    write(state, job, chapters).await?;
+    Ok(true)
 }
 
 async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter>) -> anyhow::Result<()> {

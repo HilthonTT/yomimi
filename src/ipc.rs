@@ -456,6 +456,14 @@ pub async fn detect_encoder() -> Result<Option<String>, String> {
     call0("detect_encoder").await
 }
 
+pub async fn post_download_command() -> Result<String, String> {
+    call0("post_download_command").await
+}
+
+pub async fn set_post_download_command(command: &str) -> Result<(), String> {
+    call("set_post_download_command", &json!({ "command": command })).await
+}
+
 pub async fn check_update() -> Result<Option<String>, String> {
     call0("check_update").await
 }

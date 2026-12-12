@@ -99,6 +99,25 @@ With **Skip files that already exist** on (the default), a download whose file i
 
 Click **Bookmark** next to a series on the Downloader page to keep it, whatever source it comes from and whether or not it's on AniList. Bookmarks appear as covers on the Downloader page; click one to open its chapters, or the **×** on its cover to remove it. **Check for new chapters** asks each source for its newest chapter and marks the series that have moved on since you last opened them with **New**. Opening the series clears the mark. Bookmarks are included in backups.
 
+### After a download {#after-a-download}
+
+**Settings → Downloads → After a download** takes a command that runs each time a file finishes, for example to copy it to an e-reader. It runs in your system shell (`sh` on macOS and Linux, `cmd` on Windows) with these environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `YOMIMI_FILE` | The file, or the folder for Images |
+| `YOMIMI_FOLDER` | The folder it was saved in |
+| `YOMIMI_SERIES` | The series name |
+| `YOMIMI_CHAPTERS` | Chapter numbers, like `1,2,3` |
+| `YOMIMI_FORMAT` | `cbz`, `epub`, `pdf` or `raw` |
+| `YOMIMI_SOURCE` | The source id |
+
+```sh
+cp "$YOMIMI_FILE" /media/kobo/manga/
+```
+
+On Windows, write the variables as `%YOMIMI_FILE%`. The command doesn't run for files that were skipped because they already existed. If it fails or runs longer than 10 minutes, yomimi shows a message. The command can only be set in the desktop app, not over [remote access](./remote).
+
 ### From a title's page {#from-a-titles-page}
 
 On a manga's details page:

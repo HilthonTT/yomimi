@@ -225,6 +225,8 @@ pub fn run() {
             commands::history::delete_history,
             commands::settings::choose_background,
             commands::settings::clear_background,
+            commands::settings::post_download_command,
+            commands::settings::set_post_download_command,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build yomimi");

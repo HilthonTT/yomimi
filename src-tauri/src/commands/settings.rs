@@ -24,6 +24,17 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, settings:
 }
 
 #[tauri::command]
+pub async fn post_download_command(state: State<'_, AppState>) -> Result<String> {
+    Ok(state.store.get_value(crate::worker::POST_COMMAND_KEY).await?.unwrap_or_default())
+}
+
+#[tauri::command]
+pub async fn set_post_download_command(state: State<'_, AppState>, command: String) -> Result<()> {
+    state.store.set_value(crate::worker::POST_COMMAND_KEY, command.trim()).await?;
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn choose_background(app: AppHandle, state: State<'_, AppState>) -> Result<Option<Settings>> {
     let Some(path) = super::pick_file(&app, "Image", &["png", "jpg", "jpeg", "webp", "gif", "avif"]).await else {
         return Ok(None);

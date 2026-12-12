@@ -518,6 +518,8 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "choose_background" => Err(HOST_ONLY.into()),
         "clear_background" => to_json(crate::commands::settings::clear_background(app.state()).await),
+        "post_download_command" => Err(HOST_ONLY.into()),
+        "set_post_download_command" => Err(HOST_ONLY.into()),
         other => Err(format!("Unknown command: {other}")),
     }
 }

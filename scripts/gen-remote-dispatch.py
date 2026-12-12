@@ -10,6 +10,7 @@ OUT = SRC / "remote" / "dispatch.rs"
 BLOCKED = {
     "anilist_login", "open_downloads_folder", "stop_external", "choose_program",
     "set_fullscreen", "is_fullscreen", "presence_watching", "presence_reading", "presence_clear",
+    "post_download_command", "set_post_download_command",
 }
 BLOCKED_PREFIXES = ("remote_",)
 HOST_ONLY_BODY = ("pick_file", "pick_folder", "super::pick_", "super::save_", "save_file", ".dialog()", "dialog::", "opener", "open_path", "reveal_item")

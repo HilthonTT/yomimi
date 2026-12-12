@@ -1032,6 +1032,33 @@ fn DownloadsSection() -> impl IntoView {
             <Row label="Pages at once" hint="Per file, 1 to 10">{number(Signal::derive(move || d.get().page_concurrency), 1, MAX_PAGE_CONCURRENCY, |s, v| s.downloads.page_concurrency = v)}</Row>
             <Row label="Retries per page" hint="With a growing pause between tries">{number(Signal::derive(move || d.get().retries), 0, MAX_RETRIES, |s, v| s.downloads.retries = v)}</Row>
         </Card>
+        {ipc::is_tauri().then(|| view! { <PostCommandCard/> })}
+    }
+}
+
+#[component]
+fn PostCommandCard() -> impl IntoView {
+    let toast = toasts();
+    let command = RwSignal::new(String::new());
+    leptos::task::spawn_local(async move {
+        if let Ok(c) = ipc::post_download_command().await {
+            command.set(c);
+        }
+    });
+    let save = move |v: String| {
+        leptos::task::spawn_local(async move {
+            match ipc::set_post_download_command(&v).await {
+                Ok(()) => command.set(v.trim().to_string()),
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    view! {
+        <Card title="After a download" hint="A command to run each time a manga file finishes downloading, for example to copy it to an e-reader or add it to another library. It runs in your system shell and can only be set from this computer.">
+            <input class=format!("{INPUT} font-mono") placeholder="cp \"$YOMIMI_FILE\" ~/Books/" prop:value=move || command.get()
+                on:change=move |e| save(event_target_value(&e))/>
+            <p class="text-xs leading-relaxed text-faint">"Variables: YOMIMI_FILE (the file or folder), YOMIMI_FOLDER, YOMIMI_SERIES, YOMIMI_CHAPTERS (like 1,2,3), YOMIMI_FORMAT (cbz, epub, pdf or raw) and YOMIMI_SOURCE. On Windows, write them as %YOMIMI_FILE%. Leave empty to run nothing."</p>
+        </Card>
     }
 }
 
