@@ -23,6 +23,7 @@ clear_name() {
 
 assets=$(gh api "repos/$REPO/releases/$id" --jq '.assets[] | "\(.id)\t\(.name)"')
 has_updater=$(grep -c $'\tlatest.json$' <<<"$assets" || true)
+renames=()
 
 while IFS=$'\t' read -r asset name; do
   [[ -n "$asset" ]] || continue
@@ -34,10 +35,23 @@ while IFS=$'\t' read -r asset name; do
   new=$(clear_name "$name")
   if [[ -n "$new" && "$new" != "$name" ]]; then
     gh api -X PATCH "repos/$REPO/releases/assets/$asset" -f name="$new" >/dev/null
+    renames+=("$name" "$new")
     echo "$name -> $new"
   fi
   sleep 1
 done <<<"$assets"
+
+if [[ "$has_updater" != 0 && ${#renames[@]} -gt 0 ]]; then
+  manifest_dir=$(mktemp -d)
+  gh release download "$TAG" --repo "$REPO" --pattern latest.json --dir "$manifest_dir"
+  for ((i = 0; i < ${#renames[@]}; i += 2)); do
+    old="${renames[i]}" new="${renames[i + 1]}"
+    OLD="/$old\"" NEW="/$new\"" python3 -c 'import os,sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace(os.environ["OLD"], os.environ["NEW"]))' "$manifest_dir/latest.json"
+  done
+  gh release upload "$TAG" "$manifest_dir/latest.json" --repo "$REPO" --clobber
+  rm -rf "$manifest_dir"
+  echo "updated latest.json links"
+fi
 
 sums_jq='.assets[] | select(.name | endswith(".sig") or . == "latest.json" or . == "SHA256SUMS.txt" | not) | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
 sums_dir=$(mktemp -d)

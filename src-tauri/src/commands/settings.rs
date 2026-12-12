@@ -93,13 +93,26 @@ pub async fn detect_encoder(state: State<'_, AppState>) -> Result<Option<String>
 
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<Option<String>> {
-    Ok(app.updater()?.check().await?.map(|u| u.version))
+    Ok(app.updater()?.check().await.map_err(update_error)?.map(|u| u.version))
+}
+
+fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
+    use tauri_plugin_updater::Error as U;
+    match e {
+        U::ReleaseNotFound | U::Serialization(_) => crate::error::Error(
+            "The latest release doesn't offer in-app updates yet. Download the new version from the website instead.".into(),
+        ),
+        U::TargetNotFound(_) | U::TargetsNotFound(_) => crate::error::Error(
+            "The latest release has no in-app update for this system. Download it from the website instead.".into(),
+        ),
+        e => e.into(),
+    }
 }
 
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<bool> {
-    let Some(update) = app.updater()?.check().await? else { return Ok(false) };
-    update.download_and_install(|_, _| {}, || {}).await?;
+    let Some(update) = app.updater()?.check().await.map_err(update_error)? else { return Ok(false) };
+    update.download_and_install(|_, _| {}, || {}).await.map_err(update_error)?;
     app.restart();
 }
 
