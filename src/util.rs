@@ -123,3 +123,12 @@ pub fn track_fullscreen(fullscreen: leptos::prelude::RwSignal<bool>) {
         drop(handler);
     });
 }
+
+/// Source cover URL for an `<img>`. MangaDex answers the webview's cover
+/// requests with a bot challenge, so those go through the local media server.
+pub fn cover_src(base: &str, url: &str) -> String {
+    if base.is_empty() || !url.starts_with("https://uploads.mangadex.org/") {
+        return url.to_string();
+    }
+    format!("{base}/cover?u={}", js_sys::encode_uri_component(url))
+}

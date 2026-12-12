@@ -4,14 +4,14 @@ use yomimi_core::{
     Chapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry, SourceLink, StreamCandidate, StreamResults,
 };
 
-use crate::app::{AppSettings, DebridProgress, LibraryVersion, LocalVersion, Playback, ReaderCtx, ReaderState, ResumeRequest};
+use crate::app::{AppSettings, DebridProgress, LibraryVersion, LocalVersion, MediaBase, Playback, ReaderCtx, ReaderState, ResumeRequest};
 use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
 use crate::i18n::{status_label, t, tf};
 use crate::ipc;
-use crate::util::{fmt_bytes, fmt_num, pretty_enum};
+use crate::util::{cover_src, fmt_bytes, fmt_num, pretty_enum};
 
 #[component]
 pub fn Details() -> impl IntoView {
@@ -660,6 +660,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let title = details.summary.title.display();
     let search_title = details.summary.title.romaji.clone().unwrap_or_else(|| title.clone());
     let toast = toasts();
+    let media_base = expect_context::<MediaBase>();
     let reader = expect_context::<ReaderCtx>().0;
     let navigate = use_navigate();
 
@@ -995,7 +996,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                 view! {
                                     <button class="group flex flex-col gap-2 text-left" on:click=move |_| pick_match(e2.clone())>
                                         <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
-                                            {e.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
+                                            {e.cover.clone().map(|c| view! { <img src=move || cover_src(&media_base.0.get(), &c) class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
                                         </div>
                                         <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{e.title.clone()}</span>
                                     </button>

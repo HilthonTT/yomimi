@@ -7,13 +7,13 @@ use yomimi_core::{
     ReadingDirection, SourceEntry, TemplateVars, dedupe_chapters, output_name, parse_ranges, parse_volume_groups, plan_jobs,
 };
 
-use crate::app::AppSettings;
+use crate::app::{AppSettings, MediaBase};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Toggle};
 use crate::i18n::t;
 use crate::ipc;
-use crate::util::fmt_num;
+use crate::util::{cover_src, fmt_num};
 
 const CARD: &str = "mb-5 rounded-2xl bg-surface p-5 ring-1 ring-border";
 const ALL_GROUPS: &str = "*";
@@ -28,6 +28,7 @@ struct Picked {
 
 #[component]
 pub fn Downloader() -> impl IntoView {
+    let media_base = expect_context::<MediaBase>();
     let sources = LocalResource::new(|| async {
         ipc::list_extensions()
             .await
@@ -191,7 +192,7 @@ pub fn Downloader() -> impl IntoView {
                                             picked.set(Some(Picked { source_id: src.clone(), source_name: name, entry: e2.clone(), preselect: None }));
                                         }>
                                             <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
-                                                {e.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
+                                                {e.cover.clone().map(|c| view! { <img src=move || cover_src(&media_base.0.get(), &c) class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
                                             </div>
                                             <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{e.title.clone()}</span>
                                         </button>
@@ -224,7 +225,7 @@ pub fn Downloader() -> impl IntoView {
                                             preselect: None,
                                         }))>
                                             <div class="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
-                                                {b.entry.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
+                                                {b.entry.cover.clone().map(|c| view! { <img src=move || cover_src(&media_base.0.get(), &c) class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })}
                                                 {fresh.then(|| view! {
                                                     <span class="absolute top-2 left-2 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">
                                                         {format!("New · {}", b.latest.map(fmt_num).unwrap_or_default())}
@@ -269,6 +270,7 @@ fn unique<'a>(items: impl Iterator<Item = &'a str>) -> Vec<String> {
 #[component]
 fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let toast = toasts();
+    let media_base = expect_context::<MediaBase>();
     let entry = StoredValue::new(picked.entry.clone());
     let settings = expect_context::<AppSettings>().0;
     let source_id = StoredValue::new(picked.source_id.clone());
@@ -431,7 +433,7 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
         <section class=CARD>
             <div class="flex gap-5">
                 <div class="aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl bg-raised">
-                    {cover.map(|c| view! { <img src=c class="h-full w-full object-cover" referrerpolicy="no-referrer"/> })}
+                    {cover.map(|c| view! { <img src=move || cover_src(&media_base.0.get(), &c) class="h-full w-full object-cover" referrerpolicy="no-referrer"/> })}
                 </div>
                 <div class="min-w-0 flex-1">
                     <p class="text-xs font-semibold uppercase tracking-wider text-faint">{format!("From {source_name}")}</p>
