@@ -8,8 +8,12 @@ yomimi is a desktop app for Windows, macOS and Linux, built with Rust, [Tauri 2]
 and [Leptos](https://leptos.dev). It keeps your AniList lists in sync, streams anime straight from
 torrents while they download, and reads manga with paged, double-page or long-strip layouts.
 
-> yomimi includes a **built-in MangaDex source** that uses MangaDex's official API. Other sites come
-> through Lua extensions that you add yourself. Read the [disclaimer](DISCLAIMER.md).
+> [!IMPORTANT]
+> yomimi does not provide, host or distribute any anime, manga or other media. The only source it
+> ships with is the **built-in MangaDex source**, which uses MangaDex's official API. Torrent sites
+> and other sources are added by you, through feeds and Lua extensions that are not affiliated with
+> yomimi. You are responsible for getting media legally and for following the laws where you live.
+> Read the [disclaimer](DISCLAIMER.md).
 
 ## Download
 
