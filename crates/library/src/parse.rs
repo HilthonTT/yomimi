@@ -23,8 +23,9 @@ fn re(s: &str) -> Regex {
 
 static BRACKETS: LazyLock<Regex> = LazyLock::new(|| re(r"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}|【[^】]*】"));
 static NOISE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)\b(\d{3,4}p|[48]k|x26[45]|h\.?26[45]|hevc|avc|av1|10.?bits?|8.?bits?|hdr|web[- ]?(dl|rip)?|bd(rip)?|blu-?ray|dvd(rip)?|aac(\d\.\d)?|flac|opus|ddp?\d?\.?\d?|dual[- ]audio|multi[- ]?subs?|eng(lish)?[- ]?(sub|dub)?s?|uncensored|batch|complete|end|fin(al)?|v\d)\b")
+    re(r"(?i)\b(\d{3,4}p|[48]k|x26[45]|h\.?26[45]|hevc|avc|av1|10.?bits?|8.?bits?|hdr|web[- ]?(dl|rip)?|bd(rip)?|blu-?ray|dvd(rip)?|aac(\d\.\d)?|flac|opus|ddp?\d?\.?\d?|dual[- ]audio|multi[- ]?subs?|eng[- ]?(sub|dub)?s?|english[- ]?(sub|dub)s?|uncensored|v\d)\b")
 });
+static TAIL_NOISE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)(\s+\b(batch|complete|end|fin(al)?))+\s*$"));
 static SXXEXX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bS(\d{1,2})\s*E(\d{1,4}(?:\.\d)?)\b"));
 static DASH_EP: LazyLock<Regex> = LazyLock::new(|| re(r"\s[-–]\s*(?:(?:ep|episode|e)\.?\s*)?(\d{1,4}(?:\.\d)?)(?:v\d)?(?:\s|$)"));
 static WORD_EP: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(?:ep|episode|e)\.?\s*(\d{1,4}(?:\.\d)?)\b"));
@@ -48,7 +49,8 @@ fn clean(s: &str) -> String {
         .collect();
     let s = dots_to_spaces(&s);
     let s = NOISE.replace_all(&s, " ");
-    collapse(&s)
+    let s = collapse(&s);
+    collapse(&TAIL_NOISE.replace(&s, ""))
 }
 
 fn dots_to_spaces(s: &str) -> String {

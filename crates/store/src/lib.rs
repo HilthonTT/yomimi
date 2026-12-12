@@ -19,6 +19,27 @@ use yomimi_core::{
 
 pub use local::ScannedRow;
 
+pub fn lenient_settings(json: &str) -> (Settings, bool) {
+    if let Ok(s) = serde_json::from_str(json) {
+        return (s, false);
+    }
+    let Ok(serde_json::Value::Object(stored)) = serde_json::from_str::<serde_json::Value>(json) else {
+        return (Settings::default(), true);
+    };
+    let mut merged = match serde_json::to_value(Settings::default()) {
+        Ok(serde_json::Value::Object(m)) => m,
+        _ => return (Settings::default(), true),
+    };
+    for (key, value) in stored {
+        let mut trial = merged.clone();
+        trial.insert(key, value);
+        if serde_json::from_value::<Settings>(serde_json::Value::Object(trial.clone())).is_ok() {
+            merged = trial;
+        }
+    }
+    (serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or_default(), true)
+}
+
 pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -163,10 +184,11 @@ impl Store {
 
     pub async fn search_library(&self, q: &str) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!(
-            "{} WHERE m.title LIKE ?1 OR m.summary LIKE ?1 ORDER BY l.updated_at DESC LIMIT 20",
+            "{} WHERE m.title LIKE ?1 ESCAPE '\\' OR m.summary LIKE ?1 ESCAPE '\\' ORDER BY l.updated_at DESC LIMIT 20",
             Self::LIBRARY_SELECT
         );
-        let pattern = format!("%{}%", q.replace('%', "\\%"));
+        let escaped = q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
         let rows = sqlx::query(&sql).bind(pattern).fetch_all(&self.pool).await?;
         rows.iter().map(Self::library_row).collect()
     }
@@ -317,10 +339,15 @@ impl Store {
     }
 
     pub async fn settings(&self) -> anyhow::Result<Settings> {
-        Ok(match self.get_value("settings").await? {
-            Some(json) => serde_json::from_str(&json).unwrap_or_default(),
-            None => Settings::default(),
-        })
+        let Some(json) = self.get_value("settings").await? else { return Ok(Settings::default()) };
+        let (settings, lossy) = lenient_settings(&json);
+        if lossy {
+            tracing::warn!("some saved settings couldn't be read; the original was kept as settings_backup");
+            if self.get_value("settings_backup").await?.is_none() {
+                self.set_value("settings_backup", &json).await?;
+            }
+        }
+        Ok(settings)
     }
 
     pub async fn save_settings(&self, s: &Settings) -> anyhow::Result<()> {
@@ -685,18 +712,21 @@ impl Store {
 
     pub async fn import_json(&self, v: &serde_json::Value) -> anyhow::Result<usize> {
         if let Some(s) = v.get("settings") {
-            let s: Settings = serde_json::from_value(s.clone())?;
+            let s: Settings = serde_json::from_value(s.clone())
+                .context("This backup's settings couldn't be read. The file may be damaged or made by a newer version of yomimi")?;
             self.save_settings(&s).await?;
         }
         let mut n = 0;
         if let Some(list) = v.get("bookmarks") {
-            let list: Vec<yomimi_core::Bookmark> = serde_json::from_value(list.clone())?;
+            let list: Vec<yomimi_core::Bookmark> = serde_json::from_value(list.clone())
+                .context("This backup's bookmarks couldn't be read. The file may be damaged or made by a newer version of yomimi")?;
             for b in &list {
                 self.import_bookmark(b).await?;
             }
         }
         if let Some(lib) = v.get("library") {
-            let entries: Vec<LibraryEntry> = serde_json::from_value(lib.clone())?;
+            let entries: Vec<LibraryEntry> = serde_json::from_value(lib.clone())
+                .context("This backup's library couldn't be read. The file may be damaged or made by a newer version of yomimi")?;
             for e in &entries {
                 self.upsert_media(&e.media).await?;
                 sqlx::query(

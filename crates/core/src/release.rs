@@ -218,12 +218,14 @@ pub fn parse_release(title: &str) -> Release {
         Tok::Word(w) => resolution_of(w),
         _ => None,
     });
-    let lower = t.to_lowercase();
     let stem = [".mkv", ".mp4", ".avi", ".webm", ".m4v"]
         .iter()
-        .find_map(|ext| lower.strip_suffix(ext))
-        .map(|s| t[..s.len()].to_string())
-        .unwrap_or_else(|| t.to_string());
+        .find_map(|ext| {
+            let cut = t.len().checked_sub(ext.len())?;
+            t.get(cut..).filter(|tail| tail.eq_ignore_ascii_case(ext)).and_then(|_| t.get(..cut))
+        })
+        .unwrap_or(t)
+        .to_string();
     let toks = tokens(&strip_brackets(&stem));
 
     let batch_words = ["batch", "complete", "bd", "bdrip", "bluray"];
@@ -236,7 +238,8 @@ pub fn parse_release(title: &str) -> Release {
     for (i, w) in toks.windows(3).enumerate() {
         if let [Tok::Num(a), Tok::Range, Tok::Num(b)] = w
             && !after_season(i)
-            && (batch_word || (a.len() >= 2 && (a.starts_with('0') || a.len() == b.len())))
+            && ((batch_word && !(a.len() == 1 && b.len() > 1 && b.starts_with('0')))
+                || (a.len() >= 2 && (a.starts_with('0') || a.len() == b.len())))
             && let (Some(x), Some(y)) = (episode_num(a), episode_num(b))
             && x < y
         {
@@ -346,6 +349,11 @@ mod tests {
         assert_eq!(parse_release("[Grp] Show - 07v2 [720p]").episode, Some(7.0));
         assert_eq!(parse_release("[Grp] Show - 13.5 [1080p]").episode, Some(13.5));
         assert_eq!(parse_release("Show S02E11 1080p WEB H264").episode, Some(11.0));
+        let season = parse_release("[Grp] Oshi no Ko 2 - 05 (BD 1080p).mkv");
+        assert_eq!((season.batch, season.episode), (None, Some(5.0)));
+        assert_eq!(parse_release("[Grp] Show 1-12 (BD 1080p)").batch, Some((1.0, 12.0)));
+        assert_eq!(parse_release("[Grp] Show Ω - 03 [1080p].MKV").episode, Some(3.0));
+        assert_eq!(parse_release("[Grp] Kelvin\u{212A} - 04.mkv").episode, Some(4.0));
         assert_eq!(parse_release("Show.S01E03.1080p.WEB.x264").episode, Some(3.0));
         assert_eq!(parse_release("[Grp] Show Season 2 - 04 [1080p]").episode, Some(4.0));
         assert_eq!(parse_release("[Grp] Mob Psycho 100 - 09 [1080p]").episode, Some(9.0));

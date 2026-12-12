@@ -27,6 +27,9 @@ fn anime_release_names() {
     assert_eq!(anime("/a/Mushoku Tensei S2 - 03 [1080p].mkv"), (t("Mushoku Tensei"), Some(2), Some(3.0)));
     assert_eq!(anime("/a/Spy x Family - 12.5 [WEB 1080p].mkv"), (t("Spy x Family"), None, Some(12.5)));
     assert_eq!(anime("/a/Your Name (2016) [BD 1080p].mkv"), (t("Your Name"), None, None));
+    assert_eq!(anime("/a/The End of Evangelion (1997) [BD 1080p].mkv"), (t("The End of Evangelion"), None, None));
+    assert_eq!(anime("/a/Final Fantasy VII Advent Children [1080p].mkv"), (t("Final Fantasy VII Advent Children"), None, None));
+    assert_eq!(anime("/a/[Grp] Frieren - 28 END [1080p].mkv"), (t("Frieren"), None, Some(28.0)));
 }
 
 #[test]

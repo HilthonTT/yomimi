@@ -355,13 +355,17 @@ pub fn output_name(options: &DownloadSettings, kind: Grouping, vars: &TemplateVa
 }
 
 pub fn dedupe_chapters(chapters: &[Chapter], group: Option<&str>) -> Vec<Chapter> {
-    let mut by_number: BTreeMap<u64, Chapter> = BTreeMap::new();
-    let mut order: Vec<u64> = vec![];
+    let mut by_number: BTreeMap<String, Chapter> = BTreeMap::new();
+    let mut order: Vec<String> = vec![];
     for c in chapters {
-        let key = c.number.to_bits();
+        let key = match c.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            Some(title) if c.number == 0.0 => format!("0:{}", title.to_lowercase()),
+            None if c.number == 0.0 => format!("0#{}", c.id),
+            _ => c.number.to_bits().to_string(),
+        };
         match by_number.get(&key) {
             None => {
-                order.push(key);
+                order.push(key.clone());
                 by_number.insert(key, c.clone());
             }
             Some(existing) => {
@@ -414,14 +418,16 @@ pub fn plan_jobs(chapters: &[Chapter], grouping: Grouping, volume_ranges: &str) 
         }],
         Grouping::Volume if !volume_ranges.trim().is_empty() => {
             let groups = crate::ranges::parse_volume_groups(volume_ranges)?;
-            groups
+            let mut jobs: Vec<PlannedJob> = groups
                 .iter()
                 .enumerate()
                 .filter_map(|(i, r)| {
                     let items: Vec<JobItem> = sorted.iter().filter(|c| r.contains(c.number)).map(|c| JobItem::from(*c)).collect();
                     (!items.is_empty()).then(|| PlannedJob { kind: Grouping::Volume, volume: Some((i + 1).to_string()), items })
                 })
-                .collect()
+                .collect();
+            jobs.extend(sorted.iter().filter(|c| !groups.iter().any(|r| r.contains(c.number))).map(|c| single(c)));
+            jobs
         }
         Grouping::Volume => {
             let mut volumes: Vec<(String, Vec<JobItem>)> = vec![];
@@ -511,6 +517,18 @@ mod tests {
     }
 
     #[test]
+    fn dedupe_keeps_unnumbered_chapters_apart() {
+        let mut list = vec![ch("a", 0.0, None, Some("X")), ch("b", 0.0, None, Some("X")), ch("c", 0.0, None, Some("Y"))];
+        list[0].title = Some("Spring story".into());
+        list[1].title = Some("Summer story".into());
+        list[2].title = Some("spring story".into());
+        let out = dedupe_chapters(&list, Some("Y"));
+        assert_eq!(out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c", "b"]);
+        let untitled = vec![ch("d", 0.0, None, None), ch("e", 0.0, None, None)];
+        assert_eq!(dedupe_chapters(&untitled, None).len(), 2);
+    }
+
+    #[test]
     fn select_by_range_and_language() {
         let mut list = vec![ch("a", 1.0, None, None), ch("b", 2.0, None, None), ch("c", 10.5, None, None)];
         list[1].language = Some("fr".into());
@@ -545,9 +563,10 @@ mod tests {
         ]);
 
         let jobs = plan_jobs(&list, Grouping::Volume, "1-2/3-4").unwrap();
-        assert_eq!(jobs.len(), 2);
+        assert_eq!(jobs.len(), 3);
         assert_eq!(jobs[1].volume.as_deref(), Some("2"));
         assert_eq!(jobs[1].items.len(), 2);
+        assert_eq!((jobs[2].kind, jobs[2].items.len()), (Grouping::Chapter, 1));
         assert!(plan_jobs(&list, Grouping::Volume, "1-2/x").is_err());
     }
 

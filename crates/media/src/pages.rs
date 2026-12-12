@@ -72,7 +72,7 @@ impl PageCache {
                 let page = pages.get(index).context("page out of range")?.clone();
                 let path = self.cache_path(key, index);
                 if let Ok(bytes) = tokio::fs::read(&path).await {
-                    let _ = std::fs::File::open(&path).and_then(|f| f.set_modified(SystemTime::now()));
+                    let _ = std::fs::File::options().write(true).open(&path).and_then(|f| f.set_modified(SystemTime::now()));
                     return Ok(bytes);
                 }
                 let bytes = self.fetch(&page).await?;

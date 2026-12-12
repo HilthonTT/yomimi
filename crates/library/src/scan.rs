@@ -52,7 +52,7 @@ fn walk(dir: &Path, kind: MediaKind, out: &mut Vec<ScannedFile>, depth: usize) {
         if hidden(&path) {
             continue;
         }
-        let Ok(meta) = e.metadata() else { continue };
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
         if meta.is_dir() {
             subdirs.push(path);
             continue;

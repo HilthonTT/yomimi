@@ -364,3 +364,35 @@ async fn bookmark_without_known_chapters_starts_counting_at_first_check() {
     assert_eq!((b.seen, b.latest), (Some(5.0), Some(5.0)));
     assert!(!b.has_new());
 }
+
+#[test]
+fn one_bad_setting_keeps_the_rest() {
+    let json = r#"{"download_dir":"/media/manga","offline_mode":true,"page_cache_mb":"lots"}"#;
+    let (s, lossy) = lenient_settings(json);
+    assert!(lossy);
+    assert_eq!(s.download_dir.as_deref(), Some("/media/manga"));
+    assert!(s.offline_mode);
+    assert_eq!(s.page_cache_mb, Settings::default().page_cache_mb);
+}
+
+#[tokio::test]
+async fn unreadable_settings_are_backed_up() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_value("settings", r#"{"offline_mode":true,"page_cache_mb":"lots"}"#).await.unwrap();
+    assert!(s.settings().await.unwrap().offline_mode);
+    assert!(s.get_value("settings_backup").await.unwrap().unwrap().contains("lots"));
+}
+
+#[tokio::test]
+async fn library_search_treats_wildcards_literally() {
+    let s = Store::in_memory().await.unwrap();
+    let mut a = manga(1, None);
+    a.title.romaji = Some("100% Pascal".into());
+    let mut b = manga(2, None);
+    b.title.romaji = Some("100 Pascal".into());
+    s.set_progress(&a, 1.0, None).await.unwrap();
+    s.set_progress(&b, 1.0, None).await.unwrap();
+    let found = s.search_library("100%").await.unwrap();
+    assert_eq!(found.iter().map(|e| e.media.id).collect::<Vec<_>>(), vec![1]);
+    assert_eq!(s.search_library("100_").await.unwrap().len(), 0);
+}
