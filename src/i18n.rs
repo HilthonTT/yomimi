@@ -14,9 +14,26 @@ pub fn provide() -> Lang {
     l
 }
 
+thread_local! {
+    /// Language last seen through the context. Async blocks started with
+    /// `spawn_local` run without a reactive owner, so they read this instead.
+    static CURRENT: std::cell::RefCell<String> = std::cell::RefCell::new("en".into());
+}
+
 pub fn t(key: &'static str) -> &'static str {
-    let lang = use_context::<Lang>().map(|l| l.0.get_untracked()).unwrap_or_else(|| "en".into());
-    lookup(&lang, key)
+    match use_context::<Lang>() {
+        Some(l) => {
+            let lang = l.0.get_untracked();
+            let found = lookup(&lang, key);
+            CURRENT.with(|c| {
+                if *c.borrow() != lang {
+                    *c.borrow_mut() = lang;
+                }
+            });
+            found
+        }
+        None => CURRENT.with(|c| lookup(&c.borrow(), key)),
+    }
 }
 
 pub fn tf(key: &'static str, args: &[&str]) -> String {
