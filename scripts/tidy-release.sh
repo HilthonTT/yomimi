@@ -76,7 +76,11 @@ notes=$(mktemp)
   echo
   echo "Other packages: $(link yomimi-windows-x64.msi) for Windows Installer, $(link yomimi-linux-amd64.deb) for Debian and Ubuntu, $(link yomimi-linux-x86_64.rpm) for Fedora and openSUSE."
   echo
-  echo "The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you open yomimi. The [install guide](https://hilthontt.github.io/yomimi/docs/getting-started#install) shows how to get past that. Every file is built from this tag by the [release workflow](https://github.com/$REPO/blob/$TAG/.github/workflows/release.yml)."
+  if [[ "${WINDOWS_SIGNED:-}" == 1 ]]; then
+    echo "The Windows installers are code-signed. The macOS builds are not, so Gatekeeper warns the first time you open yomimi there. The [install guide](https://hilthontt.github.io/yomimi/docs/getting-started#install) shows how to get past that. Every file is built from this tag by the [release workflow](https://github.com/$REPO/blob/$TAG/.github/workflows/release.yml)."
+  else
+    echo "The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you open yomimi. The [install guide](https://hilthontt.github.io/yomimi/docs/getting-started#install) shows how to get past that. Every file is built from this tag by the [release workflow](https://github.com/$REPO/blob/$TAG/.github/workflows/release.yml)."
+  fi
   echo
   echo "yomimi hosts no content. Read the [disclaimer](https://github.com/$REPO/blob/$TAG/DISCLAIMER.md)."
   echo
