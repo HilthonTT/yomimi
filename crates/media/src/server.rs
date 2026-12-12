@@ -64,7 +64,8 @@ pub fn router(hub: Arc<MediaHub>) -> Router {
         .route("/fonts/{session}/{name}", get(font))
         .route("/page/{key}/{index}", get(page))
         .route("/book/{key}/{*path}", get(book))
-        .route("/background", get(background));
+        .route("/background", get(background))
+        .route("/cover", get(cover));
     Router::new().nest(&format!("/{}", hub.token), routes).with_state(hub)
 }
 
@@ -175,6 +176,29 @@ async fn background(State(hub): State<Arc<MediaHub>>) -> Res {
     let bytes = tokio::fs::read(&path).await?;
     let mime = crate::cbz::mime_for(crate::cbz::image_ext(&bytes));
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], bytes).into_response())
+}
+
+/// Hosts whose covers the webview can't load directly: MangaDex answers browser
+/// requests for covers with a bot challenge, so they're fetched from here instead.
+const COVER_HOSTS: &[&str] = &["uploads.mangadex.org"];
+
+#[derive(Deserialize)]
+struct CoverQuery {
+    u: String,
+}
+
+async fn cover(State(hub): State<Arc<MediaHub>>, Query(q): Query<CoverQuery>) -> Res {
+    let url = url::Url::parse(&q.u)?;
+    if url.scheme() != "https" || !url.host_str().is_some_and(|h| COVER_HOSTS.contains(&h)) {
+        return Ok((StatusCode::FORBIDDEN, "cover host not allowed").into_response());
+    }
+    let res = hub.pages.http().get(url).timeout(std::time::Duration::from_secs(20)).send().await?.error_for_status()?;
+    let bytes = res.bytes().await?;
+    if crate::cbz::looks_like_text(&bytes) {
+        return Err(anyhow::anyhow!("cover isn't an image").into());
+    }
+    let mime = crate::cbz::mime_for(crate::cbz::image_ext(&bytes));
+    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "max-age=86400")], bytes).into_response())
 }
 
 #[cfg(test)]
