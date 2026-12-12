@@ -235,7 +235,16 @@ pub async fn skip_times(state: State<'_, AppState>, mal_id: i64, episode: f64, d
         episode.floor() as i64,
         duration.round() as i64
     );
-    let res: AniSkip = state.http.get(url).send().await?.json().await?;
+    let res: AniSkip = match state.http.get(url).timeout(std::time::Duration::from_secs(10)).send().await.and_then(|r| r.error_for_status()) {
+        Ok(r) => match r.json().await {
+            Ok(v) => v,
+            Err(_) => return Ok(SkipTimes { op: None, ed: None }),
+        },
+        Err(e) => {
+            tracing::debug!("skip times unavailable: {e}");
+            return Ok(SkipTimes { op: None, ed: None });
+        }
+    };
     let mut out = SkipTimes { op: None, ed: None };
     if res.found {
         for r in res.results {

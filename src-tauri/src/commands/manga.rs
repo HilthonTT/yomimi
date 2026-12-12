@@ -45,9 +45,12 @@ pub async fn open_chapter(
 ) -> Result<ReaderChapter> {
     let key = chapter_key(&source_id, &chapter_id);
     if source_id == "local" {
+        if !state.store.is_local_file(&chapter_id).await? {
+            return err("This chapter isn't in your local library any more. Rescan your library and open it again.");
+        }
         let path = std::path::PathBuf::from(&chapter_id);
         if !path.exists() {
-            return err("The file was moved or deleted. Rescan your library.");
+            return err("This chapter's file was moved or deleted. Rescan your library to update it.");
         }
         let (source, pages) = if path.is_dir() {
             let list = tokio::task::spawn_blocking(move || yomimi_media::cbz::dir_pages(&path)).await??;

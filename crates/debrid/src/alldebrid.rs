@@ -72,7 +72,7 @@ impl AllDebrid {
     }
 
     pub async fn account(&self) -> anyhow::Result<DebridAccount> {
-        let v = data(self.get("/v4/user").send().await?).await?;
+        let v = data(self.get("/v4/user").send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         let u = &v["user"];
         Ok(DebridAccount {
             provider: SERVICE.into(),
@@ -83,7 +83,7 @@ impl AllDebrid {
     }
 
     pub async fn add(&self, magnet: &str) -> anyhow::Result<String> {
-        let v = data(self.post("/v4/magnet/upload").form(&[("magnets[]", magnet)]).send().await?).await?;
+        let v = data(self.post("/v4/magnet/upload").form(&[("magnets[]", magnet)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         let m = &v["magnets"][0];
         if let Some(e) = m["error"]["message"].as_str() {
             bail!("AllDebrid: {e}");
@@ -92,21 +92,21 @@ impl AllDebrid {
     }
 
     async fn files(&self, id: &str) -> anyhow::Result<Vec<DebridFile>> {
-        let v = data(self.post("/v4/magnet/files").form(&[("id[]", id)]).send().await?).await?;
+        let v = data(self.post("/v4/magnet/files").form(&[("id[]", id)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         let mut out = vec![];
         flatten(&v["magnets"][0]["files"], "", &mut out);
         Ok(out)
     }
 
     pub async fn info(&self, id: &str) -> anyhow::Result<DebridTorrent> {
-        let v = data(self.get("/v4.1/magnet/status").query(&[("id", id)]).send().await?).await?;
+        let v = data(self.get("/v4.1/magnet/status").query(&[("id", id)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         let m = if v["magnets"].is_array() { v["magnets"][0].clone() } else { v["magnets"].clone() };
         let files = if m["statusCode"].as_i64() == Some(4) { self.files(id).await? } else { vec![] };
         Ok(torrent(&m, files))
     }
 
     pub async fn list(&self) -> anyhow::Result<Vec<DebridTorrent>> {
-        let v = data(self.get("/v4.1/magnet/status").send().await?).await?;
+        let v = data(self.get("/v4.1/magnet/status").send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         Ok(v["magnets"].as_array().into_iter().flatten().map(|m| torrent(m, vec![])).collect())
     }
 
@@ -114,12 +114,12 @@ impl AllDebrid {
         if link.is_empty() {
             bail!("AllDebrid hasn't finished this file yet.");
         }
-        let v = data(self.get("/v4/link/unlock").query(&[("link", link)]).send().await?).await?;
+        let v = data(self.get("/v4/link/unlock").query(&[("link", link)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         Ok(v["link"].as_str().context("AllDebrid didn't return a link")?.to_string())
     }
 
     pub async fn delete(&self, id: &str) -> anyhow::Result<()> {
-        data(self.get("/v4/magnet/delete").query(&[("id", id)]).send().await?).await?;
+        data(self.get("/v4/magnet/delete").query(&[("id", id)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
         Ok(())
     }
 }

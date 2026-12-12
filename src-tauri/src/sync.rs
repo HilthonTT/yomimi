@@ -85,7 +85,7 @@ pub async fn pull(state: &AppState) -> anyhow::Result<usize> {
         Some(v) => v,
         None => {
             refresh_viewer(state).await?;
-            state.viewer.read().await.clone().ok_or_else(|| anyhow::anyhow!("not logged in"))?
+            state.viewer.read().await.clone().ok_or_else(|| anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account."))?
         }
     };
     let mut n = 0;

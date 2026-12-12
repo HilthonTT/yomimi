@@ -67,7 +67,7 @@ pub fn run() {
                                 let _ = h.emit("toast", format!("MyAnimeList login failed: {e:#}"));
                             }
                         } else if let Err(e) = commands::auth::handle_redirect(&h, url.as_str()).await {
-                            let _ = h.emit("toast", format!("AniList login failed: {e}"));
+                            let _ = h.emit("toast", format!("AniList login failed: {e:#}"));
                         }
                     });
                 }

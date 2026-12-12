@@ -87,7 +87,7 @@ impl DohResolver {
         }
         let (v4, v6) = tokio::join!(self.query(host, "A"), self.query(host, "AAAA"));
         if let (Err(e), Err(_)) = (&v4, &v6) {
-            anyhow::bail!("{e}");
+            anyhow::bail!("Couldn't look up {host}: {e:#}. Check your internet connection, or try another DNS provider.");
         }
         let mut ips = vec![];
         let mut ttl = u64::MAX;

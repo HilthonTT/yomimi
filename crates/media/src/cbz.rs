@@ -75,6 +75,11 @@ pub fn image_ext(bytes: &[u8]) -> &'static str {
     }
 }
 
+pub fn looks_like_text(bytes: &[u8]) -> bool {
+    let start = bytes.iter().position(|b| !b.is_ascii_whitespace()).map_or(&[][..], |i| &bytes[i..]);
+    matches!(start.first(), Some(b'<' | b'{' | b'['))
+}
+
 pub fn mime_for(ext: &str) -> &'static str {
     match ext {
         "png" => "image/png",

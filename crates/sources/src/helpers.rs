@@ -192,10 +192,33 @@ impl UserData for Document {
 pub struct Element(String);
 
 impl Element {
+    fn tag(&self) -> String {
+        self.0
+            .trim_start()
+            .strip_prefix('<')
+            .map(|r| r.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase())
+            .unwrap_or_default()
+    }
+
+    fn parse(&self) -> Html {
+        let html = &self.0;
+        Html::parse_fragment(&match self.tag().as_str() {
+            "tr" => format!("<table><tbody>{html}</tbody></table>"),
+            "td" | "th" => format!("<table><tbody><tr>{html}</tr></tbody></table>"),
+            "tbody" | "thead" | "tfoot" | "caption" | "colgroup" => format!("<table>{html}</table>"),
+            "col" => format!("<table><colgroup>{html}</colgroup></table>"),
+            _ => html.clone(),
+        })
+    }
+
     fn with<R>(&self, f: impl FnOnce(ElementRef) -> R) -> Option<R> {
-        let frag = Html::parse_fragment(&self.0);
-        let root = frag.root_element();
-        let el = root.children().find_map(ElementRef::wrap)?;
+        let frag = self.parse();
+        let tag = self.tag();
+        let el = frag
+            .root_element()
+            .descendants()
+            .filter_map(ElementRef::wrap)
+            .find(|e| e.value().name() == tag)?;
         Some(f(el))
     }
 }
@@ -208,14 +231,8 @@ impl UserData for Element {
         });
         m.add_method("html", |_, e, ()| Ok(e.0.clone()));
         m.add_method("inner_html", |_, e, ()| Ok(e.with(|el| el.inner_html()).unwrap_or_default()));
-        m.add_method("select", |_, e, css: String| {
-            let frag = Html::parse_fragment(&e.0);
-            select(&frag, &css)
-        });
-        m.add_method("select_one", |_, e, css: String| {
-            let frag = Html::parse_fragment(&e.0);
-            Ok(select(&frag, &css)?.into_iter().next())
-        });
+        m.add_method("select", |_, e, css: String| select(&e.parse(), &css));
+        m.add_method("select_one", |_, e, css: String| Ok(select(&e.parse(), &css)?.into_iter().next()));
         m.add_meta_method(MetaMethod::ToString, |_, e, ()| Ok(e.0.clone()));
     }
 }

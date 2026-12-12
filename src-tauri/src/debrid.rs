@@ -90,8 +90,21 @@ pub fn download(app: AppHandle, magnet: String, hint: Option<String>, episode: O
             let d = require(&state).await?;
             let id = d.add_magnet(&magnet).await?;
             let deadline = Instant::now() + Duration::from_secs(12 * 3600);
+            let mut misses = 0;
             let torrent = loop {
-                let t = d.info(&id).await?;
+                let t = match d.info(&id).await {
+                    Ok(t) => {
+                        misses = 0;
+                        t
+                    }
+                    Err(e) if misses < 10 && Instant::now() < deadline => {
+                        misses += 1;
+                        tracing::debug!("checking debrid progress failed, trying again: {e:#}");
+                        tokio::time::sleep(Duration::from_secs(30)).await;
+                        continue;
+                    }
+                    Err(e) => return Err(e.context(format!("{} stopped answering while yomimi waited for the torrent", d.name()))),
+                };
                 if t.ready() && !t.files.is_empty() {
                     break t;
                 }
@@ -168,7 +181,7 @@ fn notify_result(app: &AppHandle, result: anyhow::Result<String>) {
         }
         Err(e) => {
             tracing::warn!("debrid download failed: {e:#}");
-            ("Download failed".to_string(), format!("{e:#}"))
+            ("Debrid download failed".to_string(), crate::error::describe(&e))
         }
     };
     let _ = app.notification().builder().title(title).body(body).show();

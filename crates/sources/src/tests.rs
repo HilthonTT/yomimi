@@ -203,3 +203,22 @@ async fn resolve_url_needs_hosts() {
     let err = ext(&bad).err().unwrap().to_string();
     assert!(err.contains("hosts"), "{err}");
 }
+
+#[tokio::test]
+async fn table_rows_keep_their_cells() {
+    let src = MANGA.replace(
+        "  chapters = function(id)\n",
+        r#"  chapters = function(id)
+    local doc = html.parse([[<table><tr data-id="c7"><td><a href="/c/7">Ch 7</a></td><td>x</td></tr></table>]])
+    local out = {}
+    for _, row in ipairs(doc:select("tr")) do
+      local cells = row:select("td")
+      table.insert(out, { id = row:attr("data-id") .. ":" .. #cells .. ":" .. row:select_one("a"):attr("href"), number = 7 })
+    end
+    if true then return out end
+"#,
+    );
+    let e = ext(&src).unwrap();
+    let ch = e.chapters("x").await.unwrap();
+    assert_eq!(ch[0].id, "c7:2:/c/7");
+}

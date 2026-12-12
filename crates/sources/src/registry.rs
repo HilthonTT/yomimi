@@ -156,7 +156,12 @@ impl Registry {
     }
 
     pub async fn install_url(&self, url: &str) -> anyhow::Result<ExtensionInfo> {
-        let src = self.http.get(url).send().await?.error_for_status()?.text().await?;
+        let res = self.http.get(url).send().await.context("Couldn't download the extension. Check the link and your internet connection")?;
+        let status = res.status();
+        if !status.is_success() {
+            bail!("Couldn't download the extension from that link (HTTP {}). Check that the link is correct.", status.as_u16());
+        }
+        let src = res.text().await.context("The download of the extension was cut off. Try again")?;
         self.install_source(&src)
     }
 
@@ -181,16 +186,17 @@ impl Registry {
 
     /// Fetches a repository's `index.json`, resolving each `file` against the index URL.
     pub async fn fetch_index(&self, index_url: &str) -> anyhow::Result<Vec<RepoExtension>> {
-        let base = url::Url::parse(index_url).context("invalid repository URL")?;
-        let mut list: Vec<RepoExtension> = self
-            .http
-            .get(base.clone())
-            .send()
-            .await?
-            .error_for_status()?
+        let base = url::Url::parse(index_url.trim())
+            .context("That repository address isn't a valid link. It should start with https:// and end in index.json")?;
+        let res = self.http.get(base.clone()).send().await.context("Couldn't reach the extension repository")?;
+        let status = res.status();
+        if !status.is_success() {
+            bail!("Couldn't load the extension list from that repository (HTTP {}). Check the repository address.", status.as_u16());
+        }
+        let mut list: Vec<RepoExtension> = res
             .json()
             .await
-            .context("repository index is not valid JSON")?;
+            .context("That address doesn't point to an extension list (index.json). Check the repository address")?;
         for e in &mut list {
             e.file = base.join(&e.file)?.to_string();
         }

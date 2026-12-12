@@ -123,7 +123,11 @@ impl Qbittorrent {
                     size: t["size"].as_u64().or(t["total_size"].as_u64()).unwrap_or(0),
                     eta: t["eta"].as_i64().filter(|e| *e >= 0 && *e < 8_640_000),
                     save_path: t["content_path"].as_str().or(t["save_path"].as_str()).unwrap_or("").to_string(),
-                    error: (raw == "error" || raw == "missingFiles").then(|| raw.to_string()),
+                    error: match raw {
+                        "missingFiles" => Some("qBittorrent can't find this torrent's files on disk.".to_string()),
+                        "error" => Some("qBittorrent reported an error for this torrent. Open qBittorrent to see why.".to_string()),
+                        _ => None,
+                    },
                 }
             })
             .collect())

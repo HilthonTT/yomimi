@@ -144,9 +144,10 @@ pub async fn probe(ffprobe: &Path, input: &str, headers: &BTreeMap<String, Strin
         command(ffprobe).args(&args).output(),
     )
     .await
-    .context("ffprobe timed out")??;
+    .context("The video didn't start within 2 minutes. If it's a torrent, it may have no seeders right now; try another release")??;
     if !out.status.success() {
-        bail!("ffprobe failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        tracing::warn!("ffprobe failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!("This video couldn't be opened. The file may be incomplete, damaged or in a format yomimi can't play.");
     }
     parse_probe(&serde_json::from_slice(&out.stdout)?)
 }

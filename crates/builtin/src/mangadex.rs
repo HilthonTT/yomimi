@@ -298,15 +298,18 @@ impl MangaDex {
                 continue;
             }
             if status.is_server_error() {
-                last = Some(anyhow::anyhow!("MangaDex returned {status}"));
+                last = Some(anyhow::anyhow!("MangaDex is having problems right now (HTTP {}). Try again later.", status.as_u16()));
                 tokio::time::sleep(Duration::from_millis(1000 << attempt)).await;
                 continue;
             }
-            let body = res.text().await?;
+            let body = res.text().await.context("Lost the connection to MangaDex while loading. Try again")?;
             if !status.is_success() {
                 bail!(error_message(status, &body));
             }
-            return serde_json::from_str(&body).with_context(|| format!("unexpected MangaDex response for {path}"));
+            return serde_json::from_str(&body).map_err(|e| {
+                tracing::warn!("unexpected MangaDex response for {path}: {e}");
+                anyhow::anyhow!("MangaDex sent a reply yomimi couldn't read. MangaDex may be having problems; try again later.")
+            });
         }
         Err(last.unwrap_or_else(|| anyhow::anyhow!("MangaDex request failed")))
     }

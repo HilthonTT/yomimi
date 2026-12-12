@@ -83,12 +83,15 @@ pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file
         if d.state == "active" || state.jobs.is_running(&id) {
             return err("This download is running; pause it first, then delete it.");
         }
-        if delete_file && let Some(path) = removable(&state, Path::new(&d.path)) {
-            if path.is_dir() {
-                tokio::fs::remove_dir_all(&path).await?;
-            } else {
-                tokio::fs::remove_file(&path).await?;
-            }
+        if delete_file && Path::new(&d.path).exists() {
+            let Some(path) = removable(&state, Path::new(&d.path)) else {
+                return err(format!(
+                    "This file is outside yomimi's current download folder, so yomimi left it at {}. Delete it from your file manager, or untick \"Delete file\" to remove only the entry.",
+                    d.path
+                ));
+            };
+            let removed = if path.is_dir() { tokio::fs::remove_dir_all(&path).await } else { tokio::fs::remove_file(&path).await };
+            anyhow::Context::with_context(removed, || format!("Couldn't delete {}. Close any app that has it open and try again", path.display()))?;
         }
     }
     state.store.delete_download(&id).await?;

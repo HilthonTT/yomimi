@@ -66,17 +66,26 @@ impl AniList {
                 attempt += 1;
                 continue;
             }
-            let v: Value = res.json().await.context("AniList returned invalid JSON")?;
+            let text = res.text().await.context("Lost the connection to AniList. Try again")?;
+            let Ok(v) = serde_json::from_str::<Value>(&text) else {
+                if status.is_server_error() {
+                    bail!("AniList is having problems right now (HTTP {}). Try again in a few minutes.", status.as_u16());
+                }
+                bail!("AniList sent a reply yomimi couldn't read (HTTP {}). Try again later.", status.as_u16());
+            };
             if let Some(errors) = v.get("errors").and_then(Value::as_array).filter(|e| !e.is_empty()) {
                 let msg = errors
                     .iter()
                     .filter_map(|e| e.get("message").and_then(Value::as_str))
                     .collect::<Vec<_>>()
                     .join("; ");
-                bail!("AniList error ({status}): {msg}");
+                if matches!(status.as_u16(), 400 | 401) && msg.to_lowercase().contains("invalid token") {
+                    bail!("Your AniList login has expired. Log in to AniList again in Settings.");
+                }
+                bail!("AniList refused the request ({}): {msg}", status.as_u16());
             }
             if !status.is_success() {
-                bail!("AniList error: HTTP {status}");
+                bail!("AniList answered with an error (HTTP {}). Try again later.", status.as_u16());
             }
             return v.get("data").cloned().context("AniList response had no data");
         }

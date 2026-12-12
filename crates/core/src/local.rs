@@ -33,6 +33,8 @@ pub struct ScanSummary {
     pub matched: usize,
     pub unmatched: usize,
     pub removed: usize,
+    #[serde(default)]
+    pub not_searched: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

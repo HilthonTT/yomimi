@@ -88,6 +88,10 @@ impl MediaHub {
         w.clone().unwrap_or_default()
     }
 
+    pub fn torrent_in_use(&self, torrent: usize) -> bool {
+        self.sessions.read().unwrap().values().any(|s| s.info.torrent_id == Some(torrent))
+    }
+
     pub fn session(&self, id: &str) -> anyhow::Result<Arc<PlaySession>> {
         self.sessions.read().unwrap().get(id).cloned().context("playback session not found")
     }
@@ -111,7 +115,7 @@ impl MediaHub {
         let (url, headers) = self.input_url(&input);
         let probe: ProbeInfo = transcode::probe(&self.tools.ffprobe, &url, &headers).await?;
         if probe.video_codec.is_none() {
-            bail!("no video stream found");
+            bail!("This file has no video track. It may be audio only or not a video; choose another file or release.");
         }
         let encoder = if probe.copy_video { "copy".to_string() } else { self.encoder().await };
         let id = uuid::Uuid::new_v4().simple().to_string();

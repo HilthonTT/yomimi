@@ -160,8 +160,12 @@ impl Mal {
         let status = res.status();
         let v: Value = res.json().await.unwrap_or(Value::Null);
         if !status.is_success() {
+            let renewing = form.iter().any(|(k, v)| *k == "grant_type" && *v == "refresh_token");
+            if renewing && matches!(status.as_u16(), 400 | 401) && v["error"].as_str() == Some("invalid_grant") {
+                bail!("Your MyAnimeList login has expired. Log in to MyAnimeList again in Settings → Account.");
+            }
             let msg = v["message"].as_str().or(v["hint"].as_str()).or(v["error"].as_str()).unwrap_or("login failed");
-            bail!("MyAnimeList login failed ({status}): {msg}");
+            bail!("MyAnimeList login failed (HTTP {}): {msg}", status.as_u16());
         }
         let access = v["access_token"].as_str().context("MyAnimeList sent no access token")?;
         let refresh = v["refresh_token"].as_str().unwrap_or_default();
@@ -192,7 +196,7 @@ impl Mal {
         }
         if !status.is_success() {
             let msg = v["message"].as_str().or(v["error"].as_str()).unwrap_or("request failed");
-            bail!("MyAnimeList error ({status}): {msg}");
+            bail!("MyAnimeList refused the request (HTTP {}): {msg}", status.as_u16());
         }
         Ok(v)
     }

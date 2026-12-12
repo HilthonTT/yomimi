@@ -38,9 +38,17 @@ fn http() -> anyhow::Result<reqwest::Client> {
         .build()?)
 }
 
+fn unreachable(e: reqwest::Error, service: &str) -> anyhow::Error {
+    if e.is_timeout() {
+        anyhow::anyhow!("{service} took too long to answer. Check your internet connection and try again.")
+    } else {
+        anyhow::anyhow!("Couldn't reach {service}. Check your internet connection and try again.")
+    }
+}
+
 async fn json(res: reqwest::Response, service: &str) -> anyhow::Result<Value> {
     let status = res.status();
-    let text = res.text().await?;
+    let text = res.text().await.map_err(|_| anyhow::anyhow!("The connection to {service} dropped. Try again."))?;
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if status.as_u16() == 401 {
         bail!("{service} rejected the API key.");

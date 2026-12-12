@@ -14,6 +14,7 @@ use crate::AppState;
 
 pub struct Running {
     pub id: String,
+    pub torrent_id: Option<usize>,
     stop: Arc<tokio::sync::Notify>,
 }
 
@@ -262,12 +263,12 @@ pub async fn start(
         .spawn()
         .with_context(|| format!("Couldn't start {} ({}). Set its path in Settings → Player.", kind.name(), binary.display()))?;
 
-    let stop_signal = Arc::new(tokio::sync::Notify::new());
-    *state.external.lock().unwrap() = Some(Running { id: id.clone(), stop: stop_signal.clone() });
     let torrent_id = match input {
         Input::Torrent { id, .. } => Some(id),
         _ => None,
     };
+    let stop_signal = Arc::new(tokio::sync::Notify::new());
+    *state.external.lock().unwrap() = Some(Running { id: id.clone(), torrent_id, stop: stop_signal.clone() });
     let session = PlaybackSession {
         id: id.clone(),
         title,
@@ -332,6 +333,15 @@ async fn watch_inner(app: AppHandle, session: PlaybackSession, mut child: tokio:
                 failures += 1;
                 if failures == 10 {
                     tracing::warn!("external player progress unavailable: {e:#}");
+                    if last.is_none() {
+                        let hint = match &tracker {
+                            Tracker::Mpc { port } => format!(
+                                "yomimi can't see MPC-HC's playback position, so your progress won't be saved. In MPC-HC, open Options → Player → Web Interface, turn on \"Listen on port\" and set it to {port}."
+                            ),
+                            _ => "yomimi can't see the player's playback position, so your progress won't be saved for this episode.".to_string(),
+                        };
+                        let _ = app.emit("toast", hint);
+                    }
                 }
             }
         }
@@ -347,6 +357,7 @@ async fn watch_inner(app: AppHandle, session: PlaybackSession, mut child: tokio:
         }
     }
     if let Some(t) = session.torrent_id
+        && !state.torrent_in_use(t)
         && !state.settings().await.keep_torrents_after_watch
     {
         let _ = state.hub.torrents.remove(t, true).await;

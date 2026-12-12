@@ -140,10 +140,14 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
     }
     let mut errors = vec![];
     let mut candidates = vec![];
+    let mut answered = 0;
     for (_, name, source) in sources {
         match source.episode(&query).await {
-            Ok(list) => candidates.extend(list),
-            Err(e) => errors.push(format!("{name}: {e:#}")),
+            Ok(list) => {
+                answered += 1;
+                candidates.extend(list);
+            }
+            Err(e) => errors.push(format!("{name}: {}", crate::error::describe(&e))),
         }
     }
     let mut ok: Vec<StreamCandidate> = candidates
@@ -155,6 +159,9 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
     rank(&mut ok, &ReleasePrefs::new(&settings.preferred_resolution, &settings.torrent_search));
     ok.sort_by_key(|c| c.kind == StreamKind::Direct);
     let Some(pick) = ok.into_iter().next() else {
+        if answered == 0 {
+            anyhow::bail!("Couldn't search for episode {}: {}. yomimi will try again later.", yomimi_core::num_str(episode), errors.join("; "));
+        }
         if errors.is_empty() {
             anyhow::bail!("No release matched the rule's filters.");
         }
@@ -217,13 +224,20 @@ pub async fn save_url(
         req = req.header(k, v);
     }
     let mut res = req.send().await?.error_for_status()?;
-    let mut file = tokio::fs::File::create(&part).await?;
-    use tokio::io::AsyncWriteExt;
-    while let Some(chunk) = res.chunk().await? {
-        file.write_all(&chunk).await?;
+    let written = async {
+        let mut file = tokio::fs::File::create(&part).await?;
+        use tokio::io::AsyncWriteExt;
+        while let Some(chunk) = res.chunk().await? {
+            file.write_all(&chunk).await?;
+        }
+        file.flush().await?;
+        drop(file);
+        tokio::fs::rename(&part, target).await?;
+        anyhow::Ok(())
     }
-    file.flush().await?;
-    drop(file);
-    tokio::fs::rename(&part, target).await?;
-    Ok(())
+    .await;
+    if written.is_err() {
+        let _ = tokio::fs::remove_file(&part).await;
+    }
+    written
 }

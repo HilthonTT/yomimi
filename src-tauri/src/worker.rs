@@ -231,8 +231,11 @@ async fn fetch_page(state: &AppState, page: &PageUrl, retries: u8, cancel: &Atom
     loop {
         stopped(cancel)?;
         match state.hub.pages.fetch_once(page).await {
-            Ok(bytes) if !bytes.is_empty() => return Ok(bytes),
-            Ok(_) if attempt >= retries as u32 => bail!("the page was empty"),
+            Ok(bytes) if yomimi_media::cbz::looks_like_text(&bytes) && attempt >= retries as u32 => {
+                bail!("the site sent a web page instead of the image. It may be blocking downloads; try again later")
+            }
+            Ok(bytes) if !bytes.is_empty() && !yomimi_media::cbz::looks_like_text(&bytes) => return Ok(bytes),
+            Ok(_) if attempt >= retries as u32 => bail!("the site sent an empty page. Try again later"),
             Err(e) if attempt >= retries as u32 => return Err(e),
             _ => {}
         }

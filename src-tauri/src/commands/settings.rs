@@ -11,7 +11,15 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
+pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, mut settings: Settings) -> Result<Settings> {
+    if crate::remote::is_remote_call() {
+        let current = state.settings().await;
+        settings.external_player.mpv_path = current.external_player.mpv_path;
+        settings.external_player.vlc_path = current.external_player.vlc_path;
+        settings.external_player.mpc_path = current.external_player.mpc_path;
+        settings.download_dir = current.download_dir;
+        settings.local = current.local;
+    }
     state.store.save_settings(&settings).await?;
     state.hub.torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
     state.hub.pages.set_limit(settings.page_cache_mb * 1024 * 1024);
@@ -79,7 +87,10 @@ pub async fn export_data(app: AppHandle, state: State<'_, AppState>) -> Result<O
 #[tauri::command]
 pub async fn import_data(app: AppHandle, state: State<'_, AppState>) -> Result<Option<usize>> {
     let Some(path) = super::pick_file(&app, "JSON", &["json"]).await else { return Ok(None) };
-    let v: serde_json::Value = serde_json::from_slice(&tokio::fs::read(path).await?)?;
+    let bytes = anyhow::Context::with_context(tokio::fs::read(&path).await, || format!("Couldn't read {}", path.display()))?;
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return err("That file isn't a yomimi backup. Choose the .json file made by Export data.");
+    };
     let n = state.store.import_json(&v).await?;
     let s = state.store.settings().await?;
     state.hub.torrents.set_limits(s.upload_limit_kbps, s.download_limit_kbps);
@@ -208,7 +219,7 @@ fn series_dir(manga_dir: &std::path::Path, name: &str) -> Option<std::path::Path
 #[tauri::command]
 pub async fn delete_manga_series(state: State<'_, AppState>, name: String) -> Result<usize> {
     let Some(dir) = series_dir(&state.paths.manga_dir(), &name) else {
-        return err("Invalid series folder.");
+        return err("yomimi can't delete that folder from here. Delete it from your file manager instead.");
     };
     let downloads = state.store.downloads().await?;
     if downloads.iter().any(|d| d.state == "active" && std::path::Path::new(&d.path).starts_with(&dir)) {

@@ -47,7 +47,7 @@ pub async fn access(state: &AppState) -> anyhow::Result<Option<String>> {
         return Ok(Some(t.access));
     }
     let id = state.settings().await.mal_client_id;
-    let fresh = state.mal.refresh(id.trim(), &t.refresh).await.context("refreshing the MyAnimeList login")?;
+    let fresh = state.mal.refresh(id.trim(), &t.refresh).await.context("Couldn't renew your MyAnimeList login")?;
     save(state, &fresh).await?;
     Ok(Some(fresh.access))
 }
@@ -63,13 +63,19 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<yomim
     let (code, returned_state) = yomimi_mal::code_from_redirect(input).context(
         "That isn't a MyAnimeList login code. Paste the whole yomimi://mal?code=… address MyAnimeList sent you to.",
     )?;
-    let pending = state.mal_login.lock().unwrap().take();
+    let pending = {
+        let mut slot = state.mal_login.lock().unwrap();
+        if let (Some(p), Some(s)) = (slot.as_ref(), returned_state.as_deref())
+            && p.fresh()
+            && s != p.state
+        {
+            anyhow::bail!("This login link belongs to a different login attempt. Use the newest link MyAnimeList sent you, or start again with \"Log in with MyAnimeList\".");
+        }
+        slot.take()
+    };
     let Some(pending) = pending.filter(PendingLogin::fresh) else {
         anyhow::bail!("This login link has expired. Start again with \"Log in with MyAnimeList\".");
     };
-    if returned_state.as_deref().is_some_and(|s| s != pending.state) {
-        anyhow::bail!("This login link belongs to a different login attempt. Start again with \"Log in with MyAnimeList\".");
-    }
     let id = state.settings().await.mal_client_id;
     let tokens = state.mal.exchange(id.trim(), &code, &pending.verifier).await?;
     let user = state.mal.me(&tokens.access).await?;

@@ -86,6 +86,11 @@ impl AppState {
         out
     }
 
+    pub fn torrent_in_use(&self, torrent: usize) -> bool {
+        self.hub.torrent_in_use(torrent)
+            || self.external.lock().unwrap().as_ref().is_some_and(|r| r.torrent_id == Some(torrent))
+    }
+
     pub fn source_name(&self, id: &str) -> String {
         if yomimi_builtin::is_builtin(id) {
             return self.builtins.get(id).map(|s| s.name().to_string()).unwrap_or_else(|_| id.to_string());
@@ -107,8 +112,8 @@ fn sidecar(name: &str) -> PathBuf {
 pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let data = app.path().app_data_dir()?;
     let cache = app.path().app_cache_dir()?;
-    std::fs::create_dir_all(&data)?;
-    std::fs::create_dir_all(&cache)?;
+    std::fs::create_dir_all(&data).with_context(|| format!("yomimi couldn't create its data folder at {}", data.display()))?;
+    std::fs::create_dir_all(&cache).with_context(|| format!("yomimi couldn't create its cache folder at {}", cache.display()))?;
 
     let store = Store::open(&data.join("yomimi.db")).await.context("opening database")?;
     store.requeue_interrupted().await?;
@@ -119,12 +124,28 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         settings.anilist_client_id = id.to_string();
     }
 
-    let downloads = settings
-        .download_dir
-        .as_ref()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| data.join("downloads"));
-    std::fs::create_dir_all(&downloads)?;
+    let fallback = data.join("downloads");
+    let downloads = match settings.download_dir.as_ref().map(PathBuf::from) {
+        Some(dir) => match std::fs::create_dir_all(&dir) {
+            Ok(()) => dir,
+            Err(e) => {
+                tracing::warn!("download folder {} is unavailable: {e}", dir.display());
+                let notice = format!(
+                    "Your download folder ({}) isn't available, so yomimi is using its default folder for now. Reconnect the drive and restart yomimi, or pick another folder in Settings → Playback.",
+                    dir.display()
+                );
+                let h = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                    let _ = tauri::Emitter::emit(&h, "toast", notice);
+                });
+                fallback
+            }
+        },
+        None => fallback,
+    };
+    std::fs::create_dir_all(&downloads)
+        .with_context(|| format!("yomimi couldn't create its download folder at {}", downloads.display()))?;
 
     let http = crate::dns::client(&settings.dns)?;
 
@@ -166,7 +187,9 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let hub = Arc::new(MediaHub::new(tools, torrents, pages));
     *hub.background.write().unwrap() = settings.appearance.background.as_ref().map(|n| data.join(n));
     hub.set_encoder(settings.hw_encoder.clone()).await;
-    yomimi_media::server::start(hub.clone()).await?;
+    yomimi_media::server::start(hub.clone())
+        .await
+        .context("yomimi couldn't start its media server. Close other copies of yomimi and try again")?;
 
     let token = token::load(&data).await;
     let http_mal = http.clone();

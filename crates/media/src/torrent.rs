@@ -149,7 +149,7 @@ impl TorrentEngine {
         let handle = match res {
             AddTorrentResponse::Added(_, handle) => handle,
             AddTorrentResponse::AlreadyManaged(_, handle) => return self.reuse(handle, want).await,
-            AddTorrentResponse::ListOnly(_) => bail!("torrent was not added"),
+            AddTorrentResponse::ListOnly(_) => bail!("Couldn't add this torrent. Try again."),
         };
         self.forget(url);
         handle.wait_until_initialized().await?;
@@ -174,8 +174,8 @@ impl TorrentEngine {
             self.session.add_torrent(source.into_add(), Some(AddTorrentOptions { list_only: true, ..Default::default() })),
         )
         .await
-        .context("timed out fetching torrent metadata (no peers?)")??;
-        let AddTorrentResponse::ListOnly(list) = listed else { bail!("unexpected torrent response") };
+        .context("Couldn't get this torrent's file list within 90 seconds. It probably has no seeders right now; try a release with more seeders")??;
+        let AddTorrentResponse::ListOnly(list) = listed else { bail!("Couldn't add this torrent. Try again.") };
         if let Some(handle) = self.session.get(TorrentIdOrHash::Hash(list.info_hash)) {
             return Ok(Resolved::Managed(handle));
         }

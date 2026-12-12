@@ -157,10 +157,15 @@ impl LuaExtension {
         self.deadline.store(deadline_after(CALL_TIMEOUT), Ordering::Relaxed);
         let out: Value = tokio::time::timeout(CALL_TIMEOUT, f.call_async(arg))
             .await
-            .map_err(|_| anyhow!("{}.{func} timed out", self.id))?
-            .map_err(|e| anyhow!("{}.{func} failed: {e}", self.id))?;
+            .map_err(|_| anyhow!("The \"{}\" extension took too long to answer ({func}). The site may be slow or down.", self.name))?
+            .map_err(|e| {
+                tracing::warn!("{}.{func} failed: {e}", self.id);
+                let first = e.to_string().lines().next().unwrap_or_default().trim().to_string();
+                anyhow!("The \"{}\" extension failed ({func}): {first}. Try updating the extension, or tell its author.", self.name)
+            })?;
         if out.is_nil() {
-            return serde_json::from_value(empty).map_err(|_| anyhow!("{}.{func} returned nil", self.id));
+            return serde_json::from_value(empty)
+                .map_err(|_| anyhow!("The \"{}\" extension returned nothing from {func}. It may be outdated.", self.name));
         }
         if let Value::Table(t) = &out
             && t.is_empty()
@@ -169,7 +174,7 @@ impl LuaExtension {
         }
         self.lua
             .from_value(out)
-            .map_err(|e| anyhow!("{}.{func} returned an unexpected shape: {e}", self.id))
+            .map_err(|e| anyhow!("The \"{}\" extension returned data yomimi can't use from {func} ({e}). It may be outdated.", self.name))
     }
 
     pub fn default_headers(&self) -> &BTreeMap<String, String> {

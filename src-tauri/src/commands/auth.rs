@@ -35,6 +35,9 @@ pub async fn anilist_login(app: AppHandle, state: State<'_, AppState>) -> Result
 
 #[tauri::command]
 pub async fn anilist_pin_url(state: State<'_, AppState>) -> Result<String> {
+    if state.settings().await.anilist_client_id.trim().is_empty() {
+        return err("Set your AniList client ID in Settings first.");
+    }
     *state.login_started.lock().unwrap() = Some(Instant::now());
     Ok(yomimi_anilist::authorize_url(state.settings().await.anilist_client_id.trim()))
 }
@@ -45,11 +48,11 @@ fn login_expected(started: Option<Instant>) -> bool {
 
 pub async fn handle_redirect(app: &AppHandle, url: &str) -> anyhow::Result<()> {
     let Some(t) = yomimi_anilist::token_from_redirect(url) else {
-        anyhow::bail!("the redirect had no access token");
+        anyhow::bail!("AniList didn't send a login back. If you pressed Deny, click \"Log in with AniList\" again and choose Authorize.");
     };
     let started = *app.state::<AppState>().login_started.lock().unwrap();
     if !login_expected(started) {
-        anyhow::bail!("ignored a login link yomimi didn't ask for; use \"Log in with AniList\" in Settings");
+        anyhow::bail!("This AniList login link is too old or wasn't started from yomimi. Click \"Log in with AniList\" in Settings and try again.");
     }
     set_token(app, &t).await?;
     *app.state::<AppState>().login_started.lock().unwrap() = None;

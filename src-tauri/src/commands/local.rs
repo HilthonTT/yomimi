@@ -76,7 +76,12 @@ async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSum
         summary.files += rows.len();
         summary.removed += state.store.replace_local_files(kind, &rows).await?;
         let pending = state.store.unmatched_series(kind).await?;
+        let mut failures = 0;
         for (i, (key, title, season)) in pending.iter().enumerate() {
+            if settings.offline_mode || failures >= 3 {
+                summary.not_searched += pending.len() - i;
+                break;
+            }
             progress(app, "matching", i, pending.len());
             if i > 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(700)).await;
@@ -85,7 +90,16 @@ async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSum
                 Some(n) if *n > 1 => format!("{title} season {n}"),
                 _ => title.clone(),
             };
-            let mut results = state.anilist.search(&query, kind, settings.show_adult).await.unwrap_or_default();
+            let mut results = match state.anilist.search(&query, kind, settings.show_adult).await {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::warn!("matching {title} failed: {e:#}");
+                    failures += 1;
+                    summary.not_searched += 1;
+                    continue;
+                }
+            };
+            failures = 0;
             if results.is_empty() && query != *title {
                 results = state.anilist.search(title, kind, settings.show_adult).await.unwrap_or_default();
             }

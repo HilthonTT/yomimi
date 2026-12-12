@@ -144,7 +144,12 @@ pub async fn apply(app: &AppHandle) {
     let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
         Ok(l) => l,
         Err(e) => {
-            *state.remote.error.lock().unwrap() = Some(format!("Couldn't use port {port}: {e}"));
+            let text = match e.kind() {
+                std::io::ErrorKind::AddrInUse => format!("Port {port} is already used by another program. Choose a different port above."),
+                std::io::ErrorKind::PermissionDenied => format!("yomimi isn't allowed to use port {port}. Choose a port above 1024."),
+                _ => format!("Couldn't use port {port}: {e}"),
+            };
+            *state.remote.error.lock().unwrap() = Some(text);
             return;
         }
     };
