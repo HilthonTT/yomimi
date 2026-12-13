@@ -89,19 +89,6 @@ pub fn plain_text(html: &str) -> String {
     text.trim().to_string()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::plain_text;
-
-    #[test]
-    fn strips_anilist_markup() {
-        assert_eq!(plain_text("One.<br><br>Two &amp; <i>three</i>.<br>\n<br>\n(Source: X)"), "One.\n\nTwo & three.\n\n(Source: X)");
-        assert_eq!(plain_text("A &quot;quote&quot; &#039;here&#039;"), "A \"quote\" 'here'");
-        assert_eq!(plain_text("no tags"), "no tags");
-        assert_eq!(plain_text("broken <b"), "broken <b");
-    }
-}
-
 pub fn track_fullscreen(fullscreen: leptos::prelude::RwSignal<bool>) {
     use leptos::prelude::*;
     use wasm_bindgen::JsCast;
@@ -131,4 +118,17 @@ pub fn cover_src(base: &str, url: &str) -> String {
         return url.to_string();
     }
     format!("{base}/cover?u={}", js_sys::encode_uri_component(url))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_text;
+
+    #[test]
+    fn strips_anilist_markup() {
+        assert_eq!(plain_text("One.<br><br>Two &amp; <i>three</i>.<br>\n<br>\n(Source: X)"), "One.\n\nTwo & three.\n\n(Source: X)");
+        assert_eq!(plain_text("A &quot;quote&quot; &#039;here&#039;"), "A \"quote\" 'here'");
+        assert_eq!(plain_text("no tags"), "no tags");
+        assert_eq!(plain_text("broken <b"), "broken <b");
+    }
 }

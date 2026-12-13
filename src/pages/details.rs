@@ -317,7 +317,10 @@ fn CustomListsButton(media_id: i64, kind: MediaKind) -> impl IntoView {
 fn episode_count(d: &MediaDetails, entry: Option<&LibraryEntry>) -> i64 {
     let aired = d.next_airing_episode.map(|n| n - 1);
     let progress = entry.map(|e| e.progress as i64 + 1).unwrap_or(1);
-    d.summary.episodes.or(aired).unwrap_or(12).max(progress).max(1)
+    match d.summary.episodes {
+        Some(n) => n.max(1),
+        None => aired.unwrap_or(12).max(progress).max(1),
+    }
 }
 
 #[component]
@@ -331,7 +334,7 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         let d = details.clone();
         Memo::new(move |_| episode_count(&d, entry.get().as_ref()))
     };
-    let next_ep = move || entry.get().map(|e| e.progress as i64 + 1).unwrap_or(1);
+    let next_ep = move || entry.get().map(|e| e.progress as i64 + 1).unwrap_or(1).min(count.get());
     let mal = details.id_mal;
     let fillers = LocalResource::new(move || async move {
         match mal {
