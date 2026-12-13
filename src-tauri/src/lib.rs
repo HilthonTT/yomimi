@@ -12,6 +12,7 @@ mod remote;
 mod state;
 mod sync;
 mod token;
+mod tray;
 mod worker;
 
 use tauri::{Emitter, Manager, RunEvent};
@@ -36,10 +37,7 @@ pub fn run() {
     #[cfg(any(windows, target_os = "linux"))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            tray::show(app);
         }));
     }
 
@@ -74,6 +72,7 @@ pub fn run() {
                 }
             });
 
+            tray::init(&handle);
             sync::spawn(handle.clone());
             worker::spawn(handle.clone());
             airing::spawn(handle.clone());
@@ -92,6 +91,7 @@ pub fn run() {
             });
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::anime::browse,
             commands::anime::search_media,
