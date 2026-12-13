@@ -61,6 +61,7 @@ struct Running {
 
 pub struct Remote {
     running: Mutex<Option<Running>>,
+    applying: tokio::sync::Mutex<()>,
     sessions: Mutex<HashSet<String>>,
     failures: Mutex<(u32, Option<Instant>)>,
     error: Mutex<Option<String>>,
@@ -72,6 +73,7 @@ impl Default for Remote {
     fn default() -> Self {
         Self {
             running: Mutex::new(None),
+            applying: tokio::sync::Mutex::new(()),
             sessions: Mutex::new(HashSet::new()),
             failures: Mutex::new((0, None)),
             error: Mutex::new(None),
@@ -129,6 +131,7 @@ pub fn forward_events(app: &AppHandle) {
 
 pub async fn apply(app: &AppHandle) {
     let state = app.state::<AppState>();
+    let _applying = state.remote.applying.lock().await;
     let cfg = state.settings().await.remote;
     let has_password = crate::token::load_secret(&state.paths.data, SECRET).await.is_some();
     let want = (cfg.enabled && has_password).then_some(cfg.port);

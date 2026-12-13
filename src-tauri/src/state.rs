@@ -187,7 +187,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let tools = Tools { ffmpeg: sidecar("ffmpeg"), ffprobe: sidecar("ffprobe") };
     tracing::info!("ffmpeg: {}", tools.ffmpeg.display());
     let hub = Arc::new(MediaHub::new(tools, torrents, pages));
-    *hub.background.write().unwrap() = settings.appearance.background.as_ref().map(|n| data.join(n));
+    *hub.background.write().unwrap() = settings.appearance.background.as_deref().and_then(|n| crate::commands::settings::background_path(&data, n));
     hub.set_encoder(settings.hw_encoder.clone()).await;
     yomimi_media::server::start(hub.clone())
         .await

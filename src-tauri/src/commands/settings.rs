@@ -19,6 +19,7 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, mut setti
         settings.external_player.mpc_path = current.external_player.mpc_path;
         settings.download_dir = current.download_dir;
         settings.local = current.local;
+        settings.appearance.background = current.appearance.background;
     }
     state.store.save_settings(&settings).await?;
     state.hub.torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
@@ -60,14 +61,22 @@ pub async fn clear_background(state: State<'_, AppState>) -> Result<Settings> {
 
 async fn set_background(state: &AppState, name: Option<String>) -> Result<Settings> {
     let mut settings = state.settings().await;
-    if let Some(old) = settings.appearance.background.take() {
-        let _ = tokio::fs::remove_file(state.paths.data.join(old)).await;
+    if let Some(old) = settings.appearance.background.take().and_then(|n| background_path(&state.paths.data, &n)) {
+        let _ = tokio::fs::remove_file(old).await;
     }
-    *state.hub.background.write().unwrap() = name.as_ref().map(|n| state.paths.data.join(n));
+    *state.hub.background.write().unwrap() = name.as_deref().and_then(|n| background_path(&state.paths.data, n));
     settings.appearance.background = name;
     state.store.save_settings(&settings).await?;
     *state.settings.write().await = settings.clone();
     Ok(settings)
+}
+
+pub(crate) fn background_path(data: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    let mut parts = std::path::Path::new(name).components();
+    match (parts.next(), parts.next()) {
+        (Some(std::path::Component::Normal(_)), None) => Some(data.join(name)),
+        _ => None,
+    }
 }
 
 fn unix_now() -> u64 {
