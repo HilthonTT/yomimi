@@ -53,6 +53,8 @@ pub struct AppState {
     pub mal_login: std::sync::Mutex<Option<crate::mal::PendingLogin>>,
     pub mal_user: RwLock<Option<yomimi_mal::MalUser>>,
     pub mal_lock: tokio::sync::Mutex<()>,
+    pub kitsu: yomimi_kitsu::Kitsu,
+    pub kitsu_lock: tokio::sync::Mutex<()>,
     pub novels: std::sync::Mutex<std::collections::HashMap<String, (std::path::PathBuf, Arc<yomimi_media::novel::BookIndex>)>>,
 }
 
@@ -193,6 +195,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
 
     let token = token::load(&data).await;
     let http_mal = http.clone();
+    let http_kitsu = http.clone();
     Ok(AppState {
         store,
         anilist: AniList::new(http.clone()),
@@ -220,6 +223,8 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         mal_login: Default::default(),
         mal_user: RwLock::new(None),
         mal_lock: tokio::sync::Mutex::new(()),
+        kitsu: yomimi_kitsu::Kitsu::new(http_kitsu),
+        kitsu_lock: tokio::sync::Mutex::new(()),
         novels: Default::default(),
     })
 }

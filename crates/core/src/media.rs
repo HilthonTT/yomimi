@@ -215,3 +215,10 @@ pub struct AppInfo {
     pub ffmpeg: String,
     pub encoder: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomList {
+    pub name: String,
+    pub kind: MediaKind,
+    pub media_ids: Vec<i64>,
+}

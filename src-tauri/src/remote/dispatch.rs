@@ -70,6 +70,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { mal_id, episode, duration } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::anime::skip_times(app.state(), mal_id, episode, duration).await)
         }
+        "filler_episodes" => {
+            #[derive(Deserialize)]
+            struct A { mal_id: i64 }
+            let A { mal_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::filler_episodes(app.state(), mal_id).await)
+        }
         "close_session" => {
             #[derive(Deserialize)]
             struct A { id: String }
@@ -210,6 +216,19 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             struct A { media_id: i64 }
             let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::library::library_entry(app.state(), media_id).await)
+        }
+        "library_stats" => to_json(crate::commands::library::library_stats(app.state()).await),
+        "custom_lists" => {
+            #[derive(Deserialize)]
+            struct A { kind: Option<MediaKind> }
+            let A { kind } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::custom_lists(app.state(), kind).await)
+        }
+        "set_custom_lists" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, lists: Vec<String> }
+            let A { media_id, lists } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::set_custom_lists(app.state(), media_id, lists).await)
         }
         "set_status" => {
             #[derive(Deserialize)]
@@ -436,6 +455,16 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "mal_sync_now" => to_json(crate::commands::mal::mal_sync_now(app.state()).await),
         "mal_copy_library" => to_json(crate::commands::mal::mal_copy_library(app.state()).await),
         "mal_import" => to_json(crate::commands::mal::mal_import(app.clone(), app.state()).await),
+        "kitsu_state" => to_json(crate::commands::kitsu::kitsu_state(app.state()).await),
+        "kitsu_login" => {
+            #[derive(Deserialize)]
+            struct A { email: String, password: String }
+            let A { email, password } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::kitsu::kitsu_login(app.clone(), app.state(), email, password).await)
+        }
+        "kitsu_logout" => to_json(crate::commands::kitsu::kitsu_logout(app.clone(), app.state()).await),
+        "kitsu_sync_now" => to_json(crate::commands::kitsu::kitsu_sync_now(app.state()).await),
+        "kitsu_copy_library" => to_json(crate::commands::kitsu::kitsu_copy_library(app.state()).await),
         "local_series_chapters" => {
             #[derive(Deserialize)]
             struct A { series_key: String }

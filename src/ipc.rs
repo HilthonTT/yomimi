@@ -189,6 +189,10 @@ pub async fn play_local_file() -> Result<Option<PlaybackSession>, String> {
     call("play_local_file", &json!({ "path": null })).await
 }
 
+pub async fn filler_episodes(mal_id: i64) -> Result<FillerInfo, String> {
+    call("filler_episodes", &json!({ "mal_id": mal_id })).await
+}
+
 pub async fn skip_times(mal_id: i64, episode: f64, duration: f64) -> Result<SkipTimes, String> {
     call("skip_times", &json!({ "mal_id": mal_id, "episode": episode, "duration": duration })).await
 }
@@ -376,6 +380,26 @@ pub async fn set_book_position(path: &str, chapter: usize, offset: f64) -> Resul
     call("set_book_position", &json!({ "path": path, "chapter": chapter, "offset": offset })).await
 }
 
+pub async fn kitsu_state() -> Result<KitsuState, String> {
+    call("kitsu_state", &json!({})).await
+}
+
+pub async fn kitsu_login(email: &str, password: &str) -> Result<KitsuState, String> {
+    call("kitsu_login", &json!({ "email": email, "password": password })).await
+}
+
+pub async fn kitsu_logout() -> Result<(), String> {
+    call("kitsu_logout", &json!({})).await
+}
+
+pub async fn kitsu_sync_now() -> Result<KitsuState, String> {
+    call("kitsu_sync_now", &json!({})).await
+}
+
+pub async fn kitsu_copy_library() -> Result<KitsuState, String> {
+    call("kitsu_copy_library", &json!({})).await
+}
+
 pub async fn mal_state() -> Result<MalState, String> {
     call0("mal_state").await
 }
@@ -462,6 +486,18 @@ pub async fn save_settings(s: &Settings) -> Result<Settings, String> {
 
 pub async fn export_data() -> Result<Option<String>, String> {
     call0("export_data").await
+}
+
+pub async fn custom_lists(kind: Option<MediaKind>) -> Result<Vec<CustomList>, String> {
+    call("custom_lists", &json!({ "kind": kind })).await
+}
+
+pub async fn set_custom_lists(media_id: i64, lists: &[String]) -> Result<(), String> {
+    call("set_custom_lists", &json!({ "media_id": media_id, "lists": lists })).await
+}
+
+pub async fn library_stats() -> Result<LibraryStats, String> {
+    call("library_stats", &json!({})).await
 }
 
 pub async fn library_entry(media_id: i64) -> Result<Option<LibraryEntry>, String> {

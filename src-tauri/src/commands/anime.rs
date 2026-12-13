@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 use yomimi_core::{
-    Browse, EpisodeQuery, MediaDetails, MediaKind, MediaSummary, PlaybackSession, ReleasePrefs, SkipTimes,
+    Browse, EpisodeQuery, FillerInfo, MediaDetails, MediaKind, MediaSummary, PlaybackSession, ReleasePrefs, SkipTimes,
     StreamCandidate, StreamKind, StreamResults, TorrentSite, rank,
 };
 use yomimi_media::Input;
@@ -257,4 +257,51 @@ pub async fn skip_times(state: State<'_, AppState>, mal_id: i64, episode: f64, d
         }
     }
     Ok(out)
+}
+
+fn filler_cache() -> &'static std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, FillerInfo)>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, FillerInfo)>>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn filler_episodes(state: State<'_, AppState>, mal_id: i64) -> Result<FillerInfo> {
+    const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+    if let Some((at, info)) = filler_cache().lock().unwrap().get(&mal_id)
+        && at.elapsed() < DAY
+    {
+        return Ok(info.clone());
+    }
+    let mut info = FillerInfo::default();
+    for page in 1..=25 {
+        if page > 1 {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        }
+        let url = format!("https://api.jikan.moe/v4/anime/{mal_id}/episodes?page={page}");
+        let res = state.http.get(url).timeout(std::time::Duration::from_secs(10)).send().await.and_then(|r| r.error_for_status());
+        let v: serde_json::Value = match res {
+            Ok(r) => match r.json().await {
+                Ok(v) => v,
+                Err(_) => break,
+            },
+            Err(e) => {
+                tracing::debug!("filler list unavailable: {e}");
+                return Ok(info);
+            }
+        };
+        for ep in v["data"].as_array().into_iter().flatten() {
+            let Some(n) = ep["mal_id"].as_f64() else { continue };
+            if ep["filler"].as_bool() == Some(true) {
+                info.filler.push(n);
+            }
+            if ep["recap"].as_bool() == Some(true) {
+                info.recap.push(n);
+            }
+        }
+        if v["pagination"]["has_next_page"].as_bool() != Some(true) {
+            break;
+        }
+    }
+    filler_cache().lock().unwrap().insert(mal_id, (std::time::Instant::now(), info.clone()));
+    Ok(info)
 }

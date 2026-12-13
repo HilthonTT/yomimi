@@ -85,7 +85,7 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<yomim
     Ok(user)
 }
 
-async fn mal_ids(state: &AppState, ids: &[i64]) -> anyhow::Result<HashMap<i64, Option<i64>>> {
+pub(crate) async fn mal_ids(state: &AppState, ids: &[i64]) -> anyhow::Result<HashMap<i64, Option<i64>>> {
     let mut known = state.store.mal_ids(ids).await?;
     let missing: Vec<i64> = ids.iter().copied().filter(|id| !known.contains_key(id)).collect();
     if !missing.is_empty() {

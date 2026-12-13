@@ -43,7 +43,10 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 - **AniList**
   - Browse trending, popular, seasonal and top titles, and search with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>.
   - Library with statuses, scores and progress. Changes work offline and sync in the background.
+  - Your AniList custom lists show up as filters in the Library, and you can add a title to them from its page.
+  - A stats page with titles, episodes and chapters, time watched, your score spread, and your top genres and formats.
 - **MyAnimeList:** changes are sent to your MyAnimeList list too, with or without AniList. Import your MyAnimeList titles, or copy your whole library over.
+- **Kitsu:** log in with your Kitsu email and password, and changes are sent to Kitsu as well.
 - **Anime**
   - Plays torrents while they download, or direct links and local files.
   - Debrid services (Real-Debrid, TorBox, AllDebrid, Premiumize and Debrid-Link) stream and download torrents from their servers. Finished torrents play straight from Downloads, and with TorBox or Premiumize, releases that are already cached are marked.
@@ -51,6 +54,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
+  - Filler and recap episodes are marked, and Next episode can skip filler.
   - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).
   - Playback speed, subtitle timing, screenshots, picture-in-picture (where the system supports it) and gamepad control.
 - **Manga**
@@ -140,6 +144,7 @@ Each build needs an AniList API client:
 | `crates/core`    | Shared types                                                                                             |
 | `crates/store`   | SQLite storage and migrations                                                                            |
 | `crates/anilist` | AniList GraphQL client                                                                                   |
+| `crates/kitsu`   | Kitsu client for sending list updates                                                                    |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

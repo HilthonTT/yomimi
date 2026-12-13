@@ -413,6 +413,8 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     };
 
     let total_eps = RwSignal::new(None::<i64>);
+    let fillers = StoredValue::new(None::<yomimi_core::FillerInfo>);
+    let skipped_filler = t("player.skipped_filler");
     if let Some(media) = session.media_id.filter(|_| session.playlist.is_none()) {
         leptos::task::spawn_local(async move {
             if let Ok(d) = ipc::media_details(media).await {
@@ -454,8 +456,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 .map(|s| yomimi_core::ReleasePrefs::new(&s.preferred_resolution, &s.torrent_search))
                 .unwrap_or_default();
             let prefer_local = settings.get_untracked().is_none_or(|s| s.local.prefer_local);
+            let skip_filler = settings.get_untracked().is_some_and(|s| s.skip_filler);
+            let next = fillers
+                .get_value()
+                .filter(|_| skip_filler)
+                .map(|f| f.next_canon(ep, total_eps.get_untracked().map(|t| t as f64)))
+                .unwrap_or(ep + 1.0);
+            if next > ep + 1.0 {
+                toast.info(skipped_filler.replace("{0}", &(next - ep - 1.0).to_string()));
+            }
             leptos::task::spawn_local(async move {
-                let next = ep + 1.0;
                 let local = if prefer_local { ipc::play_local_episode(media, next).await.ok() } else { None };
                 let res = match local {
                     Some(s) => Ok(s),
@@ -629,9 +639,15 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         leptos::task::spawn_local(async move {
             if let Ok(d) = ipc::media_details(media).await
                 && let Some(mal) = d.id_mal
-                && let Ok(s) = ipc::skip_times(mal, ep, duration).await
             {
-                skip.set(Some(s));
+                if let Ok(s) = ipc::skip_times(mal, ep, duration).await {
+                    skip.set(Some(s));
+                }
+                if settings.get_untracked().is_some_and(|s| s.skip_filler)
+                    && let Ok(f) = ipc::filler_episodes(mal).await
+                {
+                    fillers.set_value(Some(f));
+                }
             }
         });
     }

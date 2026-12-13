@@ -248,6 +248,7 @@ pub struct Settings {
     pub keep_torrents_after_watch: bool,
     pub preferred_resolution: String,
     pub autoplay_next: bool,
+    pub skip_filler: bool,
     pub auto_skip_intro: bool,
     pub hw_encoder: Option<String>,
     pub page_cache_mb: u64,
@@ -286,6 +287,7 @@ impl Default for Settings {
             keep_torrents_after_watch: true,
             preferred_resolution: "1080".into(),
             autoplay_next: true,
+            skip_filler: false,
             auto_skip_intro: false,
             hw_encoder: None,
             page_cache_mb: 2048,
@@ -320,6 +322,13 @@ pub struct AuthState {
 }
 
 use crate::Viewer;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct KitsuState {
+    pub name: Option<String>,
+    pub avatar: Option<String>,
+    pub pending: i64,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MalState {

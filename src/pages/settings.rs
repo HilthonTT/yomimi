@@ -274,6 +274,98 @@ fn AccountSection() -> impl IntoView {
             </Row>
         </Card>
         <MalCard/>
+        <KitsuCard/>
+    }
+}
+
+#[component]
+fn KitsuCard() -> impl IntoView {
+    let toast = toasts();
+    let state = RwSignal::new(None::<yomimi_core::KitsuState>);
+    let email = RwSignal::new(String::new());
+    let password = RwSignal::new(String::new());
+    let busy = RwSignal::new(None::<&'static str>);
+    let confirm_copy = RwSignal::new(false);
+    let load = move || {
+        leptos::task::spawn_local(async move {
+            if let Ok(s) = ipc::kitsu_state().await {
+                state.try_set(Some(s));
+            }
+        });
+    };
+    load();
+    ipc::on_event_scoped("library-changed", move |_| load());
+    let run = move |key: &'static str, done: Option<&'static str>, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<yomimi_core::KitsuState, String>>>>| {
+        busy.set(Some(key));
+        leptos::task::spawn_local(async move {
+            match fut.await {
+                Ok(s) => {
+                    state.try_set(Some(s));
+                    if let Some(msg) = done {
+                        toast.info(t(msg));
+                    }
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.try_set(None);
+        });
+    };
+    let login = move || {
+        let (e, p) = (email.get_untracked(), password.get_untracked());
+        if e.trim().is_empty() || p.is_empty() || busy.get_untracked().is_some() {
+            return;
+        }
+        password.set(String::new());
+        run("login", None, Box::pin(async move { ipc::kitsu_login(&e, &p).await }));
+    };
+    let logout = move |_| {
+        leptos::task::spawn_local(async move {
+            let _ = ipc::kitsu_logout().await;
+            load();
+        });
+    };
+    let spinner_or = move |key: &'static str, icon: &'static str| {
+        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+    };
+    view! {
+        {move || match state.get().and_then(|s| s.name.clone().map(|n| (n, s))) {
+            Some((name, s)) => view! {
+                <Card title="Kitsu" hint=t("settings.kitsu_connected_hint")>
+                    <div class="flex items-center gap-4">
+                        {s.avatar.clone().map(|p| view! { <img src=p class="h-12 w-12 rounded-full object-cover" referrerpolicy="no-referrer"/> })}
+                        <div class="min-w-0 flex-1">
+                            <p class="font-medium">{name}</p>
+                            <p class="text-xs text-muted">{match s.pending { 0 => t("settings.all_sent").to_string(), 1 => t("settings.one_pending_send").to_string(), n => tf("settings.n_pending_send", &[&n.to_string()]) }}</p>
+                        </div>
+                        <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| run("sync", Some("settings.kitsu_sent"), Box::pin(ipc::kitsu_sync_now()))>{spinner_or("sync", "refresh")}{t("settings.sync_now")}</button>
+                        <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>
+                    </div>
+                    <Row label=t("settings.kitsu_copy") hint=t("settings.kitsu_copy_hint")>
+                        {move || if confirm_copy.get() {
+                            view! {
+                                <button class=BTN_GHOST on:click=move |_| confirm_copy.set(false)>{t("action.cancel")}</button>
+                                <button class=BTN_PRIMARY on:click=move |_| { confirm_copy.set(false); run("copy", Some("settings.kitsu_copied"), Box::pin(ipc::kitsu_copy_library())) }>{t("settings.copy_everything")}</button>
+                            }.into_any()
+                        } else {
+                            view! { <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| confirm_copy.set(true)>{spinner_or("copy", "upload")}{t("settings.copy")}</button> }.into_any()
+                        }}
+                    </Row>
+                </Card>
+            }.into_any(),
+            None => view! {
+                <Card title="Kitsu" hint=t("settings.kitsu_hint")>
+                    <form class="flex flex-wrap gap-2" on:submit=move |ev| { ev.prevent_default(); login() }>
+                        <input class=INPUT style="width: 15rem" type="email" autocomplete="username" placeholder=t("settings.kitsu_email") prop:value=move || email.get() on:input=move |e| email.set(event_target_value(&e))/>
+                        <input class=INPUT style="width: 12rem" type="password" autocomplete="current-password" placeholder=t("settings.password") prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e))/>
+                        <button type="submit" class=BTN_PRIMARY disabled=move || busy.get().is_some() || email.get().trim().is_empty() || password.get().is_empty()>
+                            {move || (busy.get() == Some("login")).then(|| view! { <Spinner class="h-4 w-4"/> })}
+                            {tf("settings.login_with", &["Kitsu"])}
+                        </button>
+                    </form>
+                    <p class="text-xs text-faint">{t("settings.kitsu_password_note")}</p>
+                </Card>
+            }.into_any(),
+        }}
     }
 }
 
@@ -527,6 +619,7 @@ fn PlaybackSection() -> impl IntoView {
                 </select>
             </Row>
             <SwitchRow label=t("settings.autoplay_next") value=setting(|s| s.autoplay_next) set=|s, v| s.autoplay_next = v/>
+            <SwitchRow label=t("settings.skip_filler") hint=t("settings.skip_filler_hint") value=setting(|s| s.skip_filler) set=|s, v| s.skip_filler = v/>
             <SwitchRow label=t("settings.auto_skip_intro") hint=t("settings.auto_skip_intro_hint") value=setting(|s| s.auto_skip_intro) set=|s, v| s.auto_skip_intro = v/>
             <Row label=t("settings.video_encoder") hint=t("settings.video_encoder_hint")>
                 <span class="text-xs text-muted">{move || encoder.get().unwrap_or_else(|| t("settings.auto").into())}</span>

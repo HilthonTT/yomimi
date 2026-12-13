@@ -2,6 +2,7 @@ mod airing;
 mod bookmarks;
 mod history;
 mod local;
+mod kitsu;
 mod mal;
 mod playlists;
 
@@ -180,6 +181,19 @@ impl Store {
             .fetch_all(&self.pool)
             .await?;
         rows.iter().map(Self::library_row).collect()
+    }
+
+    pub async fn library_stats(&self) -> anyhow::Result<yomimi_core::LibraryStats> {
+        let sql = "SELECT m.summary, l.status, l.progress, l.position_s, l.score, l.synced, l.updated_at, m.details
+             FROM library l JOIN media m ON m.id = l.media_id";
+        let rows = sqlx::query(sql).fetch_all(&self.pool).await?;
+        let mut entries = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let details: Option<String> = row.try_get(7)?;
+            let details = details.and_then(|d| serde_json::from_str::<MediaDetails>(&d).ok());
+            entries.push((Self::library_row(row)?, details));
+        }
+        Ok(yomimi_core::LibraryStats::compute(&entries))
     }
 
     pub async fn search_library(&self, q: &str) -> anyhow::Result<Vec<LibraryEntry>> {

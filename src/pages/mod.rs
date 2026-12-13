@@ -12,3 +12,4 @@ pub mod playlists;
 pub mod reader;
 pub mod schedule;
 pub mod settings;
+pub mod stats;

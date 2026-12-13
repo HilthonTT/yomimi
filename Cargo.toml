@@ -46,6 +46,7 @@ yomimi-library = { path = "crates/library" }
 yomimi-clients = { path = "crates/clients" }
 yomimi-debrid = { path = "crates/debrid" }
 yomimi-mal = { path = "crates/mal" }
+yomimi-kitsu = { path = "crates/kitsu" }
 anyhow = "1"
 thiserror = "2"
 async-trait = "0.1"

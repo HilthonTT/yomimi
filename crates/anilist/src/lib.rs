@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
-use yomimi_core::{AiringEpisode, AiringStatus, Browse, LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Viewer};
+use yomimi_core::{AiringEpisode, AiringStatus, Browse, CustomList, LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Viewer};
 
 pub use model::{RawMedia, to_details, to_summary};
 
@@ -180,6 +180,17 @@ impl AniList {
         out.sort_by_key(|e| (std::cmp::Reverse(e.updated_at), e.media.id));
         out.dedup_by_key(|e| e.media.id);
         Ok(out)
+    }
+
+    pub async fn custom_lists(&self, user_id: i64, kind: MediaKind, token: &str) -> anyhow::Result<Vec<CustomList>> {
+        let vars = json!({ "user": user_id, "type": kind.anilist_type() });
+        let data = self.gql(queries::CUSTOM_LISTS, vars, Some(token)).await?;
+        Ok(model::to_custom_lists(&data["MediaListCollection"], kind))
+    }
+
+    pub async fn set_custom_lists(&self, media_id: i64, lists: &[String], token: &str) -> anyhow::Result<()> {
+        self.gql(queries::SET_CUSTOM_LISTS, json!({ "id": media_id, "lists": lists }), Some(token)).await?;
+        Ok(())
     }
 
     pub async fn mal_ids(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Option<i64>)>> {

@@ -1,7 +1,7 @@
 use anyhow::Context;
 use serde::Deserialize;
 use serde_json::Value;
-use yomimi_core::{LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Title};
+use yomimi_core::{CustomList, LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Title};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -195,5 +195,46 @@ mod tests {
         assert_eq!(d.description.as_deref(), Some("Gol D. Roger\n\nwas known & feared."));
         let e = d.list_entry.unwrap();
         assert_eq!((e.status, e.progress), (ListStatus::Current, 1071.0));
+    }
+}
+
+pub fn to_custom_lists(collection: &Value, kind: MediaKind) -> Vec<CustomList> {
+    let key = if kind == MediaKind::Anime { "animeList" } else { "mangaList" };
+    let mut out: Vec<CustomList> = collection["user"]["mediaListOptions"][key]["customLists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|name| CustomList { name: name.to_string(), kind, media_ids: vec![] })
+        .collect();
+    for list in collection["lists"].as_array().into_iter().flatten() {
+        if list["isCustomList"].as_bool() != Some(true) {
+            continue;
+        }
+        let Some(name) = list["name"].as_str() else { continue };
+        let ids = list["entries"].as_array().into_iter().flatten().filter_map(|e| e["mediaId"].as_i64());
+        match out.iter_mut().find(|l| l.name == name) {
+            Some(l) => l.media_ids.extend(ids),
+            None => out.push(CustomList { name: name.to_string(), kind, media_ids: ids.collect() }),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod custom_list_tests {
+    use super::*;
+
+    #[test]
+    fn merges_names_with_entries() {
+        let v = serde_json::json!({
+            "lists": [
+                { "name": "Watching", "isCustomList": false, "entries": [{ "mediaId": 1 }] },
+                { "name": "Comfy", "isCustomList": true, "entries": [{ "mediaId": 1 }, { "mediaId": 7 }] }
+            ],
+            "user": { "mediaListOptions": { "animeList": { "customLists": ["Comfy", "Rewatch later"] }, "mangaList": { "customLists": ["Other"] } } }
+        });
+        let lists = to_custom_lists(&v, MediaKind::Anime);
+        assert_eq!(lists.iter().map(|l| (l.name.as_str(), l.media_ids.clone())).collect::<Vec<_>>(), vec![("Comfy", vec![1, 7]), ("Rewatch later", vec![])]);
     }
 }

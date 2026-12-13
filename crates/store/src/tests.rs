@@ -396,3 +396,27 @@ async fn library_search_treats_wildcards_literally() {
     assert_eq!(found.iter().map(|e| e.media.id).collect::<Vec<_>>(), vec![1]);
     assert_eq!(s.search_library("100_").await.unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn kitsu_tracks_what_was_sent_separately_from_mal() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_progress(&manga(1, None), 3.0, None).await.unwrap();
+    s.set_progress(&manga(2, None), 1.0, None).await.unwrap();
+    s.mal_mark_all_pushed().await.unwrap();
+    assert_eq!(s.kitsu_pending_count().await.unwrap(), 2);
+    s.kitsu_mark_all_pushed().await.unwrap();
+    assert_eq!(s.kitsu_pending_count().await.unwrap(), 0);
+
+    s.set_progress(&manga(1, None), 4.0, None).await.unwrap();
+    let pending = s.kitsu_pending().await.unwrap();
+    assert_eq!(pending.iter().map(|e| e.media.id).collect::<Vec<_>>(), vec![1]);
+    s.kitsu_mark_pushed(&pending[0]).await.unwrap();
+    assert_eq!((s.kitsu_pending_count().await.unwrap(), s.mal_pending_count().await.unwrap()), (0, 1));
+
+    s.set_kitsu_id(1, Some("38")).await.unwrap();
+    s.set_kitsu_id(2, None).await.unwrap();
+    let ids = s.kitsu_ids(&[1, 2, 3]).await.unwrap();
+    assert_eq!((ids.get(&1).cloned().flatten().as_deref(), ids.get(&2).cloned(), ids.get(&3)), (Some("38"), Some(None), None));
+    s.kitsu_reset().await.unwrap();
+    assert_eq!(s.kitsu_pending_count().await.unwrap(), 2);
+}

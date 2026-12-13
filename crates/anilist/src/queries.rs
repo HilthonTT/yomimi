@@ -58,6 +58,17 @@ pub static USER_LIST: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| 
     )
 });
 
+pub const CUSTOM_LISTS: &str = "query ($user: Int, $type: MediaType) {
+  MediaListCollection(userId: $user, type: $type) {
+    lists { name isCustomList entries { mediaId } }
+    user { mediaListOptions { animeList { customLists } mangaList { customLists } } }
+  }
+}";
+
+pub const SET_CUSTOM_LISTS: &str = "mutation ($id: Int, $lists: [String]) {
+  SaveMediaListEntry(mediaId: $id, customLists: $lists) { id }
+}";
+
 pub const SAVE_ENTRY: &str = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $score: Float) {
   SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, score: $score) { id }
 }";

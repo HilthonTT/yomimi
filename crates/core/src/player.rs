@@ -157,6 +157,26 @@ pub struct SkipTimes {
     pub ed: Option<(f64, f64)>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FillerInfo {
+    pub filler: Vec<f64>,
+    pub recap: Vec<f64>,
+}
+
+impl FillerInfo {
+    pub fn is_filler(&self, episode: f64) -> bool {
+        self.filler.contains(&episode)
+    }
+
+    pub fn next_canon(&self, after: f64, last: Option<f64>) -> f64 {
+        let mut ep = after + 1.0;
+        while self.is_filler(ep) && last.is_none_or(|l| ep < l) {
+            ep += 1.0;
+        }
+        ep
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReaderChapter {
     /// Key for `/page/{key}/{index}` on the media server.
@@ -264,6 +284,20 @@ pub const VIDEO_EXT: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts"
 pub fn is_video_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     VIDEO_EXT.iter().any(|e| n.ends_with(&format!(".{e}")))
+}
+
+#[cfg(test)]
+mod filler_tests {
+    use super::FillerInfo;
+
+    #[test]
+    fn next_canon_skips_filler_runs() {
+        let f = FillerInfo { filler: vec![5.0, 6.0, 7.0, 10.0], recap: vec![8.0] };
+        assert_eq!(f.next_canon(3.0, None), 4.0);
+        assert_eq!(f.next_canon(4.0, None), 8.0);
+        assert_eq!(f.next_canon(9.0, Some(10.0)), 10.0);
+        assert!(f.is_filler(6.0) && !f.is_filler(8.0));
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -4,6 +4,7 @@ mod clients;
 mod debrid;
 mod dns;
 mod error;
+mod kitsu;
 mod external;
 mod mal;
 mod presence;
@@ -102,6 +103,7 @@ pub fn run() {
             commands::downloads::candidate_files,
             commands::anime::play_local_file,
             commands::anime::skip_times,
+            commands::anime::filler_episodes,
             commands::player::close_session,
             commands::player::save_position,
             commands::player::load_subtitle_file,
@@ -133,6 +135,9 @@ pub fn run() {
             commands::bookmarks::check_bookmarks,
             commands::library::get_library,
             commands::library::library_entry,
+            commands::library::library_stats,
+            commands::library::custom_lists,
+            commands::library::set_custom_lists,
             commands::library::set_status,
             commands::library::set_progress,
             commands::library::remove_entry,
@@ -193,6 +198,11 @@ pub fn run() {
             commands::mal::mal_sync_now,
             commands::mal::mal_copy_library,
             commands::mal::mal_import,
+            commands::kitsu::kitsu_state,
+            commands::kitsu::kitsu_login,
+            commands::kitsu::kitsu_logout,
+            commands::kitsu::kitsu_sync_now,
+            commands::kitsu::kitsu_copy_library,
             commands::local::local_series_chapters,
             commands::auth::auth_state,
             commands::auth::anilist_login,
@@ -249,6 +259,7 @@ pub fn run() {
                 let push = async {
                     let _ = sync::push(&state).await;
                     let _ = mal::push(&state).await;
+                    let _ = kitsu::push(&state).await;
                 };
                 if tokio::time::timeout(std::time::Duration::from_secs(8), push).await.is_err() {
                     tracing::warn!("sync on exit timed out");

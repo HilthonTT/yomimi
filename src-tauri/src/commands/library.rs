@@ -9,6 +9,11 @@ pub async fn get_library(state: State<'_, AppState>, kind: Option<MediaKind>) ->
     Ok(state.store.library(kind).await?)
 }
 
+#[tauri::command]
+pub async fn library_stats(state: State<'_, AppState>) -> Result<yomimi_core::LibraryStats> {
+    Ok(state.store.library_stats().await?)
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn library_entry(state: State<'_, AppState>, media_id: i64) -> Result<Option<LibraryEntry>> {
     Ok(state.store.entry(media_id).await?)
@@ -63,4 +68,33 @@ pub async fn palette_search(state: State<'_, AppState>, query: String) -> Result
         manga: m.unwrap_or_default().into_iter().take(8).collect(),
         error,
     })
+}
+
+async fn viewer_token(state: &AppState) -> anyhow::Result<Option<(i64, String)>> {
+    let Some(token) = state.token().await else { return Ok(None) };
+    if state.viewer.read().await.is_none() {
+        crate::sync::refresh_viewer(state).await?;
+    }
+    Ok(state.viewer.read().await.as_ref().map(|v| (v.id, token)))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn custom_lists(state: State<'_, AppState>, kind: Option<MediaKind>) -> Result<Vec<yomimi_core::CustomList>> {
+    let Some((user, token)) = viewer_token(&state).await? else { return Ok(vec![]) };
+    let mut out = Vec::new();
+    for k in [MediaKind::Anime, MediaKind::Manga] {
+        if kind.is_none_or(|want| want == k) {
+            out.extend(state.anilist.custom_lists(user, k, &token).await?);
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_custom_lists(state: State<'_, AppState>, media_id: i64, lists: Vec<String>) -> Result<()> {
+    let Some(token) = state.token().await else {
+        return crate::error::err("Log in to AniList in Settings → Account to use custom lists.");
+    };
+    state.anilist.set_custom_lists(media_id, &lists, &token).await?;
+    Ok(())
 }

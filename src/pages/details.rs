@@ -239,6 +239,7 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                         </button>
                     </div>
                     {(!e.synced).then(|| view! { <span class="text-xs text-faint" title=t("details.will_sync")>{format!("● {}", t("details.not_synced"))}</span> })}
+                    {e.synced.then(|| view! { <CustomListsButton media_id=media_id kind=kind/> })}
                 }.into_any(),
             }}
             {airing.then(|| view! {
@@ -251,6 +252,63 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                 </button>
             })}
         </div>
+    }
+}
+
+#[component]
+fn CustomListsButton(media_id: i64, kind: MediaKind) -> impl IntoView {
+    let toast = toasts();
+    let open = RwSignal::new(false);
+    let lists = RwSignal::new(None::<Vec<(String, bool)>>);
+    let saving = RwSignal::new(false);
+    leptos::task::spawn_local(async move {
+        if let Ok(all) = ipc::custom_lists(Some(kind)).await {
+            lists.try_set(Some(all.into_iter().map(|l| { let on = l.media_ids.contains(&media_id); (l.name, on) }).collect()));
+        }
+    });
+    let toggle = move |name: String| {
+        if saving.get_untracked() {
+            return;
+        }
+        let before = lists.get_untracked().unwrap_or_default();
+        let after: Vec<(String, bool)> = before.iter().map(|(n, on)| (n.clone(), if *n == name { !on } else { *on })).collect();
+        let chosen: Vec<String> = after.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
+        lists.set(Some(after));
+        saving.set(true);
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::set_custom_lists(media_id, &chosen).await {
+                lists.try_set(Some(before));
+                toast.error(e);
+            }
+            saving.try_set(false);
+        });
+    };
+    view! {
+        <Show when=move || lists.with(|l| l.as_ref().is_some_and(|l| !l.is_empty()))>
+            <div class="relative">
+                <button class=BTN_GHOST aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|o| *o = !*o)>
+                    <Icon name="library" class="h-4 w-4"/>
+                    {move || {
+                        let n = lists.with(|l| l.as_ref().map_or(0, |l| l.iter().filter(|(_, on)| *on).count()));
+                        if n == 0 { t("details.lists").to_string() } else { format!("{} · {n}", t("details.lists")) }
+                    }}
+                </button>
+                <Show when=move || open.get()>
+                    <div class="animate-fade-in absolute left-0 top-12 z-30 w-60 rounded-2xl bg-raised p-2 shadow-2xl ring-1 ring-white/10">
+                        <p class="px-2 pb-1.5 pt-1 text-xs text-faint">{t("details.lists_hint")}</p>
+                        {move || lists.get().unwrap_or_default().into_iter().map(|(name, on)| {
+                            let pick = name.clone();
+                            view! {
+                                <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-hover">
+                                    <input type="checkbox" class="h-4 w-4 accent-[var(--accent-9)]" prop:checked=on disabled=move || saving.get() on:change=move |_| toggle(pick.clone())/>
+                                    <span class="truncate">{name}</span>
+                                </label>
+                            }
+                        }).collect_view()}
+                    </div>
+                </Show>
+            </div>
+        </Show>
     }
 }
 
@@ -274,6 +332,24 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         Memo::new(move |_| episode_count(&d, entry.get().as_ref()))
     };
     let next_ep = move || entry.get().map(|e| e.progress as i64 + 1).unwrap_or(1);
+    let mal = details.id_mal;
+    let fillers = LocalResource::new(move || async move {
+        match mal {
+            Some(m) => ipc::filler_episodes(m).await.ok(),
+            None => None,
+        }
+    });
+    let filler_tag = move |n: i64| {
+        fillers.get().flatten().and_then(|f| {
+            if f.filler.contains(&(n as f64)) {
+                Some(t("details.filler"))
+            } else if f.recap.contains(&(n as f64)) {
+                Some(t("details.recap"))
+            } else {
+                None
+            }
+        })
+    };
     let local_version = expect_context::<LocalVersion>().0;
     let settings = expect_context::<AppSettings>().0;
     let local = LocalResource::new(move || {
@@ -344,7 +420,10 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                             <div class="flex items-center gap-4 px-4 py-3">
                                 <button class="flex min-w-0 flex-1 items-center gap-4 text-left" on:click=move |_| open_ep.update(|o| *o = if *o == Some(n) { None } else { Some(n) })>
                                     <span class=move || if watched() { "w-8 text-sm tabular-nums text-faint" } else { "w-8 text-sm tabular-nums text-accent-fg" }>{n}</span>
-                                    <span class=move || if watched() { "flex-1 text-sm text-faint" } else { "flex-1 text-sm" }>{tf("details.episode_n", &[&n.to_string()])}</span>
+                                    <span class=move || if watched() { "flex-1 text-sm text-faint" } else { "flex-1 text-sm" }>
+                                        {tf("details.episode_n", &[&n.to_string()])}
+                                        {move || filler_tag(n).map(|tag| view! { <span class="ml-2 rounded-pill bg-raised px-2 py-0.5 text-[11px] font-medium text-muted">{tag}</span> })}
+                                    </span>
                                     {move || resume().map(|p| view! { <span class="rounded-pill bg-accent-bg px-2 py-0.5 text-xs text-accent-fg">{tf("details.resume_at", &[&crate::util::fmt_time(p)])}</span> })}
                                 </button>
                                 <Show when=move || on_disk(n)>

@@ -12,9 +12,14 @@ pub fn Library() -> impl IntoView {
     let version = expect_context::<LibraryVersion>().0;
     let kind = RwSignal::new(None::<MediaKind>);
     let status = RwSignal::new(None);
+    let custom = RwSignal::new(None::<String>);
     let data = LocalResource::new(move || {
         version.track();
         ipc::get_library(kind.get())
+    });
+    let lists = LocalResource::new(move || {
+        version.track();
+        ipc::custom_lists(kind.get())
     });
 
     let kinds = vec![
@@ -27,6 +32,9 @@ pub fn Library() -> impl IntoView {
         <div class="pb-12">
             <PageHeader title=t("nav.library")>
                 <Tabs options=kinds value=kind/>
+                <leptos_router::components::A href="/stats" attr:class=crate::components::ui::BTN_GHOST>
+                    <crate::components::icons::Icon name="chart" class="h-4 w-4"/>{t("stats.title")}
+                </leptos_router::components::A>
             </PageHeader>
             <div class="px-10">
                 {move || match data.get() {
@@ -43,7 +51,22 @@ pub fn Library() -> impl IntoView {
                         if status.get_untracked().is_some_and(|s| !counts.iter().any(|(c, _)| *c == s)) {
                             status.set(None);
                         }
-                        let shown: Vec<_> = all.into_iter().filter(|e| status.get().is_none_or(|s| s == e.status)).collect();
+                        let mut named: Vec<(String, Vec<i64>)> = Vec::new();
+                        for l in lists.get().and_then(|r| r.ok()).unwrap_or_default() {
+                            match named.iter_mut().find(|(n, _)| *n == l.name) {
+                                Some((_, ids)) => ids.extend(l.media_ids),
+                                None => named.push((l.name, l.media_ids)),
+                            }
+                        }
+                        if custom.get_untracked().is_some_and(|c| !named.iter().any(|(n, _)| *n == c)) {
+                            custom.set(None);
+                        }
+                        let in_list = custom.get().and_then(|c| named.iter().find(|(n, _)| *n == c).map(|(_, ids)| ids.clone()));
+                        let shown: Vec<_> = all
+                            .into_iter()
+                            .filter(|e| status.get().is_none_or(|s| s == e.status))
+                            .filter(|e| in_list.as_ref().is_none_or(|ids| ids.contains(&e.media.id)))
+                            .collect();
                         view! {
                             <div class="mb-6 flex flex-wrap gap-2">
                                 <Chip label=format!("{} · {total}", t("library.all")) active=Signal::derive(move || status.get().is_none()) on_click=Callback::new(move |_| status.set(None))/>
@@ -51,6 +74,18 @@ pub fn Library() -> impl IntoView {
                                     <Chip label=format!("{} · {n}", t(status_key(s))) active=Signal::derive(move || status.get() == Some(s)) on_click=Callback::new(move |_| status.set(Some(s)))/>
                                 }).collect_view()}
                             </div>
+                            {(!named.is_empty()).then(|| view! {
+                                <div class="-mt-3 mb-6 flex flex-wrap items-center gap-2">
+                                    <span class="mr-1 text-xs font-medium uppercase tracking-wider text-faint">{t("library.custom_lists")}</span>
+                                    {named.into_iter().map(|(name, ids)| {
+                                        let key = name.clone();
+                                        let pick = name.clone();
+                                        view! {
+                                            <Chip label=format!("{name} · {}", ids.len()) active=Signal::derive(move || custom.get().as_deref() == Some(key.as_str())) on_click=Callback::new(move |_| custom.update(|c| *c = if c.as_deref() == Some(pick.as_str()) { None } else { Some(pick.clone()) }))/>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            })}
                             {if shown.is_empty() {
                                 view! { <Empty message=t("library.nothing_here")/> }.into_any()
                             } else {
