@@ -11,6 +11,13 @@ use yomimi_media::torrent::{FileEntry, Want};
 use crate::AppState;
 use crate::worker::safe_name;
 
+struct Saved {
+    last: String,
+    done: usize,
+    total: usize,
+    failed: Option<(String, anyhow::Error)>,
+}
+
 #[derive(Clone, Serialize)]
 struct Progress {
     service: String,
@@ -129,7 +136,7 @@ pub fn fetch(app: AppHandle, id: String) {
         let result = async {
             let d = require(&state).await?;
             let t = d.info(&id).await?;
-            if !t.ready() {
+            if !t.ready() || t.files.is_empty() {
                 bail!("{} hasn't finished this torrent yet.", d.name());
             }
             let folder = t.name.clone();
@@ -146,7 +153,7 @@ async fn fetch_files(
     t: &DebridTorrent,
     want: Want<'_>,
     folder: &str,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<Saved> {
     let ids: Vec<String> = match want.episode {
         Some(_) => vec![pick(t, want)?],
         None => t.files.iter().filter(|f| yomimi_core::is_video_name(&f.name)).map(|f| f.id.clone()).collect(),
@@ -155,20 +162,35 @@ async fn fetch_files(
         bail!("No video file found in this torrent.");
     }
     let dir = state.paths.downloads.join("anime").join(safe_name(folder));
-    let mut last = String::new();
+    let mut saved = Saved { last: String::new(), done: 0, total: ids.len(), failed: None };
     for id in ids {
         let file = t.files.iter().find(|f| f.id == id).expect("picked file exists");
         let name = file.name.rsplit(['/', '\\']).next().unwrap_or(&file.name).to_string();
-        let url = d.link(t, &id).await?;
-        crate::airing::save_url(&state.http, &url, &Default::default(), &dir.join(safe_name(&name))).await?;
-        last = name;
+        let result = async {
+            let url = d.link(t, &id).await?;
+            crate::airing::save_url(&state.http, &url, &Default::default(), &dir.join(safe_name(&name))).await
+        }
+        .await;
+        match result {
+            Ok(_) => {
+                saved.done += 1;
+                saved.last = name;
+            }
+            Err(e) => {
+                tracing::warn!("debrid file {name} failed: {e:#}");
+                saved.failed.get_or_insert((name, e));
+            }
+        }
     }
-    Ok(last)
+    match saved.failed {
+        Some((_, e)) if saved.done == 0 => Err(e),
+        _ => Ok(saved),
+    }
 }
 
-fn notify_result(app: &AppHandle, result: anyhow::Result<String>) {
+fn notify_result(app: &AppHandle, result: anyhow::Result<Saved>) {
     let (title, body) = match result {
-        Ok(name) => {
+        Ok(saved) => {
             let _ = app.emit("local-changed", ());
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -177,7 +199,13 @@ fn notify_result(app: &AppHandle, result: anyhow::Result<String>) {
                     let _ = crate::commands::local::scan(&app).await;
                 }
             });
-            ("Download finished".to_string(), name)
+            match saved.failed {
+                None => ("Download finished".to_string(), saved.last),
+                Some((name, e)) => (
+                    "Download partly finished".to_string(),
+                    format!("Saved {} of {} files. Couldn't get {name}: {}", saved.done, saved.total, crate::error::describe(&e)),
+                ),
+            }
         }
         Err(e) => {
             tracing::warn!("debrid download failed: {e:#}");
