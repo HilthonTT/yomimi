@@ -46,6 +46,7 @@ fn walk(dir: &Path, kind: MediaKind, out: &mut Vec<ScannedFile>, depth: usize) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut images = 0u64;
     let mut newest = 0i64;
+    let mut archives = false;
     let mut subdirs = vec![];
     for e in entries.flatten() {
         let path = e.path();
@@ -62,6 +63,7 @@ fn walk(dir: &Path, kind: MediaKind, out: &mut Vec<ScannedFile>, depth: usize) {
                 out.push(ScannedFile { path, size: meta.len(), mtime: mtime(&meta) });
             }
             MediaKind::Manga if ext_in(&path, ARCHIVE) => {
+                archives = true;
                 out.push(ScannedFile { path, size: meta.len(), mtime: mtime(&meta) });
             }
             MediaKind::Manga if ext_in(&path, IMAGE) => {
@@ -71,7 +73,7 @@ fn walk(dir: &Path, kind: MediaKind, out: &mut Vec<ScannedFile>, depth: usize) {
             _ => {}
         }
     }
-    if kind == MediaKind::Manga && images > 0 && depth > 0 {
+    if kind == MediaKind::Manga && images > 0 && depth > 0 && !archives && subdirs.is_empty() {
         out.push(ScannedFile { path: dir.to_path_buf(), size: images, mtime: newest });
     }
     for d in subdirs {

@@ -99,6 +99,7 @@ fn scans_folders() {
     std::fs::write(dir.join("Manga/Manga c001.cbz"), b"x").unwrap();
     std::fs::write(dir.join("Manga/Chapter 2/001.jpg"), b"x").unwrap();
     std::fs::write(dir.join("Manga/Chapter 2/002.jpg"), b"x").unwrap();
+    std::fs::write(dir.join("Manga/cover.jpg"), b"x").unwrap();
     let a = scan_dir(&dir, MediaKind::Anime);
     assert_eq!(a.len(), 1);
     let m = scan_dir(&dir, MediaKind::Manga);
