@@ -251,7 +251,7 @@ async fn realdebrid_archived_torrent_is_an_error() {
 async fn realdebrid_error_status() {
     let d = rd(rd_info(json!({ "id": "RD4", "status": "magnet_error", "files": [], "links": [] }))).await;
     let t = d.info("RD4").await.unwrap();
-    assert_eq!((t.status.as_str(), t.error.as_deref()), ("error", Some("magnet error")));
+    assert_eq!((t.status.as_str(), t.error.as_deref()), ("error", Some("couldn't read the magnet link")));
 }
 
 #[tokio::test]

@@ -23,6 +23,16 @@ fn status(s: &str) -> &'static str {
     }
 }
 
+fn failure(raw: &str) -> String {
+    match raw {
+        "magnet_error" => "couldn't read the magnet link".into(),
+        "virus" => "the files were flagged as a virus".into(),
+        "dead" => "the torrent is dead, nobody is sharing it anymore".into(),
+        "error" => "the download failed".into(),
+        other => other.replace('_', " "),
+    }
+}
+
 fn error_message(code: i64) -> Option<&'static str> {
     Some(match code {
         5 | 34 => "too many requests right now. Wait a minute and try again.",
@@ -51,14 +61,14 @@ fn is_sample(path: &str) -> bool {
 fn torrent(v: &Value) -> DebridTorrent {
     let raw = v["status"].as_str().unwrap_or("");
     let mut state = status(raw);
-    let mut error = (state == "error").then(|| raw.replace('_', " "));
+    let mut error = (state == "error").then(|| failure(raw));
     let links: Vec<&str> = v["links"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let files: &[Value] = v["files"].as_array().map(Vec::as_slice).unwrap_or_default();
     let selected = files.iter().filter(|f| f["selected"].as_i64() == Some(1)).count();
     let matched = links.len() == selected;
     if state == "ready" && !matched {
         state = "error";
-        error = Some("Real-Debrid packed this torrent into an archive, which can't be streamed".into());
+        error = Some("it was packed into an archive, which can't be streamed".into());
     }
     let mut links = links.into_iter().filter(|_| matched);
     let files = files
