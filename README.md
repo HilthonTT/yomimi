@@ -62,6 +62,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached for faster re-reading.
   - Auto-scroll for long strips with adjustable speed, double-click zoom and drag-to-pan for pages, and a chapter panel inside the reader.
   - Auto-next opens the following chapter after a short countdown, and the next chapter is fetched before you reach the end.
+  - Lower the page brightness, or show pages in sepia, grey or inverted colors for reading at night.
   - Select chapters to mark them read or unread, or to download them together. A Continue button picks up where you stopped.
 - **Novels:** EPUB books and light novels from your folders open in a reader made for text, with a table of contents, adjustable size, spacing and width, serif or sans fonts, and dark, black, sepia and light themes. Your position is saved down to the paragraph.
 - **Manga downloader**

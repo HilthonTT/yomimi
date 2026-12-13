@@ -26,6 +26,32 @@ pub enum ReadingDirection {
     Ltr,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReaderTone {
+    #[default]
+    Normal,
+    Sepia,
+    Grayscale,
+    Invert,
+}
+
+impl ReaderPrefs {
+    pub fn image_filter(&self) -> String {
+        let mut parts = Vec::new();
+        if self.brightness < 100 {
+            parts.push(format!("brightness({}%)", self.brightness.max(30)));
+        }
+        match self.tone {
+            ReaderTone::Normal => {}
+            ReaderTone::Sepia => parts.push("sepia(0.7)".into()),
+            ReaderTone::Grayscale => parts.push("grayscale(1)".into()),
+            ReaderTone::Invert => parts.push("invert(1) hue-rotate(180deg)".into()),
+        }
+        if parts.is_empty() { "none".into() } else { parts.join(" ") }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReaderPrefs {
@@ -34,6 +60,8 @@ pub struct ReaderPrefs {
     pub direction: ReadingDirection,
     pub auto_next: bool,
     pub scroll_speed: u8,
+    pub brightness: u8,
+    pub tone: ReaderTone,
 }
 
 impl Default for ReaderPrefs {
@@ -44,6 +72,8 @@ impl Default for ReaderPrefs {
             direction: ReadingDirection::default(),
             auto_next: true,
             scroll_speed: 4,
+            brightness: 100,
+            tone: ReaderTone::Normal,
         }
     }
 }
@@ -360,5 +390,21 @@ pub struct NovelPrefs {
 impl Default for NovelPrefs {
     fn default() -> Self {
         Self { font_size: 19, line_height: 1.7, width: 720, theme: NovelTheme::Dark, serif: true }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reader_image_filter() {
+        let mut p = ReaderPrefs::default();
+        assert_eq!(p.image_filter(), "none");
+        p.brightness = 10;
+        p.tone = ReaderTone::Invert;
+        assert_eq!(p.image_filter(), "brightness(30%) invert(1) hue-rotate(180deg)");
+        let old: ReaderPrefs = serde_json::from_str(r#"{"mode":"strip","scroll_speed":3}"#).unwrap();
+        assert_eq!((old.brightness, old.tone), (100, ReaderTone::Normal));
     }
 }

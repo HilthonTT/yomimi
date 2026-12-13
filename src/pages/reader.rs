@@ -5,7 +5,7 @@ use std::time::Duration;
 use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{ReaderChapter, ReaderFit, ReaderMode, ReaderPrefs, ReadingDirection};
+use yomimi_core::{ReaderChapter, ReaderFit, ReaderMode, ReaderPrefs, ReaderTone, ReadingDirection};
 
 use crate::app::{Immersive, ReaderCtx, ReaderState};
 use crate::components::icons::Icon;
@@ -716,7 +716,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                             <div node_ref=scroller class="h-full overflow-y-auto" on:scroll=on_strip_scroll on:wheel=move |_| interrupt() on:pointerdown=move |_| interrupt() on:click=move |_| poke_bar()>
                                 <div node_ref=strip class="flex flex-col pb-24">
                                     {(0..c.pages).map(|i| view! {
-                                        <img src=url(&c, i) loading="lazy" class=img_class style="min-height:200px" on:load=move |e| { record_dims(i, &e); on_strip_load(i, e) }/>
+                                        <img src=url(&c, i) loading="lazy" class=img_class style="min-height:200px" style:filter=move || prefs.get().image_filter() on:load=move |e| { record_dims(i, &e); on_strip_load(i, e) }/>
                                     }).collect_view()}
                                     {chapter_end()}
                                 </div>
@@ -734,7 +734,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                                         view! {
                                             <div style=transform class=move || if rtl() { "flex h-full max-h-full w-full flex-row-reverse items-center justify-center will-change-transform" } else { "flex h-full max-h-full w-full items-center justify-center will-change-transform" }>
                                                 {group.into_iter().map(|i| view! {
-                                                    <img src=url(&c, i) class=img_class on:load=move |e| record_dims(i, &e) draggable="false"/>
+                                                    <img src=url(&c, i) class=img_class style:filter=move || prefs.get().image_filter() on:load=move |e| record_dims(i, &e) draggable="false"/>
                                                 }).collect_view()}
                                             </div>
                                         }.into_any()
@@ -892,6 +892,37 @@ fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl
                             save.run(p);
                         }
                     }/>
+            </div>
+            <div class="mt-4">
+                <div class="flex items-center justify-between text-xs text-white/60">
+                    <span>{t("reader.brightness")}</span>
+                    <span class="tabular-nums">{move || format!("{}%", prefs.get().brightness)}</span>
+                </div>
+                <input type="range" min="30" max="100" step="5" class="mt-1 w-full accent-white" prop:value=move || prefs.get().brightness.to_string()
+                    on:input=move |e| {
+                        if let Ok(v) = event_target_value(&e).parse::<u8>() {
+                            let mut p = prefs.get_untracked();
+                            p.brightness = v.clamp(30, 100);
+                            prefs.set(p);
+                        }
+                    }
+                    on:change=move |_| save.run(prefs.get_untracked())/>
+            </div>
+            <div class="mt-4">
+                <p class="text-xs text-white/60">{t("reader.tone")}</p>
+                <div class="mt-1.5 grid grid-cols-4 gap-1 rounded-xl bg-white/5 p-1">
+                    {[(ReaderTone::Normal, t("reader.tone_normal")), (ReaderTone::Sepia, t("reader.tone_sepia")), (ReaderTone::Grayscale, t("reader.tone_gray")), (ReaderTone::Invert, t("reader.tone_invert"))].into_iter().map(|(tone, label)| view! {
+                        <button
+                            class=move || if prefs.get().tone == tone { "rounded-lg bg-white/15 px-1 py-1.5 text-xs text-white" } else { "rounded-lg px-1 py-1.5 text-xs text-white/60 hover:bg-white/10 hover:text-white" }
+                            aria-pressed=move || (prefs.get().tone == tone).to_string()
+                            on:click=move |_| {
+                                let mut p = prefs.get_untracked();
+                                p.tone = tone;
+                                save.run(p);
+                            }
+                        >{label}</button>
+                    }).collect_view()}
+                </div>
             </div>
             <div class="mt-4 border-t border-white/10 pt-3">
                 <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">{t("reader.shortcuts")}</p>
