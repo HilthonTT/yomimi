@@ -29,7 +29,14 @@ export async function subsCreate(video, content, fonts, offset) {
   };
   fit();
   video.addEventListener("loadedmetadata", fit);
-  r.__yomimiUnfit = () => video.removeEventListener("loadedmetadata", fit);
+  video.removeEventListener("ratechange", r._boundSetRate, false);
+  const rate = () => r.setRate(video.playbackRate);
+  video.addEventListener("ratechange", rate);
+  if (video.playbackRate !== 1) rate();
+  r.__yomimiUnfit = () => {
+    video.removeEventListener("loadedmetadata", fit);
+    video.removeEventListener("ratechange", rate);
+  };
   return r;
 }
 
@@ -130,4 +137,47 @@ export async function webFullscreen(on) {
     if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
     if (!on && document.fullscreenElement) await document.exitFullscreen();
   } catch {}
+}
+
+export function pipSupported() {
+  return !!document.pictureInPictureEnabled;
+}
+
+export async function pipToggle(video) {
+  if (document.pictureInPictureElement) await document.exitPictureInPicture();
+  else await video.requestPictureInPicture();
+}
+
+export function videoFrame(video) {
+  if (!video.videoWidth) return null;
+  const c = document.createElement("canvas");
+  c.width = video.videoWidth;
+  c.height = video.videoHeight;
+  c.getContext("2d").drawImage(video, 0, 0);
+  return c.toDataURL("image/png");
+}
+
+export function downloadDataUrl(url, name) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+}
+
+export function gamepadButtons() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let mask = 0;
+  for (const p of pads) {
+    if (!p) continue;
+    p.buttons.forEach((b, i) => {
+      if (b.pressed && i < 30) mask |= 1 << i;
+    });
+    if (p.axes.length >= 2) {
+      if (p.axes[0] < -0.6) mask |= 1 << 14;
+      if (p.axes[0] > 0.6) mask |= 1 << 15;
+      if (p.axes[1] < -0.6) mask |= 1 << 12;
+      if (p.axes[1] > 0.6) mask |= 1 << 13;
+    }
+  }
+  return mask;
 }

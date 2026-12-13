@@ -8,6 +8,7 @@ pub mod downloader;
 pub mod downloads;
 pub mod extensions;
 pub mod history;
+pub mod jimaku;
 pub mod library;
 pub mod local;
 pub mod mal;

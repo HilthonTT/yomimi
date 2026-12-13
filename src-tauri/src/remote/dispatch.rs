@@ -86,6 +86,27 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "set_fullscreen" => Err(HOST_ONLY.into()),
         "is_fullscreen" => Err(HOST_ONLY.into()),
         "media_server" => to_json(crate::commands::player::media_server(app.state()).await),
+        "save_screenshot" => Err(HOST_ONLY.into()),
+        "jimaku_has_key" => to_json(crate::commands::jimaku::jimaku_has_key(app.state()).await),
+        "jimaku_set_key" => {
+            #[derive(Deserialize)]
+            struct A { key: String }
+            let A { key } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::jimaku::jimaku_set_key(app.state(), key).await)
+        }
+        "jimaku_clear_key" => to_json(crate::commands::jimaku::jimaku_clear_key(app.state()).await),
+        "jimaku_search" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, episode: f64 }
+            let A { media_id, episode } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::jimaku::jimaku_search(app.state(), media_id, episode).await)
+        }
+        "jimaku_load" => {
+            #[derive(Deserialize)]
+            struct A { session: String, url: String, name: String }
+            let A { session, url, name } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::jimaku::jimaku_load(app.state(), session, url, name).await)
+        }
         "source_search" => {
             #[derive(Deserialize)]
             struct A { source_id: String, query: String }

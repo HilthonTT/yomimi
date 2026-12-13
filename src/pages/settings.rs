@@ -540,6 +540,7 @@ fn PlaybackSection() -> impl IntoView {
         <ExternalPlayerCard/>
         <TorrentClientCard/>
         <DebridCard/>
+        <JimakuCard/>
         <DiscordCard/>
         <Card title=t("settings.torrents") hint=t("settings.seeding_hint")>
             <SwitchRow label=t("settings.seed_after") value=setting(|s| s.seeding_enabled) set=|s, v| s.seeding_enabled = v/>
@@ -764,6 +765,63 @@ fn TorrentClientCard() -> impl IntoView {
                     </button>
                 </div>
             </Show>
+        </Card>
+    }
+}
+
+#[component]
+fn JimakuCard() -> impl IntoView {
+    let toast = toasts();
+    let has = LocalResource::new(ipc::jimaku_has_key);
+    let key = RwSignal::new(String::new());
+    let saving = RwSignal::new(false);
+    let save = move || {
+        let k = key.get_untracked();
+        if saving.get_untracked() || k.trim().is_empty() {
+            return;
+        }
+        saving.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::jimaku_set_key(&k).await {
+                Ok(()) => {
+                    key.set(String::new());
+                    toast.info(t("settings.jimaku_saved"));
+                    has.refetch();
+                }
+                Err(e) => toast.error(e),
+            }
+            saving.set(false);
+        });
+    };
+    let remove = move |_| {
+        leptos::task::spawn_local(async move {
+            let _ = ipc::jimaku_clear_key().await;
+            has.refetch();
+        });
+    };
+    view! {
+        <Card title="Jimaku" hint=t("settings.jimaku_hint")>
+            {move || if has.get().and_then(|r| r.ok()).unwrap_or(false) {
+                view! {
+                    <Row label=t("settings.api_key") hint=t("settings.jimaku_ready")>
+                        <button class=BTN_GHOST on:click=remove>{t("settings.remove_key")}</button>
+                    </Row>
+                }.into_any()
+            } else {
+                view! {
+                    <Row label=t("settings.api_key") hint=t("settings.jimaku_key_hint")>
+                        <button class=BTN_GHOST on:click=move |_| { let _ = window().open_with_url_and_target("https://jimaku.cc/account", "_blank"); }>
+                            <Icon name="link" class="h-4 w-4"/>
+                            {t("settings.get_key")}
+                        </button>
+                        <input class=INPUT style="width: 16rem" type="password" placeholder=t("settings.paste_key") prop:value=move || key.get() on:input=move |e| key.set(event_target_value(&e)) on:keydown=move |e| if e.key() == "Enter" { save() }/>
+                        <button class=BTN disabled=move || saving.get() || key.get().trim().is_empty() on:click=move |_| save()>
+                            {move || saving.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
+                            {t("action.save")}
+                        </button>
+                    </Row>
+                }.into_any()
+            }}
         </Card>
     }
 }

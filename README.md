@@ -50,6 +50,8 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
+  - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).
+  - Playback speed, subtitle timing, screenshots, picture-in-picture (where the system supports it) and gamepad control.
 - **Manga**
   - Paged, double-page (wide spreads are detected) and long-strip modes, with left-to-right or right-to-left reading.
   - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached for faster re-reading.
@@ -81,8 +83,12 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 | <kbd>F</kbd>                    | Fullscreen      | <kbd>+</kbd> <kbd>−</kbd> / <kbd>0</kbd>              | Zoom, or scroll speed in strip   |
 | <kbd>S</kbd>                    | Cycle subtitles | <kbd>[</kbd> <kbd>]</kbd>                             | Previous / next chapter          |
 | <kbd>N</kbd>                    | Next episode    | <kbd>C</kbd>                                          | Chapter panel                    |
-|                                 |                 | <kbd>M</kbd> · <kbd>F</kbd> · <kbd>Tab</kbd>          | Layout · fullscreen · toolbar    |
-|                                 |                 | <kbd>Esc</kbd>                                        | Reset zoom, close panels or back |
+| <kbd><</kbd> <kbd>></kbd>       | Slower / faster | <kbd>M</kbd> · <kbd>F</kbd> · <kbd>Tab</kbd>          | Layout · fullscreen · toolbar    |
+| <kbd>Z</kbd> <kbd>X</kbd>       | Subtitles earlier / later | <kbd>Esc</kbd>                              | Reset zoom, close panels or back |
+| <kbd>C</kbd>                    | Screenshot      |                                                       |                                  |
+| <kbd>P</kbd>                    | Picture-in-picture |                                                    |                                  |
+
+A gamepad works in the player too: <kbd>A</kbd> or <kbd>Start</kbd> plays and pauses, the D-pad seeks 5 s and changes the volume, the bumpers seek 30 s, <kbd>X</kbd> cycles subtitles, <kbd>Y</kbd> toggles fullscreen, <kbd>RT</kbd> plays the next episode and <kbd>B</kbd> goes back.
 
 ## Building
 

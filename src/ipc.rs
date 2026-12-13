@@ -201,8 +201,32 @@ pub async fn save_position(media_id: i64, episode: f64, position: f64, duration:
     call("save_position", &json!({ "media_id": media_id, "episode": episode, "position": position, "duration": duration })).await
 }
 
+pub async fn jimaku_has_key() -> Result<bool, String> {
+    call("jimaku_has_key", &json!({})).await
+}
+
+pub async fn jimaku_set_key(key: &str) -> Result<(), String> {
+    call("jimaku_set_key", &json!({ "key": key })).await
+}
+
+pub async fn jimaku_clear_key() -> Result<(), String> {
+    call("jimaku_clear_key", &json!({})).await
+}
+
+pub async fn jimaku_search(media_id: i64, episode: f64) -> Result<Vec<JimakuFile>, String> {
+    call("jimaku_search", &json!({ "media_id": media_id, "episode": episode })).await
+}
+
+pub async fn jimaku_load(session: &str, url: &str, name: &str) -> Result<SubtitleTrack, String> {
+    call("jimaku_load", &json!({ "session": session, "url": url, "name": name })).await
+}
+
 pub async fn load_subtitle_file(session: &str) -> Result<Option<SubtitleTrack>, String> {
     call("load_subtitle_file", &json!({ "session": session })).await
+}
+
+pub async fn save_screenshot(name: &str, data: &str) -> Result<String, String> {
+    call("save_screenshot", &json!({ "name": name, "data": data })).await
 }
 
 pub async fn set_fullscreen(on: bool) -> Result<(), String> {

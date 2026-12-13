@@ -117,3 +117,15 @@ pub async fn choose_program(app: AppHandle) -> Result<Option<String>> {
     });
     Ok(rx.await.ok().flatten().map(|p| p.to_string_lossy().into_owned()))
 }
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn save_screenshot(state: State<'_, AppState>, name: String, data: String) -> Result<String> {
+    use base64::Engine;
+    let Some(encoded) = data.strip_prefix("data:image/png;base64,") else { return crate::error::err("That isn't a PNG image.") };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) else { return crate::error::err("The screenshot couldn't be read.") };
+    let dir = state.paths.downloads.join("Screenshots");
+    tokio::fs::create_dir_all(&dir).await?;
+    let path = dir.join(format!("{}.png", yomimi_core::safe_name(&name)));
+    tokio::fs::write(&path, bytes).await?;
+    Ok(path.to_string_lossy().into_owned())
+}

@@ -26,6 +26,26 @@ extern "C" {
     fn subs_add_font(r: &JsValue, url: &str);
     #[wasm_bindgen(js_name = subsDestroy)]
     fn subs_destroy(r: &JsValue);
+    #[wasm_bindgen(js_name = pipSupported)]
+    fn pip_supported() -> bool;
+    #[wasm_bindgen(js_name = pipToggle, catch)]
+    async fn pip_toggle(video: &web_sys::HtmlVideoElement) -> Result<(), JsValue>;
+    #[wasm_bindgen(js_name = videoFrame)]
+    fn video_frame(video: &web_sys::HtmlVideoElement) -> Option<String>;
+    #[wasm_bindgen(js_name = downloadDataUrl)]
+    fn download_data_url(url: &str, name: &str);
+    #[wasm_bindgen(js_name = gamepadButtons)]
+    fn gamepad_buttons() -> u32;
+}
+
+const SPEEDS: &[f64] = &[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+fn fmt_speed(s: f64) -> String {
+    format!("{}×", (s * 100.0).round() / 100.0)
+}
+
+fn fmt_delay(d: f64) -> String {
+    if d.abs() < 0.05 { "0.0s".into() } else { format!("{d:+.1}s") }
 }
 
 #[component]
@@ -196,9 +216,37 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let sub_cursor = StoredValue::new(0usize);
     let sub_fonts = StoredValue::new(Vec::<String>::new());
     let sub_creating = StoredValue::new(false);
+    let sub_delay = RwSignal::new(0.0f64);
+    let speed = RwSignal::new(1.0f64);
+    let osd = RwSignal::new(None::<String>);
+    let osd_timer = StoredValue::new(0u32);
+    let flash = move |msg: String| {
+        osd.set(Some(msg));
+        let n = osd_timer.get_value() + 1;
+        osd_timer.set_value(n);
+        set_timeout(
+            move || {
+                if osd_timer.try_get_value() == Some(n) {
+                    osd.set(None);
+                }
+            },
+            Duration::from_millis(1200),
+        );
+    };
 
     let position = move || offset.get() + current.get();
     let session_id = session.id.clone();
+    let jimaku_target = session.media_id.zip(session.episode).filter(|_| session.playlist.is_none());
+    let jimaku_session = StoredValue::new(session.id.clone());
+    let jimaku_on = RwSignal::new(false);
+    let jimaku = RwSignal::new(None::<Result<Vec<yomimi_core::JimakuFile>, String>>);
+    if jimaku_target.is_some() {
+        leptos::task::spawn_local(async move {
+            if let Ok(on) = ipc::jimaku_has_key().await {
+                jimaku_on.try_set(on);
+            }
+        });
+    }
 
     // ---- playback control -------------------------------------------------------
     let start_at = {
@@ -222,7 +270,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 offset.set(start);
                 current.set(0.0);
                 if let Some(r) = renderer.get_value() {
-                    subs_set_offset(&r, start);
+                    subs_set_offset(&r, start - sub_delay.get_untracked());
                 }
                 if let Some(v) = video.get_untracked() {
                     v.set_src(&format!("{play_url}?t={start:.3}&audio={}", audio.get_untracked()));
@@ -275,6 +323,61 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         fullscreen.set(on);
         leptos::task::spawn_local(async move {
             let _ = ipc::set_fullscreen(on).await;
+        });
+    };
+
+    let set_speed = move |s: f64| {
+        let s = s.clamp(0.25, 3.0);
+        speed.set(s);
+        if let Some(v) = video.get_untracked() {
+            v.set_default_playback_rate(s);
+            v.set_playback_rate(s);
+        }
+        flash(tf("player.speed_n", &[&fmt_speed(s)]));
+    };
+    let step_speed = move |up: bool| {
+        let cur = speed.get_untracked();
+        let next = if up {
+            SPEEDS.iter().copied().find(|s| *s > cur + 0.01)
+        } else {
+            SPEEDS.iter().rev().copied().find(|s| *s < cur - 0.01)
+        };
+        if let Some(s) = next {
+            set_speed(s);
+        }
+    };
+    let set_delay = move |d: f64| {
+        let d = (d * 10.0).round() / 10.0;
+        sub_delay.set(d);
+        if let Some(r) = renderer.get_value() {
+            subs_set_offset(&r, offset.get_untracked() - d);
+        }
+        flash(tf("player.sub_delay_n", &[&fmt_delay(d)]));
+    };
+    let pip = pip_supported();
+    let toggle_pip = move || {
+        if let Some(v) = video.get_untracked() {
+            leptos::task::spawn_local(async move {
+                if let Err(e) = pip_toggle(&v).await {
+                    leptos::logging::warn!("picture-in-picture failed: {e:?}");
+                }
+            });
+        }
+    };
+    let shot_title = StoredValue::new(session.title.clone());
+    let screenshot = move || {
+        let Some(v) = video.get_untracked() else { return };
+        let Some(data) = video_frame(&v) else { return };
+        let name = format!("{} {}", shot_title.get_value(), fmt_time(offset.get_untracked() + current.get_untracked()).replace(':', "-"));
+        if !ipc::is_tauri() {
+            download_data_url(&data, &format!("{name}.png"));
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            match ipc::save_screenshot(&name, &data).await {
+                Ok(path) => toast.info(tf("player.screenshot_saved", &[&path])),
+                Err(e) => toast.error(e),
+            }
         });
     };
 
@@ -444,10 +547,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 None if !sub_creating.get_value() => {
                     let Some(v) = video.get_untracked() else { return };
                     sub_creating.set_value(true);
-                    match subs_create(&v, &content, font_urls.clone(), offset.get_untracked()).await {
+                    match subs_create(&v, &content, font_urls.clone(), offset.get_untracked() - sub_delay.get_untracked()).await {
                         Ok(r) => {
                             if track.try_get_untracked() == Some(tr) {
-                                subs_set_offset(&r, offset.get_untracked());
+                                subs_set_offset(&r, offset.get_untracked() - sub_delay.get_untracked());
                                 renderer.set_value(Some(r));
                             } else {
                                 subs_destroy(&r);
@@ -576,6 +679,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     }
                     true
                 }
+                "<" => { step_speed(false); true }
+                ">" => { step_speed(true); true }
+                "z" | "Z" => { set_delay(sub_delay.get_untracked() - 0.1); true }
+                "x" | "X" => { set_delay(sub_delay.get_untracked() + 0.1); true }
+                "c" | "C" => { screenshot(); true }
+                "p" | "P" if pip => { toggle_pip(); true }
                 "Escape" if fullscreen.get_untracked() => { toggle_fullscreen(); true }
                 _ => false,
             };
@@ -586,11 +695,64 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         })
     };
 
+    let pad_prev = StoredValue::new(0u32);
+    let pad_timer = set_interval_with_handle(
+        move || {
+            let now = gamepad_buttons();
+            let pressed = now & !pad_prev.get_value();
+            pad_prev.set_value(now);
+            if pressed == 0 {
+                return;
+            }
+            let hit = |b: u32| pressed & (1 << b) != 0;
+            if hit(0) || hit(9) {
+                toggle_play();
+            }
+            if hit(1) {
+                if fullscreen.get_untracked() {
+                    toggle_fullscreen();
+                } else {
+                    let _ = window().history().map(|h| h.back());
+                }
+            }
+            if hit(2) {
+                cycle_subs();
+            }
+            if hit(3) {
+                toggle_fullscreen();
+            }
+            if hit(4) {
+                seek_to.run(position() - 30.0);
+            }
+            if hit(5) {
+                seek_to.run(position() + 30.0);
+            }
+            if hit(7) {
+                next_episode.run(());
+            }
+            if hit(12) {
+                set_volume(volume.get_untracked() + 0.1);
+            }
+            if hit(13) {
+                set_volume(volume.get_untracked() - 0.1);
+            }
+            if hit(14) {
+                seek_to.run(position() - 5.0);
+            }
+            if hit(15) {
+                seek_to.run(position() + 5.0);
+            }
+            show_controls();
+        },
+        Duration::from_millis(50),
+    )
+    .ok();
+
     on_cleanup({
         let id = session_id.clone();
         move || {
             key_handle.remove();
-            for h in [subs_timer, save_timer, torrent_timer].into_iter().flatten() {
+            for h in [subs_timer, save_timer, torrent_timer, pad_timer].into_iter().flatten() {
                 h.clear();
             }
             save();
@@ -697,6 +859,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             <video
                 node_ref=video
                 class="h-full w-full bg-black object-contain"
+                crossorigin="anonymous"
                 autoplay
                 on:click=move |_| { toggle_play(); menu.set(None); }
                 on:dblclick=move |_| toggle_fullscreen()
@@ -710,6 +873,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 on:ended=on_ended
                 on:error=move |_| { buffering.set(false); toast.error(t("player.playback_failed")); }
             ></video>
+
+            {move || osd.get().map(|msg| view! {
+                <div class="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 rounded-pill bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-xl backdrop-blur-md">{msg}</div>
+            })}
 
             <Show when=move || buffering.get()>
                 <div class="pointer-events-none absolute inset-0 grid place-items-center">
@@ -802,6 +969,24 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         </Show>
 
                         <div class="relative">
+                            <button class="h-10 min-w-10 rounded-full px-2 text-sm font-medium tabular-nums hover:bg-white/10" title=t("player.speed") aria-label=t("player.speed") on:click=move |_| menu.update(|m| *m = if *m == Some("speed") { None } else { Some("speed") })>
+                                {move || fmt_speed(speed.get())}
+                            </button>
+                            <Show when=move || menu.get() == Some("speed")>
+                                <div class="absolute right-0 bottom-12 w-40 rounded-xl bg-[#18191b]/95 p-1.5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
+                                    {SPEEDS.iter().copied().map(|s| {
+                                        let label = if s == 1.0 { format!("{} ({})", fmt_speed(s), t("player.normal")) } else { fmt_speed(s) };
+                                        view! { <MenuItem label=label active=Signal::derive(move || (speed.get() - s).abs() < 0.01) on_click=Callback::new(move |_| { menu.set(None); set_speed(s); })/> }
+                                    }).collect_view()}
+                                </div>
+                            </Show>
+                        </div>
+
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.screenshot") aria-label=t("player.screenshot") on:click=move |_| screenshot()>
+                            <Icon name="camera" class="h-5 w-5"/>
+                        </button>
+
+                        <div class="relative">
                             <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.subtitles") on:click=move |_| menu.update(|m| *m = if *m == Some("subs") { None } else { Some("subs") })>
                                 <Icon name="captions" class="h-5 w-5"/>
                             </button>
@@ -814,6 +999,17 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                         let label = if label.is_empty() { tf("player.track_n", &[&id.to_string()]) } else { label };
                                         view! { <MenuItem label=label active=Signal::derive(move || track.get() == Some(id)) on_click=Callback::new(move |_| choose_track(Some(id)))/> }
                                     }).collect_view()}
+                                    <div class="my-1 h-px bg-white/10"></div>
+                                    <div class="flex items-center gap-1 px-3 py-1.5 text-sm text-white/80">
+                                        <span class="flex-1 truncate">{t("player.sub_timing")}</span>
+                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=t("player.earlier") aria-label=t("player.earlier") on:click=move |_| set_delay(sub_delay.get_untracked() - 0.1)>
+                                            <Icon name="minus" class="h-3.5 w-3.5"/>
+                                        </button>
+                                        <button class="w-14 rounded-md py-0.5 text-center tabular-nums hover:bg-white/10" title=t("player.reset") on:click=move |_| set_delay(0.0)>{move || fmt_delay(sub_delay.get())}</button>
+                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=t("player.later") aria-label=t("player.later") on:click=move |_| set_delay(sub_delay.get_untracked() + 0.1)>
+                                            <Icon name="plus" class="h-3.5 w-3.5"/>
+                                        </button>
+                                    </div>
                                     <div class="my-1 h-px bg-white/10"></div>
                                     <MenuItem label=t("player.load_file").to_string() active=Signal::derive(|| false) on_click=Callback::new({
                                         let id = session_id.clone();
@@ -829,6 +1025,58 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                             });
                                         }
                                     })/>
+                                    <Show when=move || jimaku_on.get()>
+                                        <MenuItem label=t("player.jimaku_search").to_string() active=Signal::derive(|| false) on_click=Callback::new(move |_| {
+                                            let Some((media, ep)) = jimaku_target else { return };
+                                            menu.set(Some("jimaku"));
+                                            if jimaku.get_untracked().is_some_and(|r| r.is_ok()) {
+                                                return;
+                                            }
+                                            jimaku.set(None);
+                                            leptos::task::spawn_local(async move {
+                                                let res = ipc::jimaku_search(media, ep).await;
+                                                jimaku.try_set(Some(res));
+                                            });
+                                        })/>
+                                    </Show>
+                                </div>
+                            </Show>
+                            <Show when=move || menu.get() == Some("jimaku")>
+                                <div class="absolute right-0 bottom-12 flex max-h-96 w-96 flex-col rounded-xl bg-[#18191b]/95 p-1.5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
+                                    <div class="flex items-center gap-2 px-3 py-2">
+                                        <button class="grid h-7 w-7 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white" aria-label=t("novel.back") on:click=move |_| menu.set(Some("subs"))>
+                                            <Icon name="left" class="h-4 w-4"/>
+                                        </button>
+                                        <span class="text-sm font-medium">{t("player.jimaku_title")}</span>
+                                    </div>
+                                    <div class="min-h-0 overflow-y-auto">
+                                        {
+                                            move || match jimaku.get() {
+                                                None => view! { <div class="flex items-center gap-2 px-3 py-3 text-sm text-white/60"><Spinner class="h-4 w-4"/>{t("player.jimaku_searching")}</div> }.into_any(),
+                                                Some(Err(e)) => view! { <p class="px-3 py-3 text-sm text-white/70">{e}</p> }.into_any(),
+                                                Some(Ok(files)) if files.is_empty() => view! { <p class="px-3 py-3 text-sm text-white/60">{t("player.jimaku_none")}</p> }.into_any(),
+                                                Some(Ok(files)) => files.into_iter().map(|f| {
+                                                    let id = jimaku_session.get_value();
+                                                    let (url, name) = (f.url.clone(), f.name.clone());
+                                                    view! {
+                                                        <button class="flex w-full flex-col rounded-lg px-3 py-2 text-left hover:bg-white/10" title=f.name.clone() on:click=move |_| {
+                                                            let (id, url, name) = (id.clone(), url.clone(), name.clone());
+                                                            menu.set(None);
+                                                            leptos::task::spawn_local(async move {
+                                                                match ipc::jimaku_load(&id, &url, &name).await {
+                                                                    Ok(tr) => choose_track(Some(tr.id)),
+                                                                    Err(e) => toast.error(e),
+                                                                }
+                                                            });
+                                                        }>
+                                                            <span class="truncate text-sm text-white/90">{f.name.clone()}</span>
+                                                            <span class="truncate text-xs text-white/45">{format!("{} · {} KB", f.entry, f.size.div_ceil(1024))}</span>
+                                                        </button>
+                                                    }
+                                                }).collect_view().into_any(),
+                                            }
+                                        }
+                                    </div>
                                 </div>
                             </Show>
                         </div>
@@ -854,6 +1102,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </div>
                         </Show>
 
+                        {pip.then(|| view! {
+                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.pip") aria-label=t("player.pip") on:click=move |_| toggle_pip()>
+                                <Icon name="pip" class="h-5 w-5"/>
+                            </button>
+                        })}
                         <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.fullscreen_key") aria-label=t("novel.fullscreen") on:click=move |_| toggle_fullscreen()>
                             {move || if fullscreen.get() { view! { <Icon name="minimize" class="h-5 w-5"/> } } else { view! { <Icon name="fullscreen" class="h-5 w-5"/> } }}
                         </button>

@@ -265,3 +265,11 @@ pub fn is_video_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     VIDEO_EXT.iter().any(|e| n.ends_with(&format!(".{e}")))
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JimakuFile {
+    pub entry: String,
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+}
