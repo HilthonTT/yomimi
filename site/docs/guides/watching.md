@@ -15,6 +15,8 @@ To find streams you need a torrent site (see [Torrent sites](#torrent-sites)), a
 2. Click an episode. yomimi searches your torrent sites and asks your extensions for that episode, then lists what it found: magnet links, `.torrent` files or direct links, with seeders, size and resolution when the source provides them.
 3. Click **Play best release** to start the top result, or **Play** next to any result.
 
+![Opening an episode, finding streams and playing the best release](/media/screenshots/howto-watch.gif)
+
 Results are ranked in this order:
 
 1. Releases with no seeders go last.
@@ -30,6 +32,12 @@ Releases from your **Avoided groups** are hidden. Autoplay and auto-downloads us
 - **Download with** your debrid service, if you set one up.
 
 If the episode is in your [local library](./local-files), you can play the file from disk instead. **Local file** plays any video file you pick.
+
+With TorBox or Premiumize set up as your [debrid service](#torrent-clients-and-debrid), results that the service already has are marked **Cached**. They start right away instead of waiting for the service to download them.
+
+### Filler episodes {#filler}
+
+Episodes that MyAnimeList marks as filler or recap get a **Filler** or **Recap** tag in the episode list. Turn on **Settings → Playback → Skip filler episodes** and **Next episode** jumps over filler, with a short message saying how many episodes it skipped.
 
 ## Torrent sites {#torrent-sites}
 
@@ -75,8 +83,29 @@ Your position is saved every few seconds, and the episode resumes there next tim
 ### Subtitles and audio
 
 - The **Subtitles** menu lists the subtitle tracks in the file, **Off**, and **Load file…** to add your own `.ass`, `.ssa`, `.srt` or `.vtt` file. Press <kbd>S</kbd> to cycle through tracks.
+- **Timing** in the same menu moves subtitles earlier or later in steps of 0.1 seconds, for subtitles that don't line up with the video. <kbd>Z</kbd> and <kbd>X</kbd> do the same from the keyboard. Click the value to reset it.
 - ASS and SSA subtitles are rendered with their original styling and the fonts embedded in the video, using JASSUB.
 - The **Audio** menu switches between the audio tracks in the file, for example Japanese and English.
+
+![Changing the subtitle track, the subtitle timing and the playback speed](/media/screenshots/howto-player.gif)
+
+### Japanese subtitles from Jimaku {#jimaku}
+
+[Jimaku](https://jimaku.cc) collects Japanese subtitles for anime. To search it from the player:
+
+1. Make a free account on jimaku.cc and copy the API key from your account page.
+2. Paste it in **Settings → Playback → Jimaku** and click **Save**.
+3. In the player, open the **Subtitles** menu and choose **Search Jimaku…**. yomimi lists the subtitle files for this episode. Click one to load it.
+
+### Speed, screenshots and picture-in-picture
+
+- The speed button (**1×**) sets the playback speed from 0.25× to 2×. <kbd>&lt;</kbd> and <kbd>&gt;</kbd> step through the speeds.
+- The camera button, or <kbd>C</kbd>, saves the current frame as a PNG in the **Screenshots** folder inside your downloads folder.
+- The picture-in-picture button, or <kbd>P</kbd>, keeps the video playing in a small window on top of other apps. It only shows when your system supports it.
+
+### Gamepad
+
+A connected gamepad controls the player: **A** or **Start** plays and pauses, **B** goes back, **X** cycles subtitles, **Y** toggles fullscreen, the shoulder buttons seek 30 seconds, the d-pad seeks 5 seconds and changes the volume, and the right trigger starts the next episode.
 
 ### Skip intro and outro
 
@@ -105,9 +134,11 @@ For MPC-HC, turn on **Options → Player → Web Interface** in MPC-HC and enter
 You don't have to download torrents inside yomimi.
 
 - **Torrent client:** in **Settings → Playback → Torrent client**, choose qBittorrent or Transmission and enter its web interface address and login. Turn on the Web UI in qBittorrent, or remote access in Transmission, first. yomimi only shows torrents in its **Category** (`yomimi` by default). **Test connection** checks the settings.
-- **Debrid:** a debrid service (Real-Debrid, TorBox or AllDebrid) downloads torrents on its own servers and gives yomimi a direct link, so nothing is uploaded from your connection. It needs a paid account. Paste your API key in **Settings → Playback → Debrid**; it's kept in your system keychain. With **Stream torrents through it** on, magnet links play through the service.
+- **Debrid:** a debrid service (Real-Debrid, TorBox, AllDebrid, Premiumize or Debrid-Link) downloads torrents on its own servers and gives yomimi a direct link, so nothing is uploaded from your connection. It needs a paid account. Paste your API key in **Settings → Playback → Debrid**; it's kept in your system keychain. With **Stream torrents through it** on, magnet links play through the service.
 
-Both get their own tab on the **Downloads** page. See the [settings reference](./settings#playback) for every option.
+Both get their own tab on the **Downloads** page. On the debrid tab, finished torrents have a **Play** button. A torrent with several episodes opens its file list so you can pick one. See the [settings reference](./settings#playback) for every option.
+
+![Connecting a debrid service and playing a finished torrent from the Downloads page](/media/screenshots/howto-debrid.gif)
 
 ## Watch parties
 

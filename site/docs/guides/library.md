@@ -13,6 +13,8 @@ The library is your list of anime and manga, with a status and progress for each
 - Starting to read or watch a title also adds it to the library.
 - To remove a title, open the status menu on its details page and choose **Remove from library**.
 
+![Searching for a title with Ctrl K, adding it to the library, setting its status and progress](/media/screenshots/howto-add.gif)
+
 ## Status and progress
 
 Once a title is in your library, its details page shows a status menu and a progress counter.
@@ -43,6 +45,25 @@ Progress only moves forward this way. Reading an older chapter again doesn't low
 
 Each cover shows your progress under the title, like `Ep 9 / 24`, and a bar along its bottom edge.
 
+![Filtering the Library by status and by a custom list, then opening Stats](/media/screenshots/howto-library.gif)
+
+### Custom lists {#custom-lists}
+
+When you're logged in to AniList, your AniList custom lists appear under the status chips, with how many titles each one holds. Click a list to show only its titles, and click it again to show everything.
+
+To put a title on a custom list, open its details page and click **Lists** next to the status menu, then tick the lists you want. The button shows up once the title is on your AniList list, and the change goes straight to AniList.
+
+### Stats {#stats}
+
+Click **Stats** at the top of the Library page to see:
+
+- how many titles you have, how many episodes you've watched and chapters you've read,
+- roughly how long you've spent watching, from each show's episode length,
+- your mean score and how your scores are spread from 1 to 10,
+- how your titles are split by status, and your most common genres and formats.
+
+Stats come from your library in yomimi, so they work without an AniList account.
+
 ## Syncing with AniList
 
 To connect your account, follow [Connect AniList](../getting-started#connect-anilist).
@@ -59,6 +80,10 @@ When you're logged in:
 ## Syncing with MyAnimeList
 
 yomimi can send the same changes to MyAnimeList, alongside AniList or on its own. It can also import your MyAnimeList list. See [MyAnimeList sync](./myanimelist).
+
+## Syncing with Kitsu
+
+yomimi can also send your changes to [Kitsu](./kitsu).
 
 ## Backups
 

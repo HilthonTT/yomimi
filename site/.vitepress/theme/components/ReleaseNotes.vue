@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
 import { REPO_URL, formatDate, loadReleases, renderMarkdown, state } from "../releases";
+import { useI18n } from "../i18n";
+
+const { t, locale } = useI18n();
 
 const props = withDefaults(defineProps<{ limit?: number }>(), { limit: 10 });
 
@@ -15,8 +18,8 @@ const releases = computed(() =>
       prerelease: r.prerelease,
       url: r.html_url,
       when,
-      date: formatDate(when),
-      body: r.body?.trim() ? renderMarkdown(r.body) : "<p>No notes for this release.</p>",
+      date: formatDate(when, locale.value),
+      body: r.body?.trim() ? renderMarkdown(r.body) : `<p>${t.value.notes.none}</p>`,
     };
   }),
 );
@@ -24,23 +27,22 @@ const releases = computed(() =>
 
 <template>
   <div class="notes" aria-live="polite">
-    <p v-if="state.status === 'idle' || state.status === 'loading'" class="empty">Loading release notes…</p>
+    <p v-if="state.status === 'idle' || state.status === 'loading'" class="empty">{{ t.notes.loading }}</p>
     <p v-else-if="state.status === 'error'" class="empty">
-      Release notes couldn't be loaded right now. You can read them on
-      <a :href="`${REPO_URL}/releases`">GitHub</a>.
+      {{ t.notes.errorBefore }}<a :href="`${REPO_URL}/releases`">{{ t.notes.errorLink }}</a>{{ t.notes.errorAfter }}
     </p>
-    <p v-else-if="!releases.length" class="empty">No releases yet.</p>
+    <p v-else-if="!releases.length" class="empty">{{ t.notes.empty }}</p>
     <template v-else>
       <details v-for="(r, i) in releases" :key="r.tag" class="release" :open="i === 0">
         <summary>
           <span class="tag">{{ r.tag }}</span>
           <span v-if="r.name" class="badge">{{ r.name }}</span>
-          <span v-if="r.prerelease" class="badge">Pre-release</span>
+          <span v-if="r.prerelease" class="badge">{{ t.notes.prerelease }}</span>
           <time v-if="r.date" :datetime="r.when">{{ r.date }}</time>
         </summary>
         <div class="body">
           <div v-html="r.body"></div>
-          <a class="no-icon" :href="r.url">View {{ r.tag }} on GitHub</a>
+          <a class="no-icon" :href="r.url">{{ t.notes.view(r.tag) }}</a>
         </div>
       </details>
     </template>

@@ -15,7 +15,7 @@ for (const file of ["mark.svg", "mark-flat.svg", "banner.png"]) {
 }
 
 const shots = join(repo, "docs", "screenshots");
-for (const file of readdirSync(shots).filter((f) => f.endsWith(".png"))) {
+for (const file of readdirSync(shots).filter((f) => f.endsWith(".png") || f.endsWith(".gif"))) {
   cpSync(join(shots, file), join(out, "screenshots", file));
 }
 

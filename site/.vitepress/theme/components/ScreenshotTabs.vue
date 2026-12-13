@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { withBase } from "vitepress";
 import { tabKeydown } from "./tabs";
+import { useI18n } from "../i18n";
 
-const shots = [
-  { id: "home", label: "Home", alt: "yomimi home screen with trending anime and Continue watching" },
-  { id: "player", label: "Player", alt: "The built-in player showing an episode with styled subtitles" },
-  { id: "details", label: "Anime details", alt: "An anime details page with the episode list" },
-  { id: "manga-details", label: "Manga details", alt: "A manga details page with the chapter list" },
-  { id: "reader", label: "Reader", alt: "The manga reader in paged mode" },
-  { id: "novel", label: "Novels", alt: "The novel reader showing a chapter of an EPUB book" },
-  { id: "search", label: "Search", alt: "The search palette with anime and manga results" },
-  { id: "library", label: "Library", alt: "The library filtered by list status" },
-  { id: "settings", label: "Settings", alt: "The Settings page" },
-];
+const { t } = useI18n();
+
+const ids = ["home", "player", "details", "manga-details", "reader", "novel", "search", "library", "settings"];
+
+const shots = computed(() => ids.map((id) => ({ id, ...t.value.shots.items[id] })));
 
 const active = ref(0);
 const loading = ref(false);
@@ -22,7 +17,7 @@ function select(i: number) {
   if (i === active.value) return;
   loading.value = true;
   const img = new Image();
-  img.src = withBase(`/media/screenshots/${shots[i].id}.png`);
+  img.src = withBase(`/media/screenshots/${ids[i]}.png`);
   img
     .decode()
     .catch(() => {})
@@ -35,7 +30,7 @@ function select(i: number) {
 
 <template>
   <div class="shots">
-    <div class="yb-tabs" role="tablist" aria-label="Screenshots">
+    <div class="yb-tabs" role="tablist" :aria-label="t.shots.label">
       <button
         v-for="(s, i) in shots"
         :id="`shot-tab-${s.id}`"

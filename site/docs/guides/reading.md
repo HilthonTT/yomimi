@@ -72,6 +72,17 @@ In paged and double-page modes:
 - While zoomed in, drag the page or use the mouse wheel to pan.
 - <kbd>Esc</kbd> resets the zoom before it does anything else.
 
+## Page colours {#page-colours}
+
+The reader's settings menu has two controls for reading in the dark:
+
+- **Brightness** dims the pages, down to 30%.
+- **Colors** shows pages as **Normal**, **Sepia**, **Gray** or **Invert**. Invert turns white pages black and keeps colour pages' hues close to the original.
+
+Like the layout, these are remembered for each title.
+
+![Opening a chapter and changing the page brightness and colours](/media/screenshots/howto-reader.gif)
+
 ## Auto-scroll
 
 In long-strip mode, press <kbd>P</kbd> or click **Auto-scroll** in the bottom bar to scroll on its own. Adjust the speed from 1 to 10 with <kbd>+</kbd> and <kbd>−</kbd> or the buttons next to it. Scrolling with the mouse wheel, clicking the page or using the scroll keys stops it.

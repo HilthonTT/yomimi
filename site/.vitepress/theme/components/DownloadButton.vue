@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { withBase } from "vitepress";
 import { OS_LABEL, PRIMARY, detectOs, findAsset, loadReleases, state, type Os } from "../releases";
+import { useI18n } from "../i18n";
+
+const { t, href: localHref } = useI18n();
 
 const os = ref<Os | null>(null);
 
@@ -11,8 +13,8 @@ onMounted(() => {
 });
 
 const asset = computed(() => (os.value ? findAsset(state.latest, PRIMARY[os.value]) : null));
-const href = computed(() => asset.value?.browser_download_url || withBase("/download"));
-const label = computed(() => (os.value ? `Download for ${OS_LABEL[os.value]}` : "Download"));
+const href = computed(() => asset.value?.browser_download_url || localHref("/download"));
+const label = computed(() => (os.value ? t.value.download.forOs(OS_LABEL[os.value]) : t.value.download.label));
 </script>
 
 <template>

@@ -4,6 +4,119 @@ const repo = "https://github.com/HilthonTT/yomimi";
 const base = "/yomimi/";
 const siteUrl = "https://hilthontt.github.io/yomimi/";
 
+type Labels = Record<string, string>;
+
+const EN: Labels = {
+  docs: "Docs",
+  download: "Download",
+  faq: "FAQ",
+  changelog: "Changelog",
+  gettingStarted: "Getting started",
+  install: "Install and set up",
+  guides: "Guides",
+  library: "Library and AniList sync",
+  myanimelist: "MyAnimeList sync",
+  kitsu: "Kitsu sync",
+  reading: "Reading manga",
+  novels: "Reading novels",
+  watching: "Watching anime",
+  extensions: "Extensions",
+  writingExtensions: "Writing extensions",
+  localFiles: "Local files",
+  downloads: "Downloads and storage",
+  history: "History",
+  remote: "Remote access and OPDS",
+  settings: "Settings reference",
+  shortcuts: "Keyboard shortcuts",
+  help: "Help",
+  troubleshooting: "Troubleshooting",
+  project: "Project",
+  disclaimer: "Disclaimer",
+};
+
+const FR: Labels = {
+  docs: "Documentation",
+  download: "Télécharger",
+  faq: "FAQ",
+  changelog: "Journal des modifications",
+  gettingStarted: "Premiers pas",
+  install: "Installer et configurer",
+  guides: "Guides",
+  library: "Bibliothèque et synchronisation AniList",
+  myanimelist: "Synchronisation MyAnimeList",
+  kitsu: "Synchronisation Kitsu",
+  reading: "Lire des mangas",
+  novels: "Lire des romans",
+  watching: "Regarder des animés",
+  extensions: "Extensions",
+  writingExtensions: "Écrire des extensions",
+  localFiles: "Fichiers locaux",
+  downloads: "Téléchargements et stockage",
+  history: "Historique",
+  remote: "Accès à distance et OPDS",
+  settings: "Référence des réglages",
+  shortcuts: "Raccourcis clavier",
+  help: "Aide",
+  troubleshooting: "Dépannage",
+  project: "Projet",
+  disclaimer: "Avertissement",
+};
+
+function nav(prefix: string, l: Labels = EN) {
+  return [
+    { text: l.docs, link: `${prefix}/docs/getting-started`, activeMatch: `^${prefix}/docs/(getting-started|guides/)` },
+    { text: l.download, link: `${prefix}/download` },
+    { text: l.faq, link: `${prefix}/docs/faq` },
+    { text: l.changelog, link: `${prefix}/changelog` },
+  ];
+}
+
+function sidebar(prefix: string, l: Labels) {
+  const g = (page: string) => `${prefix}/docs/guides/${page}`;
+  return [
+    {
+      text: l.gettingStarted,
+      items: [
+        { text: l.download, link: `${prefix}/download` },
+        { text: l.install, link: `${prefix}/docs/getting-started` },
+      ],
+    },
+    {
+      text: l.guides,
+      items: [
+        { text: l.library, link: g("library") },
+        { text: l.myanimelist, link: g("myanimelist") },
+        { text: l.kitsu, link: g("kitsu") },
+        { text: l.reading, link: g("reading") },
+        { text: l.novels, link: g("novels") },
+        { text: l.watching, link: g("watching") },
+        { text: l.extensions, link: g("extensions") },
+        { text: l.writingExtensions, link: g("writing-extensions") },
+        { text: l.localFiles, link: g("local-files") },
+        { text: l.downloads, link: g("downloads") },
+        { text: l.history, link: g("history") },
+        { text: l.remote, link: g("remote") },
+        { text: l.settings, link: g("settings") },
+        { text: l.shortcuts, link: g("shortcuts") },
+      ],
+    },
+    {
+      text: l.help,
+      items: [
+        { text: l.troubleshooting, link: `${prefix}/docs/troubleshooting` },
+        { text: l.faq, link: `${prefix}/docs/faq` },
+      ],
+    },
+    {
+      text: l.project,
+      items: [
+        { text: l.changelog, link: `${prefix}/changelog` },
+        { text: l.disclaimer, link: `${prefix}/docs/disclaimer` },
+      ],
+    },
+  ];
+}
+
 export default defineConfig({
   lang: "en",
   title: "yomimi",
@@ -26,83 +139,83 @@ export default defineConfig({
 
   sitemap: { hostname: siteUrl },
 
+  locales: {
+    root: {
+      label: "English",
+      lang: "en",
+      themeConfig: {
+        nav: nav(""),
+        sidebar: { "/": sidebar("", EN) },
+        outline: { level: [2, 3], label: "On this page" },
+        editLink: { pattern: `${repo}/edit/main/site/:path`, text: "Edit this page on GitHub" },
+        lastUpdated: { text: "Last updated", formatOptions: { dateStyle: "medium" } },
+        footer: {
+          message:
+            'yomimi hosts no content and is not affiliated with AniList or AniSkip. Released under the <a href="https://github.com/HilthonTT/yomimi/blob/main/LICENSE">MIT License</a>.',
+        },
+        docFooter: { prev: "Previous", next: "Next" },
+      },
+    },
+    fr: {
+      label: "Français",
+      lang: "fr",
+      link: "/fr/",
+      titleTemplate: ":title · yomimi",
+      description:
+        "Une application de bureau pour Windows, macOS et Linux pour lire des mangas et regarder des animés, synchronisée avec AniList. MangaDex est intégré via son API officielle, et les autres sites passent par des extensions Lua.",
+      themeConfig: {
+        nav: nav("/fr", FR),
+        sidebar: { "/fr/": sidebar("/fr", FR) },
+        outline: { level: [2, 3], label: "Sur cette page" },
+        editLink: { pattern: `${repo}/edit/main/site/:path`, text: "Modifier cette page sur GitHub" },
+        lastUpdated: { text: "Dernière mise à jour", formatOptions: { dateStyle: "medium" } },
+        footer: {
+          message:
+            'yomimi n’héberge aucun contenu et n’est affilié ni à AniList ni à AniSkip. Publié sous <a href="https://github.com/HilthonTT/yomimi/blob/main/LICENSE">licence MIT</a>.',
+        },
+        docFooter: { prev: "Précédent", next: "Suivant" },
+        darkModeSwitchLabel: "Apparence",
+        lightModeSwitchTitle: "Passer en thème clair",
+        darkModeSwitchTitle: "Passer en thème sombre",
+        sidebarMenuLabel: "Menu",
+        returnToTopLabel: "Retour en haut",
+        langMenuLabel: "Changer de langue",
+        skipToContentLabel: "Aller au contenu",
+        notFound: {
+          title: "PAGE INTROUVABLE",
+          quote: "Cette page n’existe pas ou a été déplacée.",
+          linkLabel: "Aller à l’accueil",
+          linkText: "Retour à l’accueil",
+        },
+      },
+    },
+  },
+
   themeConfig: {
     logo: { src: "/media/brand/mark-flat.svg", alt: "" },
     siteTitle: "yomimi",
 
-    nav: [
-      { text: "Docs", link: "/docs/getting-started", activeMatch: "^/docs/(getting-started|guides/)" },
-      { text: "Download", link: "/download" },
-      { text: "FAQ", link: "/docs/faq" },
-      { text: "Changelog", link: "/changelog" },
-    ],
-
-    sidebar: {
-      "/": [
-        {
-          text: "Getting started",
-          items: [
-            { text: "Download", link: "/download" },
-            { text: "Install and set up", link: "/docs/getting-started" },
-          ],
+    search: {
+      provider: "local",
+      options: {
+        locales: {
+          fr: {
+            translations: {
+              button: { buttonText: "Rechercher", buttonAriaLabel: "Rechercher" },
+              modal: {
+                displayDetails: "Afficher la liste détaillée",
+                resetButtonTitle: "Effacer la recherche",
+                backButtonTitle: "Fermer la recherche",
+                noResultsText: "Aucun résultat pour",
+                footer: { selectText: "choisir", navigateText: "naviguer", closeText: "fermer" },
+              },
+            },
+          },
         },
-        {
-          text: "Guides",
-          items: [
-            { text: "Library and AniList sync", link: "/docs/guides/library" },
-            { text: "MyAnimeList sync", link: "/docs/guides/myanimelist" },
-            { text: "Reading manga", link: "/docs/guides/reading" },
-            { text: "Reading novels", link: "/docs/guides/novels" },
-            { text: "Watching anime", link: "/docs/guides/watching" },
-            { text: "Extensions", link: "/docs/guides/extensions" },
-            { text: "Writing extensions", link: "/docs/guides/writing-extensions" },
-            { text: "Local files", link: "/docs/guides/local-files" },
-            { text: "Downloads and storage", link: "/docs/guides/downloads" },
-            { text: "History", link: "/docs/guides/history" },
-            { text: "Remote access and OPDS", link: "/docs/guides/remote" },
-            { text: "Settings reference", link: "/docs/guides/settings" },
-            { text: "Keyboard shortcuts", link: "/docs/guides/shortcuts" },
-          ],
-        },
-        {
-          text: "Help",
-          items: [
-            { text: "Troubleshooting", link: "/docs/troubleshooting" },
-            { text: "FAQ", link: "/docs/faq" },
-          ],
-        },
-        {
-          text: "Project",
-          items: [
-            { text: "Changelog", link: "/changelog" },
-            { text: "Disclaimer", link: "/docs/disclaimer" },
-          ],
-        },
-      ],
-    },
-
-    outline: { level: [2, 3], label: "On this page" },
-
-    search: { provider: "local" },
-
-    editLink: {
-      pattern: `${repo}/edit/main/site/:path`,
-      text: "Edit this page on GitHub",
-    },
-
-    lastUpdated: {
-      text: "Last updated",
-      formatOptions: { dateStyle: "medium" },
+      },
     },
 
     socialLinks: [{ icon: "github", link: repo, ariaLabel: "yomimi on GitHub" }],
-
-    footer: {
-      message:
-        'yomimi hosts no content and is not affiliated with AniList or AniSkip. Released under the <a href="https://github.com/HilthonTT/yomimi/blob/main/LICENSE">MIT License</a>.',
-    },
-
-    docFooter: { prev: "Previous", next: "Next" },
     externalLinkIcon: true,
   },
 });

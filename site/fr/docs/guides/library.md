@@ -1,0 +1,90 @@
+---
+title: Bibliothèque et synchronisation AniList
+description: Fonctionnement de la bibliothèque yomimi, suivi de la progression et synchronisation avec AniList.
+---
+
+# Bibliothèque et synchronisation AniList {#library-and-anilist-sync}
+
+La bibliothèque est votre liste d'animés et de mangas, avec un statut et une progression pour chaque titre. Elle est stockée dans une base de données locale, donc elle fonctionne avec ou sans compte AniList. Quand vous êtes connecté, elle reste synchronisée avec vos listes AniList.
+
+## Ajouter et retirer des titres {#adding-and-removing-titles}
+
+- Sur la page de détails d'un titre, cliquez sur **Ajouter à la bibliothèque**. Le titre est ajouté avec le statut **À voir / à lire**.
+- Commencer à lire ou à regarder un titre l'ajoute aussi à la bibliothèque.
+- Pour retirer un titre, ouvrez le menu de statut sur sa page de détails et choisissez **Retirer de la bibliothèque**.
+
+![Recherche d'un titre avec Ctrl K, ajout à la bibliothèque, choix du statut et de la progression](/media/screenshots/howto-add-fr.gif)
+
+## Statut et progression {#status-and-progress}
+
+Une fois un titre dans votre bibliothèque, sa page de détails affiche un menu de statut et un compteur de progression.
+
+| Statut | Signification |
+| --- | --- |
+| En cours de visionnage / En cours de lecture | Vous êtes en train de le suivre |
+| À voir / à lire | Vous voulez le commencer |
+| Terminé | Vous l'avez fini |
+| En pause | Mis de côté |
+| Abandonné | Vous avez arrêté |
+| En revisionnage / En relecture | Vous le reprenez depuis le début |
+
+Utilisez les boutons **−** et **+** à côté du statut pour changer la progression d'un épisode ou d'un chapitre. Le compteur affiche le total quand il est connu, par exemple `Ep 5 / 12`.
+
+La progression avance aussi toute seule :
+
+- **Mangas :** un chapitre compte comme lu quand vous atteignez sa dernière page.
+- **Animés :** un épisode compte comme vu une fois que vous en avez regardé 85 %.
+
+La progression ne fait qu'avancer de cette façon. Relire un chapitre plus ancien ne la fait pas baisser. Pour revenir en arrière, utilisez **−**, ou sélectionnez des chapitres et choisissez **Marquer comme non lu** (voir [Sélectionner des chapitres](./reading#selecting-chapters)).
+
+## La page Bibliothèque {#the-library-page}
+
+**Bibliothèque** dans la barre latérale affiche tous les titres de votre bibliothèque. Utilisez les onglets **Tout**, **Anime** et **Manga** pour filtrer par type, et les pastilles en dessous pour filtrer par statut. Chaque pastille indique combien de titres ont ce statut.
+
+![La page Bibliothèque avec les pastilles de statut et les couvertures qui montrent la progression](../../../docs/guides/images/library.jpg)
+
+Chaque couverture affiche votre progression sous le titre, comme `Ep 9 / 24`, et une barre le long de son bord inférieur.
+
+![Filtrage de la Bibliothèque par statut et par liste personnalisée, puis ouverture des Statistiques](/media/screenshots/howto-library-fr.gif)
+
+### Listes personnalisées {#custom-lists}
+
+Quand vous êtes connecté à AniList, vos listes personnalisées AniList apparaissent sous les pastilles de statut, avec le nombre de titres de chacune. Cliquez sur une liste pour n'afficher que ses titres, et cliquez à nouveau dessus pour tout afficher.
+
+Pour mettre un titre dans une liste personnalisée, ouvrez sa page de détails et cliquez sur **Listes** à côté du menu de statut, puis cochez les listes voulues. Le bouton apparaît une fois que le titre est dans votre liste AniList, et le changement part directement vers AniList.
+
+### Statistiques {#stats}
+
+Cliquez sur **Statistiques** en haut de la page Bibliothèque pour voir :
+
+- combien de titres vous avez, combien d'épisodes vous avez regardés et de chapitres vous avez lus,
+- à peu près combien de temps vous avez passé à regarder, d'après la durée des épisodes de chaque série,
+- votre note moyenne et la répartition de vos notes de 1 à 10,
+- la répartition de vos titres par statut, et vos genres et formats les plus fréquents.
+
+Les statistiques proviennent de votre bibliothèque dans yomimi, donc elles fonctionnent sans compte AniList.
+
+## Synchroniser avec AniList {#syncing-with-anilist}
+
+Pour connecter votre compte, suivez [Connecter AniList](../getting-started#connect-anilist).
+
+Quand vous êtes connecté :
+
+- Vos listes AniList sont récupérées à la connexion et à chaque démarrage de yomimi.
+- Les changements faits dans yomimi sont d'abord enregistrés localement, puis envoyés à AniList en arrière-plan selon l'**Intervalle de synchronisation** (1, 5, 15, 30 ou 60 minutes ; 5 par défaut) et quand vous fermez l'application.
+- Les changements faits hors ligne attendent la prochaine synchronisation réussie.
+- Un titre dont les changements ne sont pas encore arrivés sur AniList affiche **● pas encore synchronisé** sur sa page de détails.
+
+**Paramètres → AniList** affiche votre compte, le nombre de changements en attente de synchronisation, un bouton **Synchroniser** qui envoie et récupère immédiatement, et **Se déconnecter**.
+
+## Synchroniser avec MyAnimeList {#syncing-with-myanimelist}
+
+yomimi peut envoyer les mêmes changements à MyAnimeList, en plus d'AniList ou seul. Il peut aussi importer votre liste MyAnimeList. Voir [Synchronisation MyAnimeList](./myanimelist).
+
+## Synchroniser avec Kitsu {#syncing-with-kitsu}
+
+yomimi peut aussi envoyer vos changements à [Kitsu](./kitsu).
+
+## Sauvegardes {#backups}
+
+**Paramètres → Données → Sauvegarde** exporte votre bibliothèque, votre progression, les liens vers les sources et vos réglages dans un fichier JSON, et permet de les réimporter. Le jeton AniList n'est pas inclus dans l'export. Voir la [référence des paramètres](./settings#data).

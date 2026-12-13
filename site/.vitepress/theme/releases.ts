@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import type { Lang } from "./i18n";
 
 export const REPO = "HilthonTT/yomimi";
 export const REPO_URL = `https://github.com/${REPO}`;
@@ -110,17 +111,20 @@ export function sumsFile(release: Release | null): Asset | null {
   return release?.assets.find((a) => SUMS.test(a.name)) || null;
 }
 
-export function formatDate(iso: string | null | undefined): string {
+export function formatDate(iso: string | null | undefined, lang: Lang = "en"): string {
   if (!iso) return "";
   const d = new Date(iso);
   return isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" });
+    : d.toLocaleDateString(lang, { year: "numeric", month: "long", day: "numeric" });
 }
 
-export function formatSize(bytes: number | undefined): string {
+export function formatSize(bytes: number | undefined, lang: Lang = "en"): string {
   if (!bytes) return "–";
   const mb = bytes / 1048576;
+  if (lang === "fr") {
+    return mb >= 1 ? `${mb.toFixed(1).replace(".", ",")}\u00a0Mo` : `${Math.ceil(bytes / 1024)}\u00a0Ko`;
+  }
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
 }
 

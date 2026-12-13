@@ -15,6 +15,9 @@ import {
   sumsFile,
   type Os,
 } from "../releases";
+import { useI18n } from "../i18n";
+
+const { t, locale } = useI18n();
 
 const os = ref<Os | null>(null);
 
@@ -23,10 +26,10 @@ onMounted(() => {
   loadReleases();
 });
 
-const cards: { os: Os; requirement: string; primary: string; alts: string[] }[] = [
-  { os: "windows", requirement: "Windows 10 or 11, 64-bit", primary: "windows-exe", alts: ["windows-msi"] },
-  { os: "mac", requirement: "macOS 11 or later, Apple Silicon or Intel", primary: "mac-arm", alts: ["mac-intel"] },
-  { os: "linux", requirement: "x86_64. AppImage, Debian/Ubuntu or Fedora/openSUSE", primary: "linux-appimage", alts: ["linux-deb", "linux-rpm"] },
+const cards: { os: Os; primary: string; alts: string[] }[] = [
+  { os: "windows", primary: "windows-exe", alts: ["windows-msi"] },
+  { os: "mac", primary: "mac-arm", alts: ["mac-intel"] },
+  { os: "linux", primary: "linux-appimage", alts: ["linux-deb", "linux-rpm"] },
 ];
 
 const ordered = computed(() => {
@@ -41,7 +44,7 @@ function href(key: string) {
 }
 
 function label(key: string) {
-  return PACKAGES.find((p) => p.key === key)?.label || key;
+  return t.value.picker.packages[key] || PACKAGES.find((p) => p.key === key)?.label || key;
 }
 
 const rows = computed(() =>
@@ -49,6 +52,7 @@ const rows = computed(() =>
     const asset = findAsset(latest.value, p.key);
     return {
       ...p,
+      label: label(p.key),
       osLabel: OS_LABEL[p.os],
       asset,
       sum: checksumFor(latest.value, asset),
@@ -58,14 +62,14 @@ const rows = computed(() =>
 );
 
 const sums = computed(() => sumsFile(latest.value));
-const date = computed(() => formatDate(latest.value?.published_at || latest.value?.created_at));
+const date = computed(() => formatDate(latest.value?.published_at || latest.value?.created_at, locale.value));
 
 const note = computed(() => {
   switch (state.status) {
     case "empty":
-      return "The first release isn't out yet. Until then you can build yomimi from source.";
+      return t.value.picker.empty;
     case "error":
-      return "GitHub couldn't be reached just now. The links below open the latest release page instead.";
+      return t.value.picker.error;
     default:
       return "";
   }
@@ -76,15 +80,15 @@ const note = computed(() => {
   <div class="picker">
     <p class="meta" aria-live="polite">
       <template v-if="latest">
-        Latest release
+        {{ t.picker.latest }}
         <a class="no-icon" :href="latest.html_url">{{ latest.tag_name }}</a>
-        <template v-if="date">, published {{ date }}</template>
+        <template v-if="date">{{ t.picker.published(date) }}</template>
         <template v-if="sums">
           · <a class="no-icon" :href="sums.browser_download_url">{{ sums.name }}</a>
         </template>
       </template>
       <template v-else-if="note">{{ note }}</template>
-      <template v-else>Looking up the latest release…</template>
+      <template v-else>{{ t.picker.looking }}</template>
     </p>
 
     <div class="cards">
@@ -103,9 +107,9 @@ const note = computed(() => {
           <div>
             <div class="title">
               <h3>{{ OS_LABEL[c.os] }}</h3>
-              <span v-if="c.os === os" class="badge">Your system</span>
+              <span v-if="c.os === os" class="badge">{{ t.picker.yourSystem }}</span>
             </div>
-            <p>{{ c.requirement }}</p>
+            <p>{{ t.picker.requirements[c.os] }}</p>
           </div>
         </div>
         <div class="get">
@@ -124,14 +128,14 @@ const note = computed(() => {
 
     <div class="table-wrap">
       <table>
-        <caption>All files in the latest release</caption>
+        <caption>{{ t.picker.caption }}</caption>
         <thead>
           <tr>
-            <th scope="col">Platform</th>
-            <th scope="col">Package</th>
-            <th scope="col">File</th>
-            <th scope="col">Size</th>
-            <th scope="col">SHA-256</th>
+            <th scope="col">{{ t.picker.platform }}</th>
+            <th scope="col">{{ t.picker.package }}</th>
+            <th scope="col">{{ t.picker.file }}</th>
+            <th scope="col">{{ t.picker.size }}</th>
+            <th scope="col">{{ t.picker.sha }}</th>
           </tr>
         </thead>
         <tbody>
@@ -140,12 +144,12 @@ const note = computed(() => {
             <td>{{ r.label }}</td>
             <td class="file">
               <a v-if="r.asset" class="no-icon" :href="r.asset.browser_download_url">{{ r.asset.name }}</a>
-              <a v-else-if="latest" class="no-icon" :href="latest.html_url">Not in this release</a>
-              <a v-else class="no-icon" :href="LATEST_URL">Latest release</a>
+              <a v-else-if="latest" class="no-icon" :href="latest.html_url">{{ t.picker.notInRelease }}</a>
+              <a v-else class="no-icon" :href="LATEST_URL">{{ t.picker.latestLink }}</a>
             </td>
-            <td class="num">{{ formatSize(r.asset?.size) }}</td>
+            <td class="num">{{ formatSize(r.asset?.size, locale) }}</td>
             <td>
-              <a v-if="r.sum" class="no-icon" :href="r.sum.browser_download_url" :aria-label="`SHA-256 checksum for ${r.asset?.name}`">.sha256</a>
+              <a v-if="r.sum" class="no-icon" :href="r.sum.browser_download_url" :aria-label="t.picker.checksumFor(r.asset?.name ?? '')">.sha256</a>
               <span v-else>–</span>
             </td>
           </tr>
@@ -154,8 +158,7 @@ const note = computed(() => {
     </div>
 
     <p class="fine">
-      Older versions and the source code are on the
-      <a class="no-icon" :href="`${REPO_URL}/releases`">GitHub releases page</a>.
+      {{ t.picker.fineBefore }}<a class="no-icon" :href="`${REPO_URL}/releases`">{{ t.picker.fineLink }}</a>{{ t.picker.fineAfter }}
     </p>
   </div>
 </template>

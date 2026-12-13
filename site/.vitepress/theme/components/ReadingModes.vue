@@ -1,41 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { tabKeydown } from "./tabs";
+import { useI18n } from "../i18n";
+
+const { t } = useI18n();
 
 type Mode = "paged" | "double" | "strip";
 
-const modes: { id: Mode; label: string; title: string; points: string[] }[] = [
-  {
-    id: "paged",
-    label: "Paged",
-    title: "One page at a time",
-    points: [
-      "Right-to-left or left-to-right, and the arrow keys follow the direction.",
-      "Double-click to zoom, then drag to pan. Ctrl and the mouse wheel zoom too.",
-      "Fit to height, fit to width or original size.",
-    ],
-  },
-  {
-    id: "double",
-    label: "Double page",
-    title: "Two pages side by side",
-    points: [
-      "Pages are paired in reading order, like a printed volume.",
-      "Wide pages are detected and shown on their own as a spread.",
-      "Works in both reading directions.",
-    ],
-  },
-  {
-    id: "strip",
-    label: "Long strip",
-    title: "One continuous scroll",
-    points: [
-      "Made for webtoons and vertical comics.",
-      "Auto-scroll with P, and adjust its speed with + and −.",
-      "Reopen a chapter and land on the exact scroll position.",
-    ],
-  },
-];
+const ids: Mode[] = ["paged", "double", "strip"];
+
+const modes = computed(() => ids.map((id) => ({ id, ...t.value.modes[id] })));
 
 const PAGES = 8;
 const WIDE = 3;
@@ -46,8 +20,8 @@ const rtl = ref(true);
 const step = ref(0);
 const scrolling = ref(false);
 
-const activeIndex = computed(() => modes.findIndex((m) => m.id === mode.value));
-const current = computed(() => modes[activeIndex.value]);
+const activeIndex = computed(() => ids.indexOf(mode.value));
+const current = computed(() => modes.value[activeIndex.value]);
 const total = computed(() => (mode.value === "double" ? groups.length : PAGES));
 
 watch(mode, () => {
@@ -62,10 +36,10 @@ const shown = computed(() => {
 });
 
 const position = computed(() => {
-  if (mode.value === "strip") return `${PAGES} pages`;
+  if (mode.value === "strip") return t.value.modes.pageCount(PAGES);
   const pages = mode.value === "paged" ? [step.value] : groups[step.value];
   const range = pages.length > 1 ? `${pages[0] + 1}–${pages[pages.length - 1] + 1}` : `${pages[0] + 1}`;
-  return `Page ${range} of ${PAGES}`;
+  return t.value.modes.pagePosition(range, PAGES, pages.length > 1);
 });
 
 function move(delta: number) {
@@ -81,7 +55,7 @@ function goRight() {
 }
 
 function selectMode(i: number) {
-  mode.value = modes[i].id;
+  mode.value = ids[i];
 }
 
 function onKey(e: KeyboardEvent) {
@@ -101,7 +75,7 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <div class="modes">
-    <div class="yb-tabs" role="tablist" aria-label="Reading modes">
+    <div class="yb-tabs" role="tablist" :aria-label="t.modes.tablistLabel">
       <button
         v-for="(m, i) in modes"
         :id="`mode-tab-${m.id}`"
@@ -119,7 +93,7 @@ function onKey(e: KeyboardEvent) {
     </div>
 
     <div id="mode-panel" class="panel" role="tabpanel" :aria-labelledby="`mode-tab-${mode}`">
-      <div class="stage" tabindex="0" :aria-label="`${current.label} preview. ${position}.`" @keydown="onKey">
+      <div class="stage" tabindex="0" :aria-label="t.modes.preview(current.label, position)" @keydown="onKey">
         <div class="toolbar">
           <span class="pos" aria-live="polite">{{ position }}</span>
           <div class="controls">
@@ -130,7 +104,7 @@ function onKey(e: KeyboardEvent) {
               :aria-pressed="rtl"
               @click="rtl = !rtl"
             >
-              {{ rtl ? "Right to left" : "Left to right" }}
+              {{ rtl ? t.modes.rtl : t.modes.ltr }}
             </button>
             <button
               v-else
@@ -139,13 +113,13 @@ function onKey(e: KeyboardEvent) {
               :aria-pressed="scrolling"
               @click="scrolling = !scrolling"
             >
-              {{ scrolling ? "Scrolling" : "Auto-scroll" }} <kbd>P</kbd>
+              {{ scrolling ? t.modes.scrolling : t.modes.autoScroll }} <kbd>P</kbd>
             </button>
           </div>
         </div>
 
         <div v-if="mode !== 'strip'" class="book" :class="mode">
-          <button type="button" class="turn" aria-label="Turn page left" @click="goLeft">
+          <button type="button" class="turn" :aria-label="t.modes.turnLeft" @click="goLeft">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
           </button>
           <div class="spread">
@@ -158,7 +132,7 @@ function onKey(e: KeyboardEvent) {
               <span class="num">{{ p + 1 }}</span>
             </div>
           </div>
-          <button type="button" class="turn" aria-label="Turn page right" @click="goRight">
+          <button type="button" class="turn" :aria-label="t.modes.turnRight" @click="goRight">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
           </button>
         </div>
@@ -172,9 +146,9 @@ function onKey(e: KeyboardEvent) {
         </div>
 
         <p v-if="mode !== 'strip'" class="hint">
-          {{ rtl ? "Reading right to left: the left arrow moves forward." : "Reading left to right: the right arrow moves forward." }}
+          {{ rtl ? t.modes.hintRtl : t.modes.hintLtr }}
         </p>
-        <p v-else class="hint">Press P or the button to start and stop auto-scroll.</p>
+        <p v-else class="hint">{{ t.modes.hintStrip }}</p>
       </div>
 
       <div class="text">
@@ -183,7 +157,7 @@ function onKey(e: KeyboardEvent) {
           <li v-for="p in current.points" :key="p">{{ p }}</li>
         </ul>
         <p class="more">
-          Switch layouts with <kbd>M</kbd> while reading. Each title remembers its own layout and direction.
+          {{ t.modes.switchBefore }}<kbd>M</kbd>{{ t.modes.switchAfter }}
         </p>
       </div>
     </div>

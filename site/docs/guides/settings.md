@@ -30,6 +30,10 @@ Sends the changes you make in yomimi to a MyAnimeList list. See [MyAnimeList syn
 
 When you're logged out, the card has **Log in with MyAnimeList** and a field for pasting the `yomimi://mal?code=…` address if the browser doesn't hand the login back. When you're logged in, it shows your name, how many changes are waiting, **Sync now**, **Log out**, **Import from MyAnimeList** and **Copy library to MyAnimeList**.
 
+### Kitsu
+
+Sends the changes you make in yomimi to Kitsu. Log in with your Kitsu email and password. When you're logged in, the card shows your name, how many changes are waiting, **Sync now**, **Log out** and **Copy your library to Kitsu**. See [Kitsu sync](./kitsu).
+
 ## Appearance
 
 | Option | Default | Description |
@@ -47,6 +51,7 @@ When you're logged out, the card has **Log in with MyAnimeList** and a field for
 | --- | --- | --- |
 | Preferred resolution | 1080p | Used to rank streams and for autoplay: 2160p, 1080p, 720p or 480p. |
 | Autoplay next episode | On | Starts the next episode when one ends. |
+| Skip filler episodes | Off | **Next episode** jumps over episodes marked as filler. See [Filler episodes](./watching#filler). |
 | Skip intros automatically | Off | Skips openings using AniSkip timestamps when they exist. |
 | Video encoder | Auto | Only used when a video has to be converted for playback. **Detect** finds the best encoder that works on this computer. See [Video conversion](./watching#video-conversion). |
 
@@ -90,11 +95,17 @@ A debrid service downloads torrents on its own servers and gives yomimi a direct
 
 | Option | Default | Description |
 | --- | --- | --- |
-| Service | None | None, Real-Debrid, TorBox or AllDebrid. |
+| Service | None | None, Real-Debrid, TorBox, AllDebrid, Premiumize or Debrid-Link. |
 | API key | | Get it from your service's account page. It's kept in your system keychain. **Remove key** forgets it. |
 | Stream torrents through it | On | Plays magnet links from the service instead of downloading them peer-to-peer. |
 | Use for auto-downloads | Off | Sends auto-downloads to the service. |
 | Wait for uncached torrents | 1.5 minutes | How long to wait before giving up when you press play: 30 seconds, 1.5, 5 or 15 minutes. |
+
+### Jimaku
+
+| Option | Default | Description |
+| --- | --- | --- |
+| API key | | Your key from jimaku.cc, used for **Search Jimaku…** in the player's subtitle menu. It's kept in your system keychain. **Remove key** forgets it. See [Japanese subtitles from Jimaku](./watching#jimaku). |
 
 ### Discord
 
@@ -131,6 +142,8 @@ The novel reader has its own text settings, changed from its **Aa** menu. See [R
 | Reading direction | Right to left | Right to left or Left to right. |
 | Auto-next chapter | On | At the end of a chapter, opens the next one after a 3-second countdown. |
 | Auto-scroll speed | 4 / 10 | Long strip only. Press <kbd>P</kbd> in the reader to start or stop. |
+
+Page brightness and colours are set from the reader's settings menu and kept per title. See [Page colours](./reading#page-colours).
 
 ## Downloads {#downloads}
 
@@ -199,6 +212,7 @@ When it's running, the card lists the addresses to open on the other device, and
 | Language | English | English, Français or 日本語. The interface reloads to apply it. |
 | Show adult content | Off | Shows adult titles and repository entries marked as adult. |
 | Offline mode | Off | Only downloaded chapters and local files, with no network requests. |
+| Close to tray | Off | Desktop app only. Closing the window keeps yomimi running in the system tray, so downloads and new-episode checks continue. Click the tray icon to bring the window back, or choose **Quit** from its menu. |
 
 ### Data
 

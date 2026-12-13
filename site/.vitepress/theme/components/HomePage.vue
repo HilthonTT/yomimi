@@ -5,6 +5,9 @@ import DownloadButton from "./DownloadButton.vue";
 import ReadingModes from "./ReadingModes.vue";
 import ScreenshotTabs from "./ScreenshotTabs.vue";
 import { REPO_URL, loadReleases, state } from "../releases";
+import { useI18n } from "../i18n";
+
+const { t, href } = useI18n();
 
 onMounted(loadReleases);
 
@@ -31,104 +34,32 @@ onBeforeUnmount(() => timer && clearInterval(timer));
 
 const version = computed(() => state.latest?.tag_name || "");
 
-const pillars = [
-  {
-    title: "AniList is the catalogue",
-    text: "Titles, covers, seasons and your lists come from AniList. Browse and search without an account, or log in to keep statuses and progress in sync.",
-    link: "/docs/guides/library",
-  },
-  {
-    title: "MangaDex built in, the rest is yours",
-    text: "yomimi includes a MangaDex source that uses its official API. Every other site comes through small Lua extensions that you write or install from a repository you choose.",
-    link: "/docs/guides/extensions",
-  },
-  {
-    title: "Everything stays on your computer",
-    text: "Your library, history, downloads and page cache live locally. Offline changes are queued and pushed to AniList when you're back online.",
-    link: "/docs/guides/downloads",
-  },
+const icons = [
+  "M2 5h8a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H2zM22 5h-8a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h8z",
+  "M4 4h16v12H4zM8 20h8M12 16v4",
+  "M3 7h18v10H3zM7 13h4M13 13h4",
+  "M13 2 3 14h9l-1 8 10-12h-9z",
+  "M12 3v12m0 0-4-4m4 4 4-4M4 21h16",
+  "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
 ];
 
-const features = [
-  {
-    icon: "M2 5h8a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H2zM22 5h-8a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h8z",
-    title: "A reader built for manga",
-    text: "Paged, double-page and long-strip layouts, right-to-left or left-to-right, with auto-scroll, auto-next and a chapter panel.",
-    link: "/docs/guides/reading",
-  },
-  {
-    icon: "M4 4h16v12H4zM8 20h8M12 16v4",
-    title: "Torrents that play while they download",
-    text: "Episodes start as soon as enough is downloaded. Direct links and local files work too, and seeding can be turned off.",
-    link: "/docs/guides/watching",
-  },
-  {
-    icon: "M3 7h18v10H3zM7 13h4M13 13h4",
-    title: "Styled subtitles",
-    text: "ASS/SSA subtitles keep their fonts and styling. Switch audio tracks, load your own subtitle file and skip intros with AniSkip.",
-    link: "/docs/guides/watching#subtitles-and-audio",
-  },
-  {
-    icon: "M13 2 3 14h9l-1 8 10-12h-9z",
-    title: "Plays what the webview can't",
-    text: "Videos the system can't decode are converted on the fly by a bundled ffmpeg, using a hardware encoder when one is available.",
-    link: "/docs/guides/watching#video-conversion",
-  },
-  {
-    icon: "M12 3v12m0 0-4-4m4 4 4-4M4 21h16",
-    title: "Offline reading",
-    text: "Select chapters and download them as CBZ files with ComicInfo.xml. A storage manager shows what each series takes up.",
-    link: "/docs/guides/downloads",
-  },
-  {
-    icon: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
-    title: "History and resume",
-    text: "Recently read and watched titles grouped by day. Long strips reopen at the exact scroll position you left.",
-    link: "/docs/guides/history",
-  },
-];
-
-const more = [
-  ["Local files", "Play and read folders on your own disk."],
-  ["Airing schedule", "A calendar of what airs from your list."],
-  ["Auto-download", "Rules that fetch new episodes as they air."],
-  ["External players", "Hand episodes to mpv, VLC or MPC-HC."],
-  ["Torrent clients", "Send torrents to qBittorrent or Transmission."],
-  ["Debrid services", "Real-Debrid, TorBox or AllDebrid."],
-  ["Remote access", "Use yomimi from a browser on your network."],
-  ["MyAnimeList sync", "Send your progress to MyAnimeList too."],
-  ["Novel reader", "EPUBs with themes, fonts and contents."],
-  ["OPDS catalog", "Read your library in KOReader and others."],
-  ["Watch parties", "Watch in sync with others on your network."],
-  ["DNS-over-HTTPS", "For sources and AniList on filtered networks."],
-];
-
-const steps = [
-  { title: "Install yomimi", text: "Pick the installer for your system. Builds are not code-signed yet, so the first launch needs one extra click.", link: "/docs/getting-started#install" },
-  { title: "Connect AniList", text: "Optional. Logging in syncs your lists and progress both ways.", link: "/docs/getting-started#connect-anilist" },
-  { title: "Add your sources", text: "Install Lua extensions from a file, a URL or a repository index.", link: "/docs/getting-started#add-sources" },
-  { title: "Read and watch", text: "Open any title, pick a source and start. Progress is saved as you go.", link: "/docs/guides/reading" },
-];
+const features = computed(() => t.value.features.map((f, i) => ({ ...f, icon: icons[i] })));
 </script>
 
 <template>
   <div class="home">
     <section class="hero">
       <div class="hero-text">
-        <p class="eyebrow">Desktop app for Windows, macOS and Linux</p>
-        <h1>Read manga and watch anime <span>in one app.</span></h1>
-        <p class="lead">
-          yomimi is an open-source client with AniList sync, a manga reader with three layouts and a player that
-          streams torrents while they download. It hosts no content. MangaDex is built in through its official API, and
-          other sites come through Lua extensions you add yourself.
-        </p>
+        <p class="eyebrow">{{ t.hero.eyebrow }}</p>
+        <h1>{{ t.hero.title }} <span>{{ t.hero.titleAccent }}</span></h1>
+        <p class="lead">{{ t.hero.lead }}</p>
         <div class="actions">
           <DownloadButton />
-          <a class="yb-btn yb-btn-alt" :href="withBase('/docs/getting-started')">Read the docs</a>
+          <a class="yb-btn yb-btn-alt" :href="href('/docs/getting-started')">{{ t.hero.docs }}</a>
         </div>
         <p class="fine">
-          <template v-if="version">{{ version }} · </template>MIT licensed ·
-          <a :href="REPO_URL">Source on GitHub</a>
+          <template v-if="version">{{ version }} · </template>{{ t.hero.license }} ·
+          <a :href="REPO_URL">{{ t.hero.source }}</a>
         </p>
       </div>
       <div
@@ -152,20 +83,20 @@ const steps = [
             <div class="yb-titlebar" aria-hidden="true"><i></i><i></i><i></i></div>
             <img
               :src="withBase('/media/screenshots/home.png')"
-              alt="yomimi home screen with trending anime and Continue watching"
+              :alt="t.hero.homeAlt"
               width="1440"
               height="900"
             />
           </figure>
         </div>
-        <div class="dots" role="group" aria-label="Hero image">
+        <div class="dots" role="group" :aria-label="t.hero.dotsLabel">
           <button
             v-for="(name, i) in slides"
             :key="name"
             type="button"
             :class="{ on: slide === i }"
             :aria-pressed="slide === i"
-            :aria-label="name === 'banner' ? 'Show the yomimi banner' : 'Show the app'"
+            :aria-label="name === 'banner' ? t.hero.showBanner : t.hero.showApp"
             @click="show(i)"
           ></button>
         </div>
@@ -173,10 +104,10 @@ const steps = [
     </section>
 
     <section class="section" aria-labelledby="how">
-      <h2 id="how">How it works</h2>
-      <p class="sub">Three parts, each with a clear job.</p>
+      <h2 id="how">{{ t.how.title }}</h2>
+      <p class="sub">{{ t.how.sub }}</p>
       <div class="pillars">
-        <a v-for="(p, i) in pillars" :key="p.title" class="pillar" :href="withBase(p.link)">
+        <a v-for="(p, i) in t.pillars" :key="p.title" class="pillar" :href="href(p.link)">
           <span class="index" aria-hidden="true">{{ i + 1 }}</span>
           <h3>{{ p.title }}</h3>
           <p>{{ p.text }}</p>
@@ -185,10 +116,10 @@ const steps = [
     </section>
 
     <section class="section" aria-labelledby="features">
-      <h2 id="features">What you get</h2>
-      <p class="sub">Your lists, your shows and your manga, without juggling a browser, a torrent client, a video player and a reader.</p>
+      <h2 id="features">{{ t.featuresSection.title }}</h2>
+      <p class="sub">{{ t.featuresSection.sub }}</p>
       <div class="grid">
-        <a v-for="f in features" :key="f.title" class="card" :href="withBase(f.link)">
+        <a v-for="f in features" :key="f.title" class="card" :href="href(f.link)">
           <span class="icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path :d="f.icon" /></svg>
           </span>
@@ -196,40 +127,40 @@ const steps = [
           <p>{{ f.text }}</p>
         </a>
       </div>
-      <ul class="more" aria-label="More features">
-        <li v-for="[t, d] in more" :key="t">
-          <strong>{{ t }}</strong>
+      <ul class="more" :aria-label="t.featuresSection.moreLabel">
+        <li v-for="[name, d] in t.more" :key="name">
+          <strong>{{ name }}</strong>
           <span>{{ d }}</span>
         </li>
       </ul>
     </section>
 
     <section class="section" aria-labelledby="modes">
-      <h2 id="modes">Reading modes</h2>
-      <p class="sub">Pick the layout that suits the series. Try them here: click the arrows or use the arrow keys.</p>
+      <h2 id="modes">{{ t.modesSection.title }}</h2>
+      <p class="sub">{{ t.modesSection.sub }}</p>
       <ReadingModes />
     </section>
 
     <section class="section" aria-labelledby="look">
-      <h2 id="look">Take a look</h2>
-      <p class="sub">Screenshots of the app with live AniList data.</p>
+      <h2 id="look">{{ t.lookSection.title }}</h2>
+      <p class="sub">{{ t.lookSection.sub }}</p>
       <ScreenshotTabs />
     </section>
 
     <section class="section" aria-labelledby="start">
-      <h2 id="start">Getting started</h2>
-      <p class="sub">From download to your first chapter in a few minutes.</p>
+      <h2 id="start">{{ t.startSection.title }}</h2>
+      <p class="sub">{{ t.startSection.sub }}</p>
       <ol class="steps">
-        <li v-for="(s, i) in steps" :key="s.title">
+        <li v-for="(s, i) in t.steps" :key="s.title">
           <span class="index" aria-hidden="true">{{ i + 1 }}</span>
-          <h3><a :href="withBase(s.link)">{{ s.title }}</a></h3>
+          <h3><a :href="href(s.link)">{{ s.title }}</a></h3>
           <p>{{ s.text }}</p>
         </li>
       </ol>
       <div class="cta">
         <DownloadButton />
-        <a class="yb-btn yb-btn-alt" :href="withBase('/download')">All downloads</a>
-        <a class="yb-btn yb-btn-alt" :href="withBase('/docs/disclaimer')">Disclaimer</a>
+        <a class="yb-btn yb-btn-alt" :href="href('/download')">{{ t.startSection.allDownloads }}</a>
+        <a class="yb-btn yb-btn-alt" :href="href('/docs/disclaimer')">{{ t.startSection.disclaimer }}</a>
       </div>
     </section>
   </div>

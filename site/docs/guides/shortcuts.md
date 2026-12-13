@@ -65,6 +65,10 @@ The reader's settings menu has the same list under **Shortcuts**.
 | <kbd>Esc</kbd> | Leave fullscreen |
 | <kbd>S</kbd> | Cycle subtitle tracks |
 | <kbd>N</kbd> | Next episode |
+| <kbd>&lt;</kbd> / <kbd>&gt;</kbd> | Slower or faster playback |
+| <kbd>Z</kbd> / <kbd>X</kbd> | Subtitles 0.1 seconds earlier or later |
+| <kbd>C</kbd> | Save a screenshot of the frame |
+| <kbd>P</kbd> | Picture-in-picture |
 
 | Mouse | Action |
 | --- | --- |
