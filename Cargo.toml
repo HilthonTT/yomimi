@@ -48,7 +48,6 @@ yomimi-debrid = { path = "crates/debrid" }
 yomimi-mal = { path = "crates/mal" }
 yomimi-kitsu = { path = "crates/kitsu" }
 anyhow = "1"
-thiserror = "2"
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
