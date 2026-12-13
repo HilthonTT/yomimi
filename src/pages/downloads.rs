@@ -84,7 +84,10 @@ pub fn Downloads() -> impl IntoView {
             l.as_ref().is_some_and(|l| l.iter().any(|t| !t.finished && t.error.is_none() && t.state != "paused"))
         }),
         Tab::Manga => manga.with_untracked(|l| l.as_ref().is_some_and(|l| l.iter().any(|d| d.state == "queued" || d.state == "active"))),
-        Tab::Client | Tab::Debrid => false,
+        Tab::Debrid => debrid.with_untracked(|l| {
+            l.as_ref().and_then(|l| l.as_ref().ok()).is_some_and(|l| l.iter().any(|d| d.error.is_none() && !d.ready()))
+        }),
+        Tab::Client => false,
     };
     let delay = move || match tab.get_untracked() {
         Tab::Client => CLIENT_MS,
@@ -142,7 +145,7 @@ pub fn Downloads() -> impl IntoView {
             {move || match tab.get() {
                 Tab::Torrents => view! { <TorrentList list=torrents error=load_error refresh=reload/> }.into_any(),
                 Tab::Manga => view! { <MangaList list=manga error=load_error refresh=reload/> }.into_any(),
-                Tab::Debrid => view! { <DebridList list=debrid refresh=reload/> }.into_any(),
+                Tab::Debrid => view! { <DebridList list=debrid service=settings.debrid_name().unwrap_or("debrid") refresh=reload/> }.into_any(),
                 Tab::Client => view! { <ClientList list=client refresh=reload/> }.into_any(),
             }}
             </div>
@@ -420,8 +423,31 @@ fn ClientList(list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>, refres
     }
 }
 
+fn debrid_status(d: &DebridTorrent) -> (String, &'static str) {
+    if let Some(e) = &d.error {
+        let mut c = e.chars();
+        let text = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+        return (text, "text-danger");
+    }
+    if d.ready() {
+        return (t("dl.ready").to_string(), "text-success");
+    }
+    if d.status == "queued" && d.speed == 0 {
+        return (t("dl.queued").to_string(), "text-muted");
+    }
+    let mut text = format!("{:.0}%", d.progress * 100.0);
+    if d.speed > 0 {
+        text.push_str(&format!(" · ↓ {}/s", fmt_bytes(d.speed)));
+        let left = (d.size as f64 * (1.0 - d.progress)) / d.speed as f64;
+        if left.is_finite() && left >= 1.0 {
+            text.push_str(&tf("dl.left", &[&fmt_eta(left as i64)]));
+        }
+    }
+    (text, "text-muted")
+}
+
 #[component]
-fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refresh: Callback<()>) -> impl IntoView {
+fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, service: &'static str, refresh: Callback<()>) -> impl IntoView {
     let toast = toasts();
     let busy = RwSignal::new(std::collections::HashSet::<String>::new());
     let confirm = RwSignal::new(None::<String>);
@@ -444,55 +470,68 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, refres
                 Ok(()) => toast.info(t("dl.debrid_fetching")),
                 Err(e) => toast.error(e),
             }
-            busy.update(|b| {
+            busy.try_update(|b| {
                 b.remove(&id);
             });
         });
     });
     view! {
         {move || match list.get() {
-            None => view! { <p class="text-sm text-muted">{t("dl.loading")}</p> }.into_any(),
-            Some(Err(e)) => view! { <p class="rounded-card bg-surface p-6 text-sm text-danger">{e}</p> }.into_any(),
-            Some(Ok(l)) if l.is_empty() => view! { <Empty message=t("dl.debrid_empty")/> }.into_any(),
+            None => view! { <Loading/> }.into_any(),
+            Some(Err(e)) => view! { <ErrorBox message=e retry=refresh/> }.into_any(),
+            Some(Ok(l)) if l.is_empty() => view! { <Empty message=tf("dl.debrid_empty", &[service])/> }.into_any(),
             Some(Ok(l)) => view! {
                 <div class="flex flex-col gap-3">
                     {l.into_iter().map(|d| {
-                        let pct = d.progress * 100.0;
                         let ready = d.ready();
-                        let (id1, id2, id3, id4, id5) = (d.id.clone(), d.id.clone(), d.id.clone(), d.id.clone(), d.id.clone());
-                        let status = match &d.error {
-                            Some(e) => e.clone(),
-                            None if ready => t("dl.ready").to_string(),
-                            None => format!("{pct:.0}% · {} · ↓ {}/s", crate::util::pretty_enum(&d.status), fmt_bytes(d.speed)),
+                        let failed = d.error.is_some();
+                        let pct = if ready { 100.0 } else { d.progress * 100.0 };
+                        let (status, status_class) = debrid_status(&d);
+                        let status_title = status.clone();
+                        let bar = if failed {
+                            "h-full rounded-full bg-danger"
+                        } else if ready {
+                            "h-full rounded-full bg-success"
+                        } else {
+                            "h-full rounded-full bg-accent"
                         };
+                        let id = d.id.clone();
+                        let (id_dl, id_busy, id_confirm, id_trash, id_delete) = (id.clone(), id.clone(), id.clone(), id.clone(), id);
                         view! {
                             <div class="flex items-center gap-4 rounded-2xl bg-surface p-4 ring-1 ring-border">
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-medium" title=d.name.clone()>{d.name.clone()}</p>
                                     <p class="mt-0.5 text-xs text-faint">{fmt_bytes(d.size)}</p>
                                     <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
-                                        <div class=if ready { "h-full rounded-full bg-success" } else { "h-full rounded-full bg-accent" } style=format!("width:{pct:.1}%")></div>
+                                        <div class=bar style=format!("width:{pct:.1}%")></div>
                                     </div>
-                                    <p class=if d.error.is_some() { "mt-1.5 text-xs text-danger" } else { "mt-1.5 text-xs text-muted" }>{status}</p>
+                                    <p class=format!("mt-1.5 truncate text-xs {status_class}") title=status_title>{status}</p>
                                 </div>
-                                <div class="flex shrink-0 items-center gap-1">
-                                    {ready.then(|| view! {
-                                        <button class=BTN_GHOST title=t("dl.to_computer") aria-label=t("dl.to_computer") disabled=move || busy.with(|b| b.contains(&id3)) on:click=move |_| act.run((id1.clone(), false))>
-                                            <Icon name="download" class="h-4 w-4"/>
-                                        </button>
-                                    })}
-                                    <Show when=move || confirm.get().as_deref() == Some(id4.as_str()) fallback=move || {
-                                        let id2 = id2.clone();
+                                <div class="flex min-w-[5.25rem] shrink-0 items-center justify-end gap-1">
+                                    <Show when=move || confirm.get().as_deref() == Some(id_confirm.as_str()) fallback=move || {
+                                        let (id_dl, id_busy, id_trash) = (id_dl.clone(), id_busy.clone(), id_trash.clone());
                                         view! {
-                                            <button class=BTN_GHOST title=t("dl.delete_service") aria-label=t("dl.delete_service") on:click=move |_| act.run((id2.clone(), true))>
+                                            {ready.then(|| {
+                                                let id_spin = id_busy.clone();
+                                                view! {
+                                                    <button class=BTN_GHOST title=t("dl.to_computer") aria-label=t("dl.to_computer") disabled=move || busy.with(|b| b.contains(&id_busy)) on:click=move |_| act.run((id_dl.clone(), false))>
+                                                        {move || if busy.with(|b| b.contains(&id_spin)) {
+                                                            view! { <Spinner class="h-4 w-4"/> }.into_any()
+                                                        } else {
+                                                            view! { <Icon name="download" class="h-4 w-4"/> }.into_any()
+                                                        }}
+                                                    </button>
+                                                }
+                                            })}
+                                            <button class=BTN_GHOST title=t("dl.delete_service") aria-label=t("dl.delete_service") on:click=move |_| act.run((id_trash.clone(), true))>
                                                 <Icon name="trash" class="h-4 w-4"/>
                                             </button>
                                         }
                                     }>
                                         <button class=BTN_GHOST on:click=move |_| confirm.set(None)>{t("downloads.keep")}</button>
                                         {
-                                            let id5 = id5.clone();
-                                            view! { <button class="rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" on:click=move |_| act.run((id5.clone(), true))>{t("dl.delete_service")}</button> }
+                                            let id_delete = id_delete.clone();
+                                            view! { <button class=BTN_DANGER on:click=move |_| act.run((id_delete.clone(), true))>{t("dl.delete_service")}</button> }
                                         }
                                     </Show>
                                 </div>

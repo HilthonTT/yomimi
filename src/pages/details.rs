@@ -440,12 +440,17 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
             }
         });
     };
+    let debrid_sending = RwSignal::new(std::collections::HashSet::<String>::new());
     let debrid_dl = move |c: StreamCandidate| {
+        if !debrid_sending.try_update(|s| s.insert(c.url.clone())).unwrap_or(false) {
+            return;
+        }
         leptos::task::spawn_local(async move {
             match ipc::debrid_download(media_id, episode, &c).await {
                 Ok(name) => toast.info(debrid_started.replace("{0}", &name)),
                 Err(e) => toast.error(e),
             }
+            debrid_sending.try_update(|s| s.remove(&c.url));
         });
     };
     let send = move |c: StreamCandidate| {
@@ -512,17 +517,28 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                 </div>
                             }
                         })}
-                        {move || starting.get().and(debrid_progress.get()).map(|p| view! {
-                            <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
-                                <Spinner class="h-3.5 w-3.5"/>
-                                <span class="min-w-0 flex-1 truncate">
-                                    {if p.status == "ready" {
-                                        tf("details.debrid_ready", &[&p.service])
-                                    } else {
-                                        format!("{}: {} {:.0}%", p.service, p.status, p.progress * 100.0)
-                                    }}
-                                </span>
-                            </div>
+                        {move || starting.get().and(debrid_progress.get()).map(|p| {
+                            let pct = format!("{:.0}", p.progress * 100.0);
+                            let text = match p.status.as_str() {
+                                "ready" => tf("details.debrid_ready", &[&p.service]),
+                                "queued" => tf("details.debrid_queued", &[&p.service]),
+                                _ => tf("details.debrid_downloading", &[&p.service, &pct]),
+                            };
+                            let fetching = p.status != "ready" && p.status != "queued";
+                            let title = text.clone();
+                            view! {
+                                <div class="mt-2 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
+                                    <div class="flex items-center gap-3">
+                                        <Spinner class="h-3.5 w-3.5"/>
+                                        <span class="min-w-0 flex-1 truncate" title=title>{text}</span>
+                                    </div>
+                                    {fetching.then(|| view! {
+                                        <div class="mt-2 h-1 overflow-hidden rounded-full bg-surface">
+                                            <div class="h-full rounded-full bg-accent transition-[width] duration-500" style=format!("width:{:.1}%", p.progress * 100.0)></div>
+                                        </div>
+                                    })}
+                                </div>
+                            }
                         })}
                         {move || (slow.get() && starting.get().is_some() && debrid_progress.get().is_none()).then(|| view! {
                             <div class="mt-2 flex items-center gap-3 rounded-lg bg-raised px-3 py-2 text-xs text-muted">
@@ -556,10 +572,15 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                                     {torrent.then(|| view! {
                                                         {move || settings.debrid_name().filter(|_| magnet).map(|name| {
                                                             let c = c_debrid.clone();
+                                                            let (url_busy, url_spin) = (c.url.clone(), c.url.clone());
                                                             let label = tf("dl.download_with", &[name]);
                                                             view! {
-                                                                <button class=BTN_GHOST title=label.clone() aria-label=label on:click=move |_| debrid_dl(c.clone())>
-                                                                    <Icon name="layers" class="h-4 w-4"/>
+                                                                <button class=BTN_GHOST title=label.clone() aria-label=label disabled=move || debrid_sending.with(|s| s.contains(&url_busy)) on:click=move |_| debrid_dl(c.clone())>
+                                                                    {move || if debrid_sending.with(|s| s.contains(&url_spin)) {
+                                                                        view! { <Spinner class="h-4 w-4"/> }.into_any()
+                                                                    } else {
+                                                                        view! { <Icon name="layers" class="h-4 w-4"/> }.into_any()
+                                                                    }}
                                                                 </button>
                                                             }
                                                         })}

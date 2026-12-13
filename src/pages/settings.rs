@@ -7,7 +7,7 @@ use yomimi_core::{
 use crate::app::{AppSettings, Auth, refresh_auth};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle};
+use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle};
 use crate::i18n::{LANGUAGES, t, tf};
 use crate::ipc;
 use crate::util::fmt_bytes;
@@ -250,7 +250,7 @@ fn AccountSection() -> impl IntoView {
                         </Show>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <p class="mb-2 text-xs text-muted">t("settings.anilist_token_hint")</p>
+                        <p class="mb-2 text-xs text-muted">{t("settings.anilist_token_hint")}</p>
                         <div class="flex gap-2">
                             <input class=INPUT type="password" placeholder=t("settings.access_token") prop:value=move || token.get() on:input=move |e| token.set(event_target_value(&e))/>
                             <button class=BTN on:click=save_token>{t("action.save")}</button>
@@ -419,14 +419,14 @@ fn MalCard() -> impl IntoView {
                         </Show>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <p class="mb-2 text-xs text-muted">t("settings.mal_code_hint")</p>
+                        <p class="mb-2 text-xs text-muted">{t("settings.mal_code_hint")}</p>
                         <div class="flex gap-2">
                             <input class=INPUT placeholder="yomimi://mal?code=…" prop:value=move || code.get() on:input=move |e| code.set(event_target_value(&e))/>
                             <button class=BTN on:click=finish>{t("settings.connect")}</button>
                         </div>
                     </div>
                     <div class="border-t border-border pt-4">
-                        <p class="mb-2 text-xs text-muted">t("settings.mal_client_hint")</p>
+                        <p class="mb-2 text-xs text-muted">{t("settings.mal_client_hint")}</p>
                         <div class="flex gap-2">
                             <input class=INPUT placeholder=t("settings.client_id") prop:value=move || client_id.get()
                                 on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.mal_client_id = v); load(); }/>
@@ -778,9 +778,12 @@ fn DebridCard() -> impl IntoView {
         provider.track();
         ipc::debrid_account()
     });
-    let save_key = move |_| {
+    let save_key = move || {
         let p = provider.get_untracked();
         let k = key.get_untracked();
+        if saving.get_untracked() || k.trim().is_empty() {
+            return;
+        }
         saving.set(true);
         leptos::task::spawn_local(async move {
             match ipc::debrid_set_key(&p, &k).await {
@@ -810,10 +813,16 @@ fn DebridCard() -> impl IntoView {
             account.refetch();
         });
     };
+    let remove_button = move || view! {
+        <button class=move || if confirm_forget.get() { BTN_DANGER } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
+    };
     let key_url = move || match provider.get().as_str() {
         "realdebrid" => "real-debrid.com/apitoken",
         "torbox" => "torbox.app/settings",
         _ => "alldebrid.com/apikeys",
+    };
+    let open_key_page = move |_| {
+        let _ = window().open_with_url_and_target(&format!("https://{}", key_url()), "_blank");
     };
     view! {
         <Card title=t("settings.debrid") hint=t("settings.debrid_hint")>
@@ -826,21 +835,37 @@ fn DebridCard() -> impl IntoView {
             </Row>
             <Show when=move || !provider.get().is_empty()>
                 {move || match account.get() {
-                    Some(Ok(Some(a))) => view! {
-                        <Row label=t("settings.account_label") hint=format!("{}{}", if a.premium { t("settings.premium") } else { t("settings.not_premium") }, a.expires.map(|e| tf("settings.until", &[&e.to_string()])).unwrap_or_default())>
-                            <span class="text-sm text-muted">{a.username}</span>
-                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
+                    None => view! {
+                        <Row label=t("settings.account_label") hint=t("settings.checking_account")>
+                            <Spinner class="h-4 w-4"/>
                         </Row>
                     }.into_any(),
+                    Some(Ok(Some(a))) => {
+                        let hint = format!("{}{}", if a.premium { t("settings.premium") } else { t("settings.not_premium") }, a.expires.map(|e| tf("settings.until", &[&e])).unwrap_or_default());
+                        view! {
+                            <Row label=t("settings.account_label") hint=hint>
+                                <span class="text-sm text-muted">{a.username}</span>
+                                {remove_button()}
+                            </Row>
+                        }.into_any()
+                    }
                     Some(Err(e)) => view! {
                         <Row label=t("settings.account_label") hint=e>
-                            <button class=move || if confirm_forget.get() { "rounded-pill bg-danger/15 px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger/25" } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
+                            <button class=BTN on:click=move |_| account.refetch()>
+                                <Icon name="refresh" class="h-4 w-4"/>
+                                {t("action.retry")}
+                            </button>
+                            {remove_button()}
                         </Row>
                     }.into_any(),
-                    _ => view! {
-                        <Row label=t("settings.api_key") hint=tf("settings.api_key_hint", &[key_url()])>
-                            <input class=INPUT style="width: 16rem" type="password" placeholder=t("settings.paste_key") prop:value=move || key.get() on:input=move |e| key.set(event_target_value(&e))/>
-                            <button class=BTN disabled=move || saving.get() || key.get().trim().is_empty() on:click=save_key>
+                    Some(Ok(None)) => view! {
+                        <Row label=t("settings.api_key") hint=t("settings.api_key_hint")>
+                            <button class=BTN_GHOST on:click=open_key_page>
+                                <Icon name="link" class="h-4 w-4"/>
+                                {t("settings.get_key")}
+                            </button>
+                            <input class=INPUT style="width: 16rem" type="password" placeholder=t("settings.paste_key") prop:value=move || key.get() on:input=move |e| key.set(event_target_value(&e)) on:keydown=move |e| if e.key() == "Enter" { save_key() }/>
+                            <button class=BTN disabled=move || saving.get() || key.get().trim().is_empty() on:click=move |_| save_key()>
                                 {move || saving.get().then(|| view! { <Spinner class="h-4 w-4"/> })}
                                 {t("settings.connect")}
                             </button>
