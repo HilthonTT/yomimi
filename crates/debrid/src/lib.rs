@@ -1,10 +1,13 @@
 mod alldebrid;
+mod debridlink;
+mod premiumize;
 mod realdebrid;
 mod torbox;
 
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use anyhow::bail;
@@ -12,6 +15,8 @@ use serde_json::Value;
 use yomimi_core::{DebridAccount, DebridTorrent};
 
 pub use alldebrid::AllDebrid;
+pub use debridlink::DebridLink;
+pub use premiumize::Premiumize;
 pub use realdebrid::RealDebrid;
 pub use torbox::TorBox;
 
@@ -19,6 +24,8 @@ pub enum Debrid {
     RealDebrid(RealDebrid),
     TorBox(TorBox),
     AllDebrid(AllDebrid),
+    Premiumize(Premiumize),
+    DebridLink(DebridLink),
 }
 
 const RETRIES: u32 = 3;
@@ -28,6 +35,8 @@ pub fn provider_name(id: &str) -> &'static str {
         "realdebrid" => realdebrid::SERVICE,
         "torbox" => torbox::SERVICE,
         "alldebrid" => alldebrid::SERVICE,
+        "premiumize" => premiumize::SERVICE,
+        "debridlink" => debridlink::SERVICE,
         _ => "debrid",
     }
 }
@@ -117,6 +126,8 @@ impl Debrid {
             "realdebrid" => Self::RealDebrid(RealDebrid::new(http, key, base)),
             "torbox" => Self::TorBox(TorBox::new(http, key, base)),
             "alldebrid" => Self::AllDebrid(AllDebrid::new(http, key, base)),
+            "premiumize" => Self::Premiumize(Premiumize::new(http, key, base)),
+            "debridlink" => Self::DebridLink(DebridLink::new(http, key, base)),
             other => bail!("Unknown debrid service: {other}"),
         })
     }
@@ -126,6 +137,8 @@ impl Debrid {
             Self::RealDebrid(_) => realdebrid::SERVICE,
             Self::TorBox(_) => torbox::SERVICE,
             Self::AllDebrid(_) => alldebrid::SERVICE,
+            Self::Premiumize(_) => premiumize::SERVICE,
+            Self::DebridLink(_) => debridlink::SERVICE,
         }
     }
 
@@ -134,6 +147,8 @@ impl Debrid {
             Self::RealDebrid(c) => c.account().await,
             Self::TorBox(c) => c.account().await,
             Self::AllDebrid(c) => c.account().await,
+            Self::Premiumize(c) => c.account().await,
+            Self::DebridLink(c) => c.account().await,
         }
     }
 
@@ -145,6 +160,8 @@ impl Debrid {
             Self::RealDebrid(c) => c.add(magnet).await,
             Self::TorBox(c) => c.add(magnet).await,
             Self::AllDebrid(c) => c.add(magnet).await,
+            Self::Premiumize(c) => c.add(magnet).await,
+            Self::DebridLink(c) => c.add(magnet).await,
         }
     }
 
@@ -153,6 +170,8 @@ impl Debrid {
             Self::RealDebrid(c) => c.info(id).await,
             Self::TorBox(c) => c.info(id).await,
             Self::AllDebrid(c) => c.info(id).await,
+            Self::Premiumize(c) => c.info(id).await,
+            Self::DebridLink(c) => c.info(id).await,
         }
     }
 
@@ -161,6 +180,8 @@ impl Debrid {
             Self::RealDebrid(c) => c.list().await,
             Self::TorBox(c) => c.list().await,
             Self::AllDebrid(c) => c.list().await,
+            Self::Premiumize(c) => c.list().await,
+            Self::DebridLink(c) => c.list().await,
         }
     }
 
@@ -172,6 +193,22 @@ impl Debrid {
             Self::RealDebrid(c) => c.unrestrict(file.link.as_deref().unwrap_or("")).await,
             Self::TorBox(c) => c.link(&torrent.id, file_id).await,
             Self::AllDebrid(c) => c.unlock(file.link.as_deref().unwrap_or("")).await,
+            Self::Premiumize(_) | Self::DebridLink(_) => match &file.link {
+                Some(l) => Ok(l.clone()),
+                None => bail!("{} hasn't finished this file yet.", self.name()),
+            },
+        }
+    }
+
+    pub fn checks_cache(&self) -> bool {
+        matches!(self, Self::TorBox(_) | Self::Premiumize(_))
+    }
+
+    pub async fn cached(&self, magnets: &[String]) -> anyhow::Result<HashSet<String>> {
+        match self {
+            Self::TorBox(c) => c.cached(magnets).await,
+            Self::Premiumize(c) => c.cached(magnets).await,
+            _ => Ok(HashSet::new()),
         }
     }
 
@@ -180,6 +217,49 @@ impl Debrid {
             Self::RealDebrid(c) => c.delete(id).await,
             Self::TorBox(c) => c.delete(id).await,
             Self::AllDebrid(c) => c.delete(id).await,
+            Self::Premiumize(c) => c.delete(id).await,
+            Self::DebridLink(c) => c.delete(id).await,
         }
+    }
+}
+
+pub(crate) fn date(unix: i64) -> String {
+    let z = unix.div_euclid(86400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+pub fn info_hash(magnet: &str) -> Option<String> {
+    let start = magnet.find("xt=urn:btih:")? + "xt=urn:btih:".len();
+    let raw = magnet[start..].split('&').next()?;
+    match raw.len() {
+        40 if raw.chars().all(|c| c.is_ascii_hexdigit()) => Some(raw.to_ascii_lowercase()),
+        32 => {
+            let mut bits = 0u64;
+            let mut count = 0;
+            let mut out = String::with_capacity(40);
+            for c in raw.chars() {
+                let v = match c.to_ascii_uppercase() {
+                    c @ 'A'..='Z' => c as u64 - 'A' as u64,
+                    c @ '2'..='7' => c as u64 - '2' as u64 + 26,
+                    _ => return None,
+                };
+                bits = (bits << 5) | v;
+                count += 5;
+                while count >= 4 {
+                    count -= 4;
+                    out.push(char::from_digit(((bits >> count) & 0xf) as u32, 16)?);
+                }
+            }
+            Some(out)
+        }
+        _ => None,
     }
 }

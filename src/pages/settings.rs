@@ -877,6 +877,8 @@ fn DebridCard() -> impl IntoView {
     let key_url = move || match provider.get().as_str() {
         "realdebrid" => "real-debrid.com/apitoken",
         "torbox" => "torbox.app/settings",
+        "premiumize" => "www.premiumize.me/account",
+        "debridlink" => "debrid-link.com/webapp/apikey",
         _ => "alldebrid.com/apikeys",
     };
     let open_key_page = move |_| {
@@ -886,7 +888,7 @@ fn DebridCard() -> impl IntoView {
         <Card title=t("settings.debrid") hint=t("settings.debrid_hint")>
             <Row label=t("settings.service")>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e); update_settings(move |s| s.debrid.provider = v) }>
-                    {[("", t("settings.none")), ("realdebrid", "Real-Debrid"), ("torbox", "TorBox"), ("alldebrid", "AllDebrid")].into_iter().map(|(v, l)| view! {
+                    {std::iter::once(("", t("settings.none"))).chain(yomimi_core::DEBRID_SERVICES.iter().copied()).map(|(v, l)| view! {
                         <option value=v selected=move || provider.get() == v>{l}</option>
                     }).collect_view()}
                 </select>

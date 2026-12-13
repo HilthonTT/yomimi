@@ -78,7 +78,7 @@ impl AllDebrid {
             provider: SERVICE.into(),
             username: u["username"].as_str().unwrap_or("").into(),
             premium: u["isPremium"].as_bool().unwrap_or(false),
-            expires: u["premiumUntil"].as_i64().filter(|t| *t > 0).map(date),
+            expires: u["premiumUntil"].as_i64().filter(|t| *t > 0).map(crate::date),
         })
     }
 
@@ -122,17 +122,4 @@ impl AllDebrid {
         data(self.get("/v4/magnet/delete").query(&[("id", id)])).await?;
         Ok(())
     }
-}
-
-fn date(unix: i64) -> String {
-    let z = unix.div_euclid(86400) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
 }

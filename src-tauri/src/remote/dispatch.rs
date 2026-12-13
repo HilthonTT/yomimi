@@ -313,6 +313,24 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id, episode, candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::debrid::debrid_play(app.clone(), app.state(), media_id, episode, candidate).await)
         }
+        "debrid_files" => {
+            #[derive(Deserialize)]
+            struct A { id: String }
+            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_files(app.state(), id).await)
+        }
+        "debrid_play_file" => {
+            #[derive(Deserialize)]
+            struct A { id: String, file_id: String }
+            let A { id, file_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_play_file(app.clone(), app.state(), id, file_id).await)
+        }
+        "debrid_cached" => {
+            #[derive(Deserialize)]
+            struct A { urls: Vec<String> }
+            let A { urls } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::debrid::debrid_cached(app.state(), urls).await)
+        }
         "debrid_download" => {
             #[derive(Deserialize)]
             struct A { media_id: i64, episode: f64, candidate: StreamCandidate }

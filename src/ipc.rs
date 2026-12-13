@@ -580,6 +580,18 @@ pub async fn debrid_fetch(id: &str) -> Result<(), String> {
     call("debrid_fetch", &json!({ "id": id })).await
 }
 
+pub async fn debrid_files(id: &str) -> Result<Vec<DebridFile>, String> {
+    call("debrid_files", &json!({ "id": id })).await
+}
+
+pub async fn debrid_cached(urls: &[String]) -> Result<Vec<String>, String> {
+    call("debrid_cached", &json!({ "urls": urls })).await
+}
+
+pub async fn debrid_play_file(id: &str, file_id: &str) -> Result<PlaybackSession, String> {
+    call("debrid_play_file", &json!({ "id": id, "file_id": file_id })).await
+}
+
 pub async fn debrid_download(media_id: i64, episode: f64, candidate: &StreamCandidate) -> Result<String, String> {
     call("debrid_download", &json!({ "media_id": media_id, "episode": episode, "candidate": candidate })).await
 }

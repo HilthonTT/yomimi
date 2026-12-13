@@ -162,6 +162,14 @@ impl TorrentClient {
     }
 }
 
+pub const DEBRID_SERVICES: &[(&str, &str)] = &[
+    ("realdebrid", "Real-Debrid"),
+    ("torbox", "TorBox"),
+    ("alldebrid", "AllDebrid"),
+    ("premiumize", "Premiumize"),
+    ("debridlink", "Debrid-Link"),
+];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DebridSettings {
@@ -179,7 +187,11 @@ impl Default for DebridSettings {
 
 impl DebridSettings {
     pub fn enabled(&self) -> bool {
-        matches!(self.provider.as_str(), "realdebrid" | "torbox" | "alldebrid")
+        self.label().is_some()
+    }
+
+    pub fn label(&self) -> Option<&'static str> {
+        DEBRID_SERVICES.iter().find(|(id, _)| *id == self.provider).map(|(_, name)| *name)
     }
 }
 

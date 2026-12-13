@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{ClientTorrent, DebridTorrent, Grouping, MangaDownload, TorrentStatus};
+use yomimi_core::{ClientTorrent, DebridFile, DebridTorrent, Grouping, MangaDownload, TorrentStatus};
 
 use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
@@ -449,6 +449,46 @@ fn debrid_status(d: &DebridTorrent) -> (String, &'static str) {
 #[component]
 fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, service: &'static str, refresh: Callback<()>) -> impl IntoView {
     let toast = toasts();
+    let playback = expect_context::<Playback>().0;
+    let navigate = use_navigate();
+    let expanded = RwSignal::new(None::<(String, Vec<DebridFile>)>);
+    let opening = RwSignal::new(None::<String>);
+    let play_file = Callback::new(move |(id, file): (String, String)| {
+        let navigate = navigate.clone();
+        opening.set(Some(file.clone()));
+        leptos::task::spawn_local(async move {
+            match ipc::debrid_play_file(&id, &file).await {
+                Ok(s) => {
+                    playback.set(Some(s));
+                    navigate("/watch", Default::default());
+                }
+                Err(e) => toast.error(e),
+            }
+            opening.try_set(None);
+        });
+    });
+    let play_row = Callback::new(move |id: String| {
+        if opening.get_untracked().is_some() {
+            return;
+        }
+        if expanded.with_untracked(|e| e.as_ref().is_some_and(|(open, _)| *open == id)) {
+            expanded.set(None);
+            return;
+        }
+        opening.set(Some(id.clone()));
+        leptos::task::spawn_local(async move {
+            let res = ipc::debrid_files(&id).await;
+            opening.try_set(None);
+            match res {
+                Ok(files) if files.len() == 1 => play_file.run((id, files[0].id.clone())),
+                Ok(files) if files.is_empty() => toast.error(t("dl.no_video")),
+                Ok(files) => {
+                    expanded.try_set(Some((id, files)));
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    });
     let busy = RwSignal::new(std::collections::HashSet::<String>::new());
     let confirm = RwSignal::new(None::<String>);
     let act = Callback::new(move |(id, delete): (String, bool)| {
@@ -496,9 +536,11 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, servic
                             "h-full rounded-full bg-accent"
                         };
                         let id = d.id.clone();
-                        let (id_dl, id_busy, id_confirm, id_trash, id_delete) = (id.clone(), id.clone(), id.clone(), id.clone(), id);
+                        let (id_dl, id_busy, id_confirm, id_trash, id_delete) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
+                        let (id_play, id_spin, id_open, id_files) = (id.clone(), id.clone(), id.clone(), id);
                         view! {
-                            <div class="flex items-center gap-4 rounded-2xl bg-surface p-4 ring-1 ring-border">
+                            <div class="rounded-2xl bg-surface p-4 ring-1 ring-border">
+                            <div class="flex items-center gap-4">
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-medium" title=d.name.clone()>{d.name.clone()}</p>
                                     <p class="mt-0.5 text-xs text-faint">{fmt_bytes(d.size)}</p>
@@ -507,10 +549,21 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, servic
                                     </div>
                                     <p class=format!("mt-1.5 truncate text-xs {status_class}") title=status_title>{status}</p>
                                 </div>
-                                <div class="flex min-w-[5.25rem] shrink-0 items-center justify-end gap-1">
+                                <div class="flex min-w-[11rem] shrink-0 items-center justify-end gap-1">
                                     <Show when=move || confirm.get().as_deref() == Some(id_confirm.as_str()) fallback=move || {
                                         let (id_dl, id_busy, id_trash) = (id_dl.clone(), id_busy.clone(), id_trash.clone());
+                                        let (id_play, id_spin, id_open) = (id_play.clone(), id_spin.clone(), id_open.clone());
                                         view! {
+                                            {ready.then(|| view! {
+                                                <button class=BTN disabled=move || opening.get().is_some() aria-expanded=move || expanded.with(|e| e.as_ref().is_some_and(|(o, _)| *o == id_open)).to_string() on:click=move |_| play_row.run(id_play.clone())>
+                                                    {move || if opening.get().as_deref() == Some(id_spin.as_str()) {
+                                                        view! { <Spinner class="h-3.5 w-3.5"/> }.into_any()
+                                                    } else {
+                                                        view! { <Icon name="play" class="h-3.5 w-3.5"/> }.into_any()
+                                                    }}
+                                                    {t("details.play")}
+                                                </button>
+                                            })}
                                             {ready.then(|| {
                                                 let id_spin = id_busy.clone();
                                                 view! {
@@ -535,6 +588,31 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, servic
                                         }
                                     </Show>
                                 </div>
+                            </div>
+                            {move || expanded.get().filter(|(o, _)| *o == id_files).map(|(id, files)| view! {
+                                <div class="mt-3 flex flex-col gap-0.5 border-t border-border pt-3">
+                                    {files.into_iter().map(|f| {
+                                        let (id, fid, fid_spin) = (id.clone(), f.id.clone(), f.id.clone());
+                                        let short = f.name.rsplit('/').next().unwrap_or(&f.name).to_string();
+                                        view! {
+                                            <button
+                                                class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-hover disabled:opacity-50"
+                                                title=f.name.clone()
+                                                disabled=move || opening.get().is_some()
+                                                on:click=move |_| play_file.run((id.clone(), fid.clone()))
+                                            >
+                                                {move || if opening.get().as_deref() == Some(fid_spin.as_str()) {
+                                                    view! { <Spinner class="h-3.5 w-3.5 shrink-0"/> }.into_any()
+                                                } else {
+                                                    view! { <Icon name="play" class="h-3.5 w-3.5 shrink-0 text-muted"/> }.into_any()
+                                                }}
+                                                <span class="min-w-0 flex-1 truncate">{short}</span>
+                                                <span class="shrink-0 text-xs tabular-nums text-faint">{fmt_bytes(f.size)}</span>
+                                            </button>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            })}
                             </div>
                         }
                     }).collect_view()}

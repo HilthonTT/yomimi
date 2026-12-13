@@ -1,5 +1,5 @@
 use tauri::{AppHandle, Emitter, State};
-use yomimi_core::{DebridAccount, DebridTorrent, PlaybackSession, StreamCandidate, StreamKind};
+use yomimi_core::{DebridAccount, DebridFile, DebridTorrent, PlaybackSession, StreamCandidate, StreamKind};
 use yomimi_media::Input;
 use yomimi_media::torrent::Want;
 
@@ -90,4 +90,37 @@ pub async fn debrid_download(app: AppHandle, state: State<'_, AppState>, media_i
     crate::debrid::download(app.clone(), candidate.url.clone(), candidate.file_hint.clone(), Some(episode), season, folder);
     let _ = app.emit("debrid-changed", ());
     Ok(d.name().to_string())
+}
+
+#[tauri::command]
+pub async fn debrid_files(state: State<'_, AppState>, id: String) -> Result<Vec<DebridFile>> {
+    let Some(d) = crate::debrid::service(&state).await? else { return err("No debrid service is set up.") };
+    let t = d.info(&id).await?;
+    if !t.ready() || t.files.is_empty() {
+        return err(format!("{} hasn't finished this torrent yet.", d.name()));
+    }
+    let mut files: Vec<DebridFile> = t.files.into_iter().filter(|f| yomimi_core::is_video_name(&f.name)).collect();
+    files.sort_by_key(|f| f.name.to_lowercase());
+    Ok(files)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn debrid_play_file(app: AppHandle, state: State<'_, AppState>, id: String, file_id: String) -> Result<PlaybackSession> {
+    let Some(d) = crate::debrid::service(&state).await? else { return err("No debrid service is set up.") };
+    let t = d.info(&id).await?;
+    let Some(file) = t.files.iter().find(|f| f.id == file_id) else { return err("That file isn't in the torrent.") };
+    let title = file.name.rsplit(['/', '\\']).next().unwrap_or(&file.name).to_string();
+    let url = d.link(&t, &file_id).await?;
+    let input = Input::Url { url, headers: Default::default() };
+    Ok(crate::external::start(&app, input, title, None, None, None, None).await?)
+}
+
+#[tauri::command]
+pub async fn debrid_cached(state: State<'_, AppState>, urls: Vec<String>) -> Result<Vec<String>> {
+    let Some(d) = crate::debrid::service(&state).await? else { return Ok(vec![]) };
+    if !d.checks_cache() {
+        return Ok(vec![]);
+    }
+    let magnets: Vec<String> = urls.into_iter().filter(|u| u.starts_with("magnet:")).collect();
+    Ok(d.cached(&magnets).await?.into_iter().collect())
 }

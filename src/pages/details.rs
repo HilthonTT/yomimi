@@ -389,6 +389,22 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
 #[component]
 fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let results = LocalResource::new(move || ipc::find_streams(media_id, episode));
+    let cached = RwSignal::new(std::collections::HashSet::<String>::new());
+    Effect::new(move |_| {
+        let Some(Ok(groups)) = results.get() else { return };
+        if expect_context::<AppSettings>().debrid_name().is_none() {
+            return;
+        }
+        let urls: Vec<String> = groups.iter().flat_map(|g| g.candidates.iter().take(12)).filter(|c| c.kind == yomimi_core::StreamKind::Magnet).map(|c| c.url.clone()).collect();
+        if urls.is_empty() {
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            if let Ok(hits) = ipc::debrid_cached(&urls).await {
+                cached.try_set(hits.into_iter().collect());
+            }
+        });
+    });
     let starting = RwSignal::new(None::<String>);
     let slow = RwSignal::new(false);
     let choosing = RwSignal::new(None::<String>);
@@ -561,7 +577,16 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
                                             <div class="rounded-lg px-2 py-1.5 hover:bg-raised">
                                                 <div class="flex items-center gap-3">
                                                     <div class="min-w-0 flex-1">
-                                                        <p class="truncate text-sm" title=c.title.clone()>{c.title.clone()}</p>
+                                                        <div class="flex min-w-0 items-center gap-2">
+                                                            <p class="truncate text-sm" title=c.title.clone()>{c.title.clone()}</p>
+                                                            {
+                                                                let url = c.url.clone();
+                                                                move || cached.with(|s| s.contains(&url)).then(|| {
+                                                                    let name = settings.debrid_name().unwrap_or("debrid");
+                                                                    view! { <span class="shrink-0 rounded-pill bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success" title=tf("details.cached_hint", &[name])>{t("details.cached")}</span> }
+                                                                })
+                                                            }
+                                                        </div>
                                                         <p class="text-xs text-faint">
                                                             {[c.resolution.clone().map(|r| format!("{r}p").replace("pp", "p")),
                                                               c.size.map(fmt_bytes),

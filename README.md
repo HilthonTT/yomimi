@@ -46,6 +46,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 - **MyAnimeList:** changes are sent to your MyAnimeList list too, with or without AniList. Import your MyAnimeList titles, or copy your whole library over.
 - **Anime**
   - Plays torrents while they download, or direct links and local files.
+  - Debrid services (Real-Debrid, TorBox, AllDebrid, Premiumize and Debrid-Link) stream and download torrents from their servers. Finished torrents play straight from Downloads, and with TorBox or Premiumize, releases that are already cached are marked.
   - Searches the torrent sites you add (Nyaa-style or Tokyo Toshokan-style feeds) and ranks releases by resolution, preferred groups and seeders. **Play best release** starts the top one.
   - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.

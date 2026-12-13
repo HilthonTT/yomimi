@@ -101,6 +101,19 @@ impl TorBox {
         Ok(v.as_str().context("TorBox didn't return a link")?.to_string())
     }
 
+    pub async fn cached(&self, magnets: &[String]) -> anyhow::Result<std::collections::HashSet<String>> {
+        let hashes: Vec<(String, &String)> = magnets.iter().filter_map(|m| crate::info_hash(m).map(|h| (h, m))).collect();
+        let mut out = std::collections::HashSet::new();
+        for chunk in hashes.chunks(50) {
+            let joined = chunk.iter().map(|(h, _)| h.as_str()).collect::<Vec<_>>().join(",");
+            let v = data(self.get("/torrents/checkcached").query(&[("hash", joined.as_str()), ("format", "list")])).await?;
+            let hits: std::collections::HashSet<String> =
+                v.as_array().into_iter().flatten().filter_map(|c| c["hash"].as_str().map(str::to_lowercase)).collect();
+            out.extend(chunk.iter().filter(|(h, _)| hits.contains(h)).map(|(_, m)| (*m).clone()));
+        }
+        Ok(out)
+    }
+
     pub async fn delete(&self, id: &str) -> anyhow::Result<()> {
         let id: i64 = id.parse().context("bad TorBox id")?;
         data(self.post("/torrents/controltorrent").json(&json!({ "torrent_id": id, "operation": "delete" }))).await?;

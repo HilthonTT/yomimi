@@ -42,11 +42,7 @@ impl AppSettings {
 
     pub fn debrid_name(&self) -> Option<&'static str> {
         self.0.with(|s| {
-            s.as_ref().filter(|s| s.debrid.enabled()).map(|s| match s.debrid.provider.as_str() {
-                "realdebrid" => "Real-Debrid",
-                "torbox" => "TorBox",
-                _ => "AllDebrid",
-            })
+            s.as_ref().and_then(|s| s.debrid.label())
         })
     }
 }

@@ -31,6 +31,8 @@ pub fn key_name(provider: &str) -> Option<&'static str> {
         "realdebrid" => Some("debrid-realdebrid"),
         "torbox" => Some("debrid-torbox"),
         "alldebrid" => Some("debrid-alldebrid"),
+        "premiumize" => Some("debrid-premiumize"),
+        "debridlink" => Some("debrid-debridlink"),
         _ => None,
     }
 }
