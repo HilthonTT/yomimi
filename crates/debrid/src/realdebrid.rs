@@ -65,7 +65,7 @@ fn torrent(v: &Value) -> DebridTorrent {
     let links: Vec<&str> = v["links"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let files: &[Value] = v["files"].as_array().map(Vec::as_slice).unwrap_or_default();
     let selected = files.iter().filter(|f| f["selected"].as_i64() == Some(1)).count();
-    let matched = links.len() == selected;
+    let matched = !v["files"].is_array() || links.len() == selected;
     if state == "ready" && !matched {
         state = "error";
         error = Some("it was packed into an archive, which can't be streamed".into());

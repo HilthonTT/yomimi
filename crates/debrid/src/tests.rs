@@ -300,10 +300,12 @@ async fn realdebrid_lists_every_page() {
         "/torrents",
         get(|Query(q): Query<std::collections::HashMap<String, String>>| async move {
             let n = if q["page"] == "1" { 100 } else { 3 };
-            axum::Json(Value::Array((0..n).map(|i| json!({ "id": format!("T{i}"), "status": "downloaded" })).collect()))
+            axum::Json(Value::Array((0..n).map(|i| json!({ "id": format!("T{i}"), "status": "downloaded", "links": ["https://real-debrid.com/d/AAA"] })).collect()))
         }),
     );
-    assert_eq!(rd(app).await.list().await.unwrap().len(), 103);
+    let list = rd(app).await.list().await.unwrap();
+    assert_eq!(list.len(), 103);
+    assert!(list.iter().all(|t| t.status == "ready"), "{:?}", list[0]);
 
     let empty = Router::new().route("/torrents", get(|| async { StatusCode::NO_CONTENT }));
     assert!(rd(empty).await.list().await.unwrap().is_empty());
