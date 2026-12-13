@@ -3,7 +3,7 @@ use serde_json::Value;
 use yomimi_core::{DebridAccount, DebridFile, DebridTorrent};
 
 const BASE: &str = "https://api.alldebrid.com";
-const SERVICE: &str = "AllDebrid";
+pub(crate) const SERVICE: &str = "AllDebrid";
 const AGENT: (&str, &str) = ("agent", "yomimi");
 
 pub struct AllDebrid {
@@ -12,14 +12,14 @@ pub struct AllDebrid {
     base: String,
 }
 
-async fn data(res: reqwest::Response) -> anyhow::Result<Value> {
-    let v = crate::json(res, SERVICE).await?;
+async fn data(req: reqwest::RequestBuilder) -> anyhow::Result<Value> {
+    let v = crate::json(crate::send(req, SERVICE).await?, SERVICE).await?;
     if v["status"].as_str() != Some("success") {
         let msg = v["error"]["message"].as_str().unwrap_or("request failed");
         if v["error"]["code"].as_str().is_some_and(|c| c.starts_with("AUTH_")) {
-            bail!("AllDebrid rejected the API key.");
+            bail!("{SERVICE} rejected the API key.");
         }
-        bail!("AllDebrid: {msg}");
+        bail!("{SERVICE}: {msg}");
     }
     Ok(v["data"].clone())
 }
@@ -72,58 +72,67 @@ impl AllDebrid {
     }
 
     pub async fn account(&self) -> anyhow::Result<DebridAccount> {
-        let v = data(self.get("/v4/user").send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.get("/v4/user")).await?;
         let u = &v["user"];
         Ok(DebridAccount {
             provider: SERVICE.into(),
             username: u["username"].as_str().unwrap_or("").into(),
             premium: u["isPremium"].as_bool().unwrap_or(false),
-            expires: u["premiumUntil"].as_i64().filter(|t| *t > 0).map(|t| format!("{} days", (t - now()).max(0) / 86400)),
+            expires: u["premiumUntil"].as_i64().filter(|t| *t > 0).map(date),
         })
     }
 
     pub async fn add(&self, magnet: &str) -> anyhow::Result<String> {
-        let v = data(self.post("/v4/magnet/upload").form(&[("magnets[]", magnet)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.post("/v4/magnet/upload").form(&[("magnets[]", magnet)])).await?;
         let m = &v["magnets"][0];
         if let Some(e) = m["error"]["message"].as_str() {
-            bail!("AllDebrid: {e}");
+            bail!("{SERVICE}: {e}");
         }
         m["id"].as_i64().map(|i| i.to_string()).context("AllDebrid didn't return a magnet id")
     }
 
     async fn files(&self, id: &str) -> anyhow::Result<Vec<DebridFile>> {
-        let v = data(self.post("/v4/magnet/files").form(&[("id[]", id)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.post("/v4/magnet/files").form(&[("id[]", id)])).await?;
         let mut out = vec![];
         flatten(&v["magnets"][0]["files"], "", &mut out);
         Ok(out)
     }
 
     pub async fn info(&self, id: &str) -> anyhow::Result<DebridTorrent> {
-        let v = data(self.get("/v4.1/magnet/status").query(&[("id", id)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.get("/v4.1/magnet/status").query(&[("id", id)])).await?;
         let m = if v["magnets"].is_array() { v["magnets"][0].clone() } else { v["magnets"].clone() };
         let files = if m["statusCode"].as_i64() == Some(4) { self.files(id).await? } else { vec![] };
         Ok(torrent(&m, files))
     }
 
     pub async fn list(&self) -> anyhow::Result<Vec<DebridTorrent>> {
-        let v = data(self.get("/v4.1/magnet/status").send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.get("/v4.1/magnet/status")).await?;
         Ok(v["magnets"].as_array().into_iter().flatten().map(|m| torrent(m, vec![])).collect())
     }
 
     pub async fn unlock(&self, link: &str) -> anyhow::Result<String> {
         if link.is_empty() {
-            bail!("AllDebrid hasn't finished this file yet.");
+            bail!("{SERVICE} hasn't finished this file yet.");
         }
-        let v = data(self.get("/v4/link/unlock").query(&[("link", link)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.get("/v4/link/unlock").query(&[("link", link)])).await?;
         Ok(v["link"].as_str().context("AllDebrid didn't return a link")?.to_string())
     }
 
     pub async fn delete(&self, id: &str) -> anyhow::Result<()> {
-        data(self.get("/v4/magnet/delete").query(&[("id", id)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        data(self.get("/v4/magnet/delete").query(&[("id", id)])).await?;
         Ok(())
     }
 }
 
-fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+fn date(unix: i64) -> String {
+    let z = unix.div_euclid(86400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }

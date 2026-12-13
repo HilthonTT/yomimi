@@ -1,15 +1,12 @@
-use std::time::Duration;
-
 use anyhow::{Context, bail};
 use reqwest::{RequestBuilder, StatusCode};
 use serde_json::Value;
 use yomimi_core::{DebridAccount, DebridFile, DebridTorrent};
 
 const BASE: &str = "https://api.real-debrid.com/rest/1.0";
-const SERVICE: &str = "Real-Debrid";
+pub(crate) const SERVICE: &str = "Real-Debrid";
 const PAGE: usize = 100;
 const MAX_PAGES: usize = 50;
-const RETRIES: u32 = 3;
 
 pub struct RealDebrid {
     http: reqwest::Client,
@@ -47,15 +44,6 @@ fn error_message(code: i64) -> Option<&'static str> {
     })
 }
 
-fn retry_after(res: &reqwest::Response, attempt: u32) -> Duration {
-    res.headers()
-        .get(reqwest::header::RETRY_AFTER)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .map(|s| Duration::from_secs(s.min(10)))
-        .unwrap_or(Duration::from_secs(u64::from(attempt)))
-}
-
 fn is_sample(path: &str) -> bool {
     path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase().contains("sample")
 }
@@ -75,6 +63,7 @@ fn torrent(v: &Value) -> DebridTorrent {
     let mut links = links.into_iter().filter(|_| matched);
     let files = files
         .iter()
+        .filter(|f| selected == 0 || f["selected"].as_i64() == Some(1))
         .map(|f| DebridFile {
             id: f["id"].as_i64().map(|i| i.to_string()).unwrap_or_default(),
             name: f["path"].as_str().unwrap_or("").trim_start_matches('/').to_string(),
@@ -108,26 +97,13 @@ impl RealDebrid {
     }
 
     async fn send(&self, req: RequestBuilder) -> anyhow::Result<Value> {
-        let mut attempt = 0;
-        let res = loop {
-            attempt += 1;
-            let res = req
-                .try_clone()
-                .context("Couldn't repeat the Real-Debrid request")?
-                .send()
-                .await
-                .map_err(|e| crate::unreachable(e, SERVICE))?;
-            if res.status() != StatusCode::TOO_MANY_REQUESTS || attempt >= RETRIES {
-                break res;
-            }
-            tokio::time::sleep(retry_after(&res, attempt)).await;
-        };
+        let res = crate::send(req, SERVICE).await?;
         let (code, v) = crate::body(res, SERVICE).await?;
-        if !code.is_success() && code != StatusCode::UNAUTHORIZED {
-            let err = v["error_code"].as_i64().or((code == StatusCode::TOO_MANY_REQUESTS).then_some(34));
-            if let Some(msg) = err.and_then(error_message) {
-                bail!("{SERVICE}: {msg}");
-            }
+        if !code.is_success()
+            && code != StatusCode::UNAUTHORIZED
+            && let Some(msg) = v["error_code"].as_i64().and_then(error_message)
+        {
+            bail!("{SERVICE}: {msg}");
         }
         crate::check(code, v, SERVICE)
     }
@@ -200,7 +176,7 @@ impl RealDebrid {
 
     pub async fn unrestrict(&self, link: &str) -> anyhow::Result<String> {
         if link.is_empty() {
-            bail!("Real-Debrid hasn't finished this file yet.");
+            bail!("{SERVICE} hasn't finished this file yet.");
         }
         let v = self.send(self.post("/unrestrict/link").form(&[("link", link)])).await?;
         Ok(v["download"].as_str().context("Real-Debrid didn't return a link")?.to_string())

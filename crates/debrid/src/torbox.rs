@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use yomimi_core::{DebridAccount, DebridFile, DebridTorrent};
 
 const BASE: &str = "https://api.torbox.app/v1/api";
-const SERVICE: &str = "TorBox";
+pub(crate) const SERVICE: &str = "TorBox";
 
 pub struct TorBox {
     http: reqwest::Client,
@@ -11,10 +11,10 @@ pub struct TorBox {
     base: String,
 }
 
-async fn data(res: reqwest::Response) -> anyhow::Result<Value> {
-    let v = crate::json(res, SERVICE).await?;
+async fn data(req: reqwest::RequestBuilder) -> anyhow::Result<Value> {
+    let v = crate::json(crate::send(req, SERVICE).await?, SERVICE).await?;
     if v["success"].as_bool() == Some(false) {
-        bail!("TorBox: {}", v["detail"].as_str().or(v["error"].as_str()).unwrap_or("request failed"));
+        bail!("{SERVICE}: {}", v["detail"].as_str().or(v["error"].as_str()).unwrap_or("request failed"));
     }
     Ok(v["data"].clone())
 }
@@ -58,12 +58,16 @@ impl TorBox {
         Self { http, key, base: base.unwrap_or(BASE).trim_end_matches('/').to_string() }
     }
 
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.base)
+    fn get(&self, path: &str) -> reqwest::RequestBuilder {
+        self.http.get(format!("{}{path}", self.base)).bearer_auth(&self.key)
+    }
+
+    fn post(&self, path: &str) -> reqwest::RequestBuilder {
+        self.http.post(format!("{}{path}", self.base)).bearer_auth(&self.key)
     }
 
     pub async fn account(&self) -> anyhow::Result<DebridAccount> {
-        let v = data(self.http.get(self.url("/user/me")).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.get("/user/me")).await?;
         Ok(DebridAccount {
             provider: SERVICE.into(),
             username: v["email"].as_str().unwrap_or("").into(),
@@ -74,7 +78,7 @@ impl TorBox {
 
     pub async fn add(&self, magnet: &str) -> anyhow::Result<String> {
         let form = reqwest::multipart::Form::new().text("magnet", magnet.to_string());
-        let v = data(self.http.post(self.url("/torrents/createtorrent")).bearer_auth(&self.key).multipart(form).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        let v = data(self.post("/torrents/createtorrent").multipart(form)).await?;
         v["torrent_id"]
             .as_i64()
             .map(|i| i.to_string())
@@ -83,30 +87,23 @@ impl TorBox {
     }
 
     pub async fn info(&self, id: &str) -> anyhow::Result<DebridTorrent> {
-        let res = self.http.get(self.url("/torrents/mylist")).query(&[("id", id), ("bypass_cache", "true")]).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?;
-        Ok(torrent(&data(res).await?))
+        Ok(torrent(&data(self.get("/torrents/mylist").query(&[("id", id), ("bypass_cache", "true")])).await?))
     }
 
     pub async fn list(&self) -> anyhow::Result<Vec<DebridTorrent>> {
-        let res = self.http.get(self.url("/torrents/mylist")).query(&[("bypass_cache", "true")]).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?;
-        Ok(data(res).await?.as_array().into_iter().flatten().map(torrent).collect())
+        let v = data(self.get("/torrents/mylist").query(&[("bypass_cache", "true")])).await?;
+        Ok(v.as_array().into_iter().flatten().map(torrent).collect())
     }
 
     pub async fn link(&self, torrent_id: &str, file_id: &str) -> anyhow::Result<String> {
-        let res = self
-            .http
-            .get(self.url("/torrents/requestdl"))
-            .query(&[("token", self.key.as_str()), ("torrent_id", torrent_id), ("file_id", file_id), ("redirect", "false")])
-            .bearer_auth(&self.key)
-            .send()
-            .await
-            .map_err(|e| crate::unreachable(e, SERVICE))?;
-        Ok(data(res).await?.as_str().context("TorBox didn't return a link")?.to_string())
+        let query = [("token", self.key.as_str()), ("torrent_id", torrent_id), ("file_id", file_id), ("redirect", "false")];
+        let v = data(self.get("/torrents/requestdl").query(&query)).await?;
+        Ok(v.as_str().context("TorBox didn't return a link")?.to_string())
     }
 
     pub async fn delete(&self, id: &str) -> anyhow::Result<()> {
         let id: i64 = id.parse().context("bad TorBox id")?;
-        data(self.http.post(self.url("/torrents/controltorrent")).bearer_auth(&self.key).json(&json!({ "torrent_id": id, "operation": "delete" })).send().await.map_err(|e| crate::unreachable(e, SERVICE))?).await?;
+        data(self.post("/torrents/controltorrent").json(&json!({ "torrent_id": id, "operation": "delete" }))).await?;
         Ok(())
     }
 }

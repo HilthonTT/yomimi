@@ -21,11 +21,13 @@ pub enum Debrid {
     AllDebrid(AllDebrid),
 }
 
+const RETRIES: u32 = 3;
+
 pub fn provider_name(id: &str) -> &'static str {
     match id {
-        "realdebrid" => "Real-Debrid",
-        "torbox" => "TorBox",
-        "alldebrid" => "AllDebrid",
+        "realdebrid" => realdebrid::SERVICE,
+        "torbox" => torbox::SERVICE,
+        "alldebrid" => alldebrid::SERVICE,
         _ => "debrid",
     }
 }
@@ -46,6 +48,30 @@ fn unreachable(e: reqwest::Error, service: &str) -> anyhow::Error {
     }
 }
 
+fn retry_after(res: &reqwest::Response, attempt: u32) -> Duration {
+    res.headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|s| Duration::from_secs(s.min(10)))
+        .unwrap_or(Duration::from_secs(u64::from(attempt)))
+}
+
+async fn send(req: reqwest::RequestBuilder, service: &str) -> anyhow::Result<reqwest::Response> {
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let Some(next) = req.try_clone() else {
+            return req.send().await.map_err(|e| unreachable(e, service));
+        };
+        let res = next.send().await.map_err(|e| unreachable(e, service))?;
+        if res.status() != reqwest::StatusCode::TOO_MANY_REQUESTS || attempt >= RETRIES {
+            return Ok(res);
+        }
+        tokio::time::sleep(retry_after(&res, attempt)).await;
+    }
+}
+
 async fn body(res: reqwest::Response, service: &str) -> anyhow::Result<(reqwest::StatusCode, Value)> {
     let status = res.status();
     let text = res.text().await.map_err(|_| anyhow::anyhow!("The connection to {service} dropped. Try again."))?;
@@ -60,6 +86,9 @@ async fn json(res: reqwest::Response, service: &str) -> anyhow::Result<Value> {
 fn check(status: reqwest::StatusCode, v: Value, service: &str) -> anyhow::Result<Value> {
     if status.as_u16() == 401 {
         bail!("{service} rejected the API key.");
+    }
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        bail!("{service} is getting too many requests right now. Wait a minute and try again.");
     }
     if !status.is_success() {
         let msg = v["error"]["message"]
@@ -94,9 +123,9 @@ impl Debrid {
 
     pub fn name(&self) -> &'static str {
         match self {
-            Self::RealDebrid(_) => "Real-Debrid",
-            Self::TorBox(_) => "TorBox",
-            Self::AllDebrid(_) => "AllDebrid",
+            Self::RealDebrid(_) => realdebrid::SERVICE,
+            Self::TorBox(_) => torbox::SERVICE,
+            Self::AllDebrid(_) => alldebrid::SERVICE,
         }
     }
 

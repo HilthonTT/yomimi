@@ -71,7 +71,7 @@ async fn realdebrid_flow() {
     let id = d.add_magnet(MAGNET).await.unwrap();
     let t = d.info(&id).await.unwrap();
     assert!(t.ready());
-    assert_eq!(t.files.iter().map(|f| f.link.is_some()).collect::<Vec<_>>(), vec![true, false, true]);
+    assert_eq!(t.files.iter().map(|f| f.link.is_some()).collect::<Vec<_>>(), vec![true, true]);
     assert_eq!(d.link(&t, "3").await.unwrap(), "https://cdn.example/BBB");
     d.delete(&id).await.unwrap();
     assert!(d.add_magnet("https://example.com/a.torrent").await.is_err());
@@ -226,8 +226,8 @@ async fn realdebrid_selects_videos_without_samples() {
     let t = rd(app).await.info("RD2").await.unwrap();
     assert_eq!(picked.lock().unwrap().as_deref(), Some("1"));
     assert!(t.ready());
+    assert_eq!(t.files.len(), 1);
     assert_eq!(t.files[0].link.as_deref(), Some("https://real-debrid.com/d/AAA"));
-    assert!(t.files[1..].iter().all(|f| f.link.is_none()));
 }
 
 #[tokio::test]
@@ -315,4 +315,35 @@ async fn realdebrid_add_keeps_id_when_info_fails() {
         .route("/torrents/addMagnet", post(|| async { (StatusCode::CREATED, axum::Json(json!({ "id": "RD9" }))) }))
         .route("/torrents/info/{id}", get(|| async { StatusCode::INTERNAL_SERVER_ERROR }));
     assert_eq!(rd(app).await.add_magnet(MAGNET).await.unwrap(), "RD9");
+}
+
+#[tokio::test]
+async fn alldebrid_expiry_is_a_date() {
+    let app = Router::new().route(
+        "/v4/user",
+        get(|| async {
+            axum::Json(json!({ "status": "success", "data": { "user": { "username": "kaito", "isPremium": true, "premiumUntil": 1_798_761_600 } } }))
+        }),
+    );
+    let d = Debrid::with_base("alldebrid", "KEY", Some(&serve(app).await)).unwrap();
+    assert_eq!(d.account().await.unwrap().expires.as_deref(), Some("2027-01-01"));
+}
+
+#[tokio::test]
+async fn torbox_retries_when_rate_limited() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let c = calls.clone();
+    let app = Router::new().route(
+        "/user/me",
+        get(move || async move {
+            if c.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 3 {
+                return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], axum::Json(json!({ "success": false }))).into_response();
+            }
+            axum::Json(json!({ "success": true, "data": { "email": "k@example.com", "plan": 1 } })).into_response()
+        }),
+    );
+    let d = Debrid::with_base("torbox", "KEY", Some(&serve(app).await)).unwrap();
+    assert!(d.account().await.unwrap_err().to_string().contains("too many requests"));
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+    assert_eq!(d.account().await.unwrap().username, "k@example.com");
 }
