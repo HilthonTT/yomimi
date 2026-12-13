@@ -248,16 +248,16 @@ async fn history_keeps_one_row_per_title_newest_first() {
     s.record_history(&manga(1, None), 3.0, Some(0.25), Some(18.0)).await.unwrap();
     sqlx::query("UPDATE history SET updated_at = updated_at + 10 WHERE media_id = 1").execute(&s.pool).await.unwrap();
 
-    let h = s.history(10).await.unwrap();
+    let h = s.history(None, 10).await.unwrap();
     assert_eq!(h.len(), 2);
     assert_eq!(h[0].media.id, 1);
     assert_eq!(h[0].unit, 3.0);
     assert_eq!(h[0].position, Some(0.25));
 
     s.delete_history(Some(1)).await.unwrap();
-    assert_eq!(s.history(10).await.unwrap().len(), 1);
+    assert_eq!(s.history(None, 10).await.unwrap().len(), 1);
     s.delete_history(None).await.unwrap();
-    assert!(s.history(10).await.unwrap().is_empty());
+    assert!(s.history(None, 10).await.unwrap().is_empty());
 }
 
 #[test]
@@ -419,4 +419,36 @@ async fn kitsu_tracks_what_was_sent_separately_from_mal() {
     assert_eq!((ids.get(&1).cloned().flatten().as_deref(), ids.get(&2).cloned(), ids.get(&3)), (Some("38"), Some(None), None));
     s.kitsu_reset().await.unwrap();
     assert_eq!(s.kitsu_pending_count().await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn library_search_matches_titles_only() {
+    let s = Store::in_memory().await.unwrap();
+    let mut m = manga(5, None);
+    m.cover = Some("https://s4.anilist.co/cover.jpg".into());
+    m.title.english = Some("Blue Lock".into());
+    s.set_progress(&m, 1.0, None).await.unwrap();
+    assert_eq!(s.search_library("blue").await.unwrap().len(), 1);
+    assert_eq!(s.search_library("Manga 5").await.unwrap().len(), 1);
+    assert!(s.search_library("anilist").await.unwrap().is_empty());
+    assert!(s.search_library("romaji").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn downloaded_item_prefers_newest_bundle() {
+    let s = Store::in_memory().await.unwrap();
+    let opts = DownloadSettings::default();
+    let items = [item("c1", 1.0), item("c2", 2.0)];
+    for (id, path) in [("old", "/tmp/old.cbz"), ("new", "/tmp/new.cbz")] {
+        s.queue_job(&NewJob {
+            id, media_id: Some(3), title: "Series", series: "Series", source_id: "src",
+            path, kind: Grouping::Bundle, volume: None, items: &items, options: &opts,
+        })
+        .await
+        .unwrap();
+        s.next_queued().await.unwrap().unwrap();
+        s.finish_job(id, "done", None).await.unwrap();
+    }
+    let (job, index) = s.downloaded_item(3, 2.0).await.unwrap().unwrap();
+    assert_eq!((job.download.id.as_str(), index), ("new", 1));
 }

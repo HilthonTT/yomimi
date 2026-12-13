@@ -6,8 +6,7 @@ use crate::error::Result;
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn history(state: State<'_, AppState>, kind: Option<MediaKind>, limit: Option<i64>) -> Result<Vec<HistoryEntry>> {
-    let all = state.store.history(limit.unwrap_or(200).clamp(1, 1000)).await?;
-    Ok(all.into_iter().filter(|h| kind.is_none_or(|k| h.media.kind == k)).collect())
+    Ok(state.store.history(kind, limit.unwrap_or(200).clamp(1, 1000)).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

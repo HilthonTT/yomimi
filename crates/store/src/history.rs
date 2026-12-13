@@ -1,5 +1,5 @@
 use sqlx::Row;
-use yomimi_core::{HistoryEntry, MediaSummary};
+use yomimi_core::{HistoryEntry, MediaKind, MediaSummary};
 
 use crate::{Store, now};
 
@@ -20,12 +20,14 @@ impl Store {
         Ok(())
     }
 
-    pub async fn history(&self, limit: i64) -> anyhow::Result<Vec<HistoryEntry>> {
+    pub async fn history(&self, kind: Option<MediaKind>, limit: i64) -> anyhow::Result<Vec<HistoryEntry>> {
         let rows = sqlx::query(
             "SELECT m.summary, h.unit, h.position, h.total, h.updated_at
              FROM history h JOIN media m ON m.id = h.media_id
-             ORDER BY h.updated_at DESC LIMIT ?",
+             WHERE (?1 IS NULL OR m.kind = ?1)
+             ORDER BY h.updated_at DESC LIMIT ?2",
         )
+        .bind(kind.map(|k| k.as_str()))
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;

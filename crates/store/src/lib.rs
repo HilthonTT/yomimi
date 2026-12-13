@@ -198,7 +198,11 @@ impl Store {
 
     pub async fn search_library(&self, q: &str) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!(
-            "{} WHERE m.title LIKE ?1 ESCAPE '\\' OR m.summary LIKE ?1 ESCAPE '\\' ORDER BY l.updated_at DESC LIMIT 20",
+            "{} WHERE m.title LIKE ?1 ESCAPE '\\' \
+             OR json_extract(m.summary, '$.title.romaji') LIKE ?1 ESCAPE '\\' \
+             OR json_extract(m.summary, '$.title.english') LIKE ?1 ESCAPE '\\' \
+             OR json_extract(m.summary, '$.title.native') LIKE ?1 ESCAPE '\\' \
+             ORDER BY l.updated_at DESC LIMIT 20",
             Self::LIBRARY_SELECT
         );
         let escaped = q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
@@ -577,7 +581,9 @@ impl Store {
             let job = Self::job_row(r)?;
             if let Some(i) = job.items.iter().position(|it| it.number == chapter) {
                 let single = job.items.len() == 1;
-                found = Some((job, i));
+                if single || found.is_none() {
+                    found = Some((job, i));
+                }
                 if single {
                     break;
                 }
