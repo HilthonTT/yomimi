@@ -230,7 +230,7 @@ impl AniList {
     ) -> anyhow::Result<()> {
         let mut vars = json!({ "id": media_id, "status": status.as_str(), "progress": progress.floor() as i64 });
         if let Some(s) = score {
-            vars["score"] = json!(s);
+            vars["scoreRaw"] = json!((s * 10.0).round() as i64);
         }
         self.gql(queries::SAVE_ENTRY, vars, Some(token)).await?;
         Ok(())

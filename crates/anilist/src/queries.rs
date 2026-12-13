@@ -69,8 +69,8 @@ pub const SET_CUSTOM_LISTS: &str = "mutation ($id: Int, $lists: [String]) {
   SaveMediaListEntry(mediaId: $id, customLists: $lists) { id }
 }";
 
-pub const SAVE_ENTRY: &str = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $score: Float) {
-  SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, score: $score) { id }
+pub const SAVE_ENTRY: &str = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $scoreRaw: Int) {
+  SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, scoreRaw: $scoreRaw) { id }
 }";
 
 pub static SCHEDULE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
