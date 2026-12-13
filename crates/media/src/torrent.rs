@@ -556,7 +556,7 @@ pub fn season_in_name(name: &str) -> Option<u32> {
 
 const EXTRA_WORDS: &[&str] = &[
     "nc", "ncop", "nced", "creditless", "extra", "extras", "special", "specials", "bonus", "menu", "menus", "trailer",
-    "trailers", "pv", "cm", "preview", "previews", "sp",
+    "trailers", "pv", "cm", "preview", "previews", "sp", "sample", "samples",
 ];
 
 fn is_extra(name: &str) -> bool {
@@ -733,6 +733,9 @@ mod tests {
         assert_eq!(pick_file(&batch, ep(3.0)).unwrap(), 3);
         let err = pick_file(&batch, ep(7.0)).unwrap_err().to_string();
         assert!(err.contains("Episode 7") && err.contains("1–3"), "{err}");
+
+        let sampled = vec![FileEntry::new("Show - 01 Sample.mkv", 50), FileEntry::new("Show - 01.mkv", 900), FileEntry::new("Show - 02.mkv", 900)];
+        assert_eq!(pick_file(&sampled, ep(1.0)).unwrap(), 1);
 
         let season2 = vec![
             FileEntry::new("[Grp] Show - 13.mkv", 900),
