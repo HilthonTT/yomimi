@@ -1,9 +1,15 @@
+use std::time::Duration;
+
 use anyhow::{Context, bail};
+use reqwest::{RequestBuilder, StatusCode};
 use serde_json::Value;
 use yomimi_core::{DebridAccount, DebridFile, DebridTorrent};
 
 const BASE: &str = "https://api.real-debrid.com/rest/1.0";
 const SERVICE: &str = "Real-Debrid";
+const PAGE: usize = 100;
+const MAX_PAGES: usize = 50;
+const RETRIES: u32 = 3;
 
 pub struct RealDebrid {
     http: reqwest::Client,
@@ -20,32 +26,71 @@ fn status(s: &str) -> &'static str {
     }
 }
 
+fn error_message(code: i64) -> Option<&'static str> {
+    Some(match code {
+        5 | 34 => "too many requests right now. Wait a minute and try again.",
+        9 => "permission denied. This needs a premium account.",
+        14 => "your account is locked.",
+        15 => "your account isn't activated yet.",
+        20 => "this needs a premium account.",
+        21 => "you have too many active downloads. Remove some in Downloads → Debrid and try again.",
+        22 => "your IP address isn't allowed. If you're using a VPN, turn it off or switch servers.",
+        23 => "you've used up your traffic.",
+        24 => "this file isn't available anymore.",
+        25 => "the service is temporarily unavailable. Try again later.",
+        29 => "this torrent is too big.",
+        30 => "the torrent is invalid.",
+        33 => "this torrent is already active.",
+        35 => "this file was blocked as infringing.",
+        36 => "you've reached the fair usage limit.",
+        _ => return None,
+    })
+}
+
+fn retry_after(res: &reqwest::Response, attempt: u32) -> Duration {
+    res.headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|s| Duration::from_secs(s.min(10)))
+        .unwrap_or(Duration::from_secs(u64::from(attempt)))
+}
+
+fn is_sample(path: &str) -> bool {
+    path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase().contains("sample")
+}
+
 fn torrent(v: &Value) -> DebridTorrent {
     let raw = v["status"].as_str().unwrap_or("");
-    let mut links = v["links"].as_array().into_iter().flatten().filter_map(Value::as_str);
-    let files = v["files"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|f| {
-            let selected = f["selected"].as_i64() == Some(1);
-            DebridFile {
-                id: f["id"].as_i64().map(|i| i.to_string()).unwrap_or_default(),
-                name: f["path"].as_str().unwrap_or("").trim_start_matches('/').to_string(),
-                size: f["bytes"].as_u64().unwrap_or(0),
-                link: if selected { links.next().map(str::to_string) } else { None },
-            }
+    let mut state = status(raw);
+    let mut error = (state == "error").then(|| raw.replace('_', " "));
+    let links: Vec<&str> = v["links"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let files: &[Value] = v["files"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let selected = files.iter().filter(|f| f["selected"].as_i64() == Some(1)).count();
+    let matched = links.len() == selected;
+    if state == "ready" && !matched {
+        state = "error";
+        error = Some("Real-Debrid packed this torrent into an archive, which can't be streamed".into());
+    }
+    let mut links = links.into_iter().filter(|_| matched);
+    let files = files
+        .iter()
+        .map(|f| DebridFile {
+            id: f["id"].as_i64().map(|i| i.to_string()).unwrap_or_default(),
+            name: f["path"].as_str().unwrap_or("").trim_start_matches('/').to_string(),
+            size: f["bytes"].as_u64().unwrap_or(0),
+            link: (f["selected"].as_i64() == Some(1)).then(|| links.next().map(str::to_string)).flatten(),
         })
         .collect();
     DebridTorrent {
         id: v["id"].as_str().unwrap_or("").to_string(),
         name: v["filename"].as_str().unwrap_or("").to_string(),
-        status: status(raw).into(),
+        status: state.into(),
         progress: v["progress"].as_f64().unwrap_or(0.0) / 100.0,
         speed: v["speed"].as_u64().unwrap_or(0),
         size: v["bytes"].as_u64().unwrap_or(0),
         files,
-        error: (status(raw) == "error").then(|| raw.replace('_', " ")),
+        error,
     }
 }
 
@@ -54,12 +99,41 @@ impl RealDebrid {
         Self { http, key, base: base.unwrap_or(BASE).trim_end_matches('/').to_string() }
     }
 
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.base)
+    fn get(&self, path: &str) -> RequestBuilder {
+        self.http.get(format!("{}{path}", self.base)).bearer_auth(&self.key)
+    }
+
+    fn post(&self, path: &str) -> RequestBuilder {
+        self.http.post(format!("{}{path}", self.base)).bearer_auth(&self.key)
+    }
+
+    async fn send(&self, req: RequestBuilder) -> anyhow::Result<Value> {
+        let mut attempt = 0;
+        let res = loop {
+            attempt += 1;
+            let res = req
+                .try_clone()
+                .context("Couldn't repeat the Real-Debrid request")?
+                .send()
+                .await
+                .map_err(|e| crate::unreachable(e, SERVICE))?;
+            if res.status() != StatusCode::TOO_MANY_REQUESTS || attempt >= RETRIES {
+                break res;
+            }
+            tokio::time::sleep(retry_after(&res, attempt)).await;
+        };
+        let (code, v) = crate::body(res, SERVICE).await?;
+        if !code.is_success() && code != StatusCode::UNAUTHORIZED {
+            let err = v["error_code"].as_i64().or((code == StatusCode::TOO_MANY_REQUESTS).then_some(34));
+            if let Some(msg) = err.and_then(error_message) {
+                bail!("{SERVICE}: {msg}");
+            }
+        }
+        crate::check(code, v, SERVICE)
     }
 
     pub async fn account(&self) -> anyhow::Result<DebridAccount> {
-        let v = crate::json(self.http.get(self.url("/user")).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?, SERVICE).await?;
+        let v = self.send(self.get("/user")).await?;
         Ok(DebridAccount {
             provider: SERVICE.into(),
             username: v["username"].as_str().unwrap_or("").into(),
@@ -69,11 +143,11 @@ impl RealDebrid {
     }
 
     pub async fn add(&self, magnet: &str) -> anyhow::Result<String> {
-        let res = self.http.post(self.url("/torrents/addMagnet")).bearer_auth(&self.key).form(&[("magnet", magnet)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?;
-        let v = crate::json(res, SERVICE).await?;
+        let v = self.send(self.post("/torrents/addMagnet").form(&[("magnet", magnet)])).await?;
         let id = v["id"].as_str().context("Real-Debrid didn't return a torrent id")?.to_string();
-        let info = self.raw_info(&id).await?;
-        self.select_files(&id, &info).await?;
+        if let Ok(info) = self.raw_info(&id).await {
+            let _ = self.select_files(&id, &info).await;
+        }
         Ok(id)
     }
 
@@ -81,29 +155,26 @@ impl RealDebrid {
         if info["status"].as_str() != Some("waiting_files_selection") {
             return Ok(false);
         }
-        let files: Vec<&Value> = info["files"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
-        let videos: Vec<String> = files
-            .iter()
-            .filter(|f| f["path"].as_str().is_some_and(yomimi_core::is_video_name))
-            .filter_map(|f| f["id"].as_i64().map(|i| i.to_string()))
+        let videos: Vec<(&str, String)> = info["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| Some((f["path"].as_str().filter(|p| yomimi_core::is_video_name(p))?, f["id"].as_i64()?.to_string())))
             .collect();
-        let pick = if videos.is_empty() { "all".to_string() } else { videos.join(",") };
-        let res = self
-            .http
-            .post(self.url(&format!("/torrents/selectFiles/{id}")))
-            .bearer_auth(&self.key)
-            .form(&[("files", pick.as_str())])
-            .send()
-            .await
-            .map_err(|e| crate::unreachable(e, SERVICE))?;
-        if !res.status().is_success() {
-            crate::json(res, SERVICE).await?;
-        }
+        let main: Vec<&str> = videos.iter().filter(|(p, _)| !is_sample(p)).map(|(_, id)| id.as_str()).collect();
+        let pick = if !main.is_empty() {
+            main.join(",")
+        } else if !videos.is_empty() {
+            videos.iter().map(|(_, id)| id.as_str()).collect::<Vec<_>>().join(",")
+        } else {
+            "all".to_string()
+        };
+        self.send(self.post(&format!("/torrents/selectFiles/{id}")).form(&[("files", pick.as_str())])).await?;
         Ok(true)
     }
 
     async fn raw_info(&self, id: &str) -> anyhow::Result<Value> {
-        crate::json(self.http.get(self.url(&format!("/torrents/info/{id}"))).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?, SERVICE).await
+        self.send(self.get(&format!("/torrents/info/{id}"))).await
     }
 
     pub async fn info(&self, id: &str) -> anyhow::Result<DebridTorrent> {
@@ -115,24 +186,29 @@ impl RealDebrid {
     }
 
     pub async fn list(&self) -> anyhow::Result<Vec<DebridTorrent>> {
-        let v = crate::json(self.http.get(self.url("/torrents?limit=100")).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?, SERVICE).await?;
-        Ok(v.as_array().into_iter().flatten().map(torrent).collect())
+        let mut all = Vec::new();
+        for page in 1..=MAX_PAGES {
+            let v = self.send(self.get(&format!("/torrents?limit={PAGE}&page={page}"))).await?;
+            let items = v.as_array().map(Vec::as_slice).unwrap_or_default();
+            all.extend(items.iter().map(torrent));
+            if items.len() < PAGE {
+                break;
+            }
+        }
+        Ok(all)
     }
 
     pub async fn unrestrict(&self, link: &str) -> anyhow::Result<String> {
         if link.is_empty() {
             bail!("Real-Debrid hasn't finished this file yet.");
         }
-        let res = self.http.post(self.url("/unrestrict/link")).bearer_auth(&self.key).form(&[("link", link)]).send().await.map_err(|e| crate::unreachable(e, SERVICE))?;
-        let v = crate::json(res, SERVICE).await?;
+        let v = self.send(self.post("/unrestrict/link").form(&[("link", link)])).await?;
         Ok(v["download"].as_str().context("Real-Debrid didn't return a link")?.to_string())
     }
 
     pub async fn delete(&self, id: &str) -> anyhow::Result<()> {
-        let res = self.http.delete(self.url(&format!("/torrents/delete/{id}"))).bearer_auth(&self.key).send().await.map_err(|e| crate::unreachable(e, SERVICE))?;
-        if !res.status().is_success() {
-            crate::json(res, SERVICE).await?;
-        }
+        let url = format!("{}/torrents/delete/{id}", self.base);
+        self.send(self.http.delete(url).bearer_auth(&self.key)).await?;
         Ok(())
     }
 }

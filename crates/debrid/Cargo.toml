@@ -9,7 +9,7 @@ yomimi-core = { workspace = true }
 anyhow = { workspace = true }
 reqwest = { workspace = true, features = ["multipart"] }
 serde_json = { workspace = true }
+tokio = { workspace = true }
 
 [dev-dependencies]
 axum = "0.8"
-tokio = { workspace = true }

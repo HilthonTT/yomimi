@@ -175,3 +175,144 @@ fn needs_a_key() {
     assert!(Debrid::new("torbox", " ").is_err());
     assert!(Debrid::new("nope", "k").is_err());
 }
+
+async fn rd(app: Router) -> Debrid {
+    Debrid::with_base("realdebrid", "KEY", Some(&serve(app).await)).unwrap()
+}
+
+fn rd_info(body: Value) -> Router {
+    Router::new().route("/torrents/info/{id}", get(move || async move { axum::Json(body) }))
+}
+
+#[tokio::test]
+async fn realdebrid_selects_videos_without_samples() {
+    let picked = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+    let (p1, p2) = (picked.clone(), picked.clone());
+    let app = Router::new()
+        .route(
+            "/torrents/info/{id}",
+            get(move || async move {
+                let done = p1.lock().unwrap().is_some();
+                axum::Json(if done {
+                    json!({
+                        "id": "RD2", "filename": "Show", "status": "downloaded", "progress": 100,
+                        "files": [
+                            { "id": 1, "path": "/Show - 01.mkv", "bytes": 100, "selected": 1 },
+                            { "id": 2, "path": "/Show - 01 Sample.mkv", "bytes": 5, "selected": 0 },
+                            { "id": 3, "path": "/readme.txt", "bytes": 1, "selected": 0 }
+                        ],
+                        "links": ["https://real-debrid.com/d/AAA"]
+                    })
+                } else {
+                    json!({
+                        "id": "RD2", "filename": "Show", "status": "waiting_files_selection", "progress": 0,
+                        "files": [
+                            { "id": 1, "path": "/Show - 01.mkv", "bytes": 100, "selected": 0 },
+                            { "id": 2, "path": "/Show - 01 Sample.mkv", "bytes": 5, "selected": 0 },
+                            { "id": 3, "path": "/readme.txt", "bytes": 1, "selected": 0 }
+                        ],
+                        "links": []
+                    })
+                })
+            }),
+        )
+        .route(
+            "/torrents/selectFiles/{id}",
+            post(move |Form(f): Form<Vec<(String, String)>>| async move {
+                *p2.lock().unwrap() = Some(f[0].1.clone());
+                StatusCode::NO_CONTENT
+            }),
+        );
+    let t = rd(app).await.info("RD2").await.unwrap();
+    assert_eq!(picked.lock().unwrap().as_deref(), Some("1"));
+    assert!(t.ready());
+    assert_eq!(t.files[0].link.as_deref(), Some("https://real-debrid.com/d/AAA"));
+    assert!(t.files[1..].iter().all(|f| f.link.is_none()));
+}
+
+#[tokio::test]
+async fn realdebrid_archived_torrent_is_an_error() {
+    let d = rd(rd_info(json!({
+        "id": "RD3", "status": "downloaded", "progress": 100,
+        "files": [
+            { "id": 1, "path": "/a.mkv", "bytes": 1, "selected": 1 },
+            { "id": 2, "path": "/b.mkv", "bytes": 1, "selected": 1 }
+        ],
+        "links": ["https://real-debrid.com/d/RAR"]
+    })))
+    .await;
+    let t = d.info("RD3").await.unwrap();
+    assert!(!t.ready());
+    assert!(t.error.unwrap().contains("archive"));
+    assert!(t.files.iter().all(|f| f.link.is_none()));
+}
+
+#[tokio::test]
+async fn realdebrid_error_status() {
+    let d = rd(rd_info(json!({ "id": "RD4", "status": "magnet_error", "files": [], "links": [] }))).await;
+    let t = d.info("RD4").await.unwrap();
+    assert_eq!((t.status.as_str(), t.error.as_deref()), ("error", Some("magnet error")));
+}
+
+#[tokio::test]
+async fn realdebrid_error_codes() {
+    let app = Router::new()
+        .route(
+            "/torrents/addMagnet",
+            post(|| async { (StatusCode::FORBIDDEN, axum::Json(json!({ "error": "infringing_file", "error_code": 35 }))) }),
+        )
+        .route(
+            "/user",
+            get(|| async { (StatusCode::SERVICE_UNAVAILABLE, axum::Json(json!({ "error": "something_new", "error_code": 99 }))) }),
+        );
+    let d = rd(app).await;
+    assert!(d.add_magnet(MAGNET).await.unwrap_err().to_string().contains("blocked as infringing"));
+    assert_eq!(d.account().await.unwrap_err().to_string(), "Real-Debrid: something_new");
+}
+
+#[tokio::test]
+async fn realdebrid_retries_when_rate_limited() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let c = calls.clone();
+    let app = Router::new()
+        .route(
+            "/user",
+            get(move || async move {
+                if c.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                    return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], axum::Json(json!({}))).into_response();
+                }
+                axum::Json(json!({ "username": "kaito", "type": "free" })).into_response()
+            }),
+        )
+        .route(
+            "/torrents/info/{id}",
+            get(|| async { (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], axum::Json(json!({ "error": "too_many_requests" }))) }),
+        );
+    let d = rd(app).await;
+    assert_eq!(d.account().await.unwrap().username, "kaito");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert!(d.info("RD5").await.unwrap_err().to_string().contains("too many requests"));
+}
+
+#[tokio::test]
+async fn realdebrid_lists_every_page() {
+    let app = Router::new().route(
+        "/torrents",
+        get(|Query(q): Query<std::collections::HashMap<String, String>>| async move {
+            let n = if q["page"] == "1" { 100 } else { 3 };
+            axum::Json(Value::Array((0..n).map(|i| json!({ "id": format!("T{i}"), "status": "downloaded" })).collect()))
+        }),
+    );
+    assert_eq!(rd(app).await.list().await.unwrap().len(), 103);
+
+    let empty = Router::new().route("/torrents", get(|| async { StatusCode::NO_CONTENT }));
+    assert!(rd(empty).await.list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn realdebrid_add_keeps_id_when_info_fails() {
+    let app = Router::new()
+        .route("/torrents/addMagnet", post(|| async { (StatusCode::CREATED, axum::Json(json!({ "id": "RD9" }))) }))
+        .route("/torrents/info/{id}", get(|| async { StatusCode::INTERNAL_SERVER_ERROR }));
+    assert_eq!(rd(app).await.add_magnet(MAGNET).await.unwrap(), "RD9");
+}

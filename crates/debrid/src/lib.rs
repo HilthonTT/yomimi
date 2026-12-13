@@ -46,10 +46,18 @@ fn unreachable(e: reqwest::Error, service: &str) -> anyhow::Error {
     }
 }
 
-async fn json(res: reqwest::Response, service: &str) -> anyhow::Result<Value> {
+async fn body(res: reqwest::Response, service: &str) -> anyhow::Result<(reqwest::StatusCode, Value)> {
     let status = res.status();
     let text = res.text().await.map_err(|_| anyhow::anyhow!("The connection to {service} dropped. Try again."))?;
-    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
+}
+
+async fn json(res: reqwest::Response, service: &str) -> anyhow::Result<Value> {
+    let (status, v) = body(res, service).await?;
+    check(status, v, service)
+}
+
+fn check(status: reqwest::StatusCode, v: Value, service: &str) -> anyhow::Result<Value> {
     if status.as_u16() == 401 {
         bail!("{service} rejected the API key.");
     }
