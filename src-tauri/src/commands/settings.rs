@@ -1,6 +1,6 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::UpdaterExt;
-use yomimi_core::{AppInfo, Dns, DnsTest, SeriesUsage, Settings, StorageUsage};
+use yomimi_core::{AppInfo, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -123,8 +123,8 @@ pub async fn detect_encoder(state: State<'_, AppState>) -> Result<Option<String>
 }
 
 #[tauri::command]
-pub async fn check_update(app: AppHandle) -> Result<Option<String>> {
-    Ok(app.updater()?.check().await.map_err(update_error)?.map(|u| u.version))
+pub async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>> {
+    Ok(app.updater()?.check().await.map_err(update_error)?.as_ref().map(crate::updates::info))
 }
 
 fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
@@ -143,7 +143,24 @@ fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<bool> {
     let Some(update) = app.updater()?.check().await.map_err(update_error)? else { return Ok(false) };
-    let bytes = update.download(|_, _| {}, || {}).await.map_err(update_error)?;
+    let mut downloaded = 0u64;
+    let mut sent: Option<std::time::Instant> = None;
+    let progress_app = app.clone();
+    let bytes = update
+        .download(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                // A few updates a second are enough for a progress bar.
+                if sent.is_none_or(|t| t.elapsed().as_millis() >= 150) || total == Some(downloaded) {
+                    sent = Some(std::time::Instant::now());
+                    let _ = progress_app.emit("update-progress", UpdateProgress { downloaded, total });
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(update_error)?;
+    crate::updates::keep_notes(&app, &crate::updates::info(&update)).await;
 
     // On Windows, `install` starts the installer with ShellExecuteW, which needs a
     // single-threaded COM apartment. Async commands run on tokio workers that have none,
@@ -172,6 +189,18 @@ fn install_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
         )),
         e => update_error(e),
     }
+}
+
+/// The notes of the version just installed, once after an update.
+#[tauri::command]
+pub async fn whats_new(app: AppHandle) -> Result<Option<UpdateInfo>> {
+    Ok(crate::updates::whats_new(&app).await)
+}
+
+#[tauri::command]
+pub async fn dismiss_whats_new(app: AppHandle) -> Result<()> {
+    crate::updates::seen(&app).await;
+    Ok(())
 }
 
 #[tauri::command]

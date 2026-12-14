@@ -867,6 +867,20 @@ const EN: &[(&str, &str)] = &[
     ("card.ep_of", "Ep {0} / {1}"),
     ("card.ch", "Ch {0}"),
     ("card.ch_of", "Ch {0} / {1}"),
+    ("update.available", "yomimi {0} is available"),
+    ("update.available_hint", "Updating takes a minute, then yomimi restarts."),
+    ("update.later", "Later"),
+    ("update.show_notes", "What's new"),
+    ("update.hide_notes", "Hide changes"),
+    ("update.preparing", "Getting the update…"),
+    ("update.downloading", "Downloading {0} of {1}…"),
+    ("update.downloading_unknown", "Downloading {0}…"),
+    ("update.starting", "Starting the installer…"),
+    ("update.whats_new", "What's new in yomimi {0}"),
+    ("update.got_it", "Got it"),
+    ("settings.updates", "Updates"),
+    ("settings.check_on_start", "Check for updates at startup"),
+    ("settings.check_on_start_hint", "When a new version is out, yomimi offers to install it. Nothing is installed without asking."),
 ];
 
 const FR: &[(&str, &str)] = &[
@@ -1682,6 +1696,20 @@ const FR: &[(&str, &str)] = &[
     ("card.ep_of", "Ép. {0} / {1}"),
     ("card.ch", "Ch. {0}"),
     ("card.ch_of", "Ch. {0} / {1}"),
+    ("update.available", "yomimi {0} est disponible"),
+    ("update.available_hint", "La mise à jour prend une minute, puis yomimi redémarre."),
+    ("update.later", "Plus tard"),
+    ("update.show_notes", "Nouveautés"),
+    ("update.hide_notes", "Masquer les changements"),
+    ("update.preparing", "Récupération de la mise à jour…"),
+    ("update.downloading", "Téléchargement : {0} sur {1}…"),
+    ("update.downloading_unknown", "Téléchargement : {0}…"),
+    ("update.starting", "Lancement de l'installation…"),
+    ("update.whats_new", "Nouveautés de yomimi {0}"),
+    ("update.got_it", "Compris"),
+    ("settings.updates", "Mises à jour"),
+    ("settings.check_on_start", "Rechercher les mises à jour au démarrage"),
+    ("settings.check_on_start_hint", "Quand une nouvelle version sort, yomimi propose de l'installer. Rien n'est installé sans votre accord."),
 ];
 
 const JA: &[(&str, &str)] = &[
@@ -2497,6 +2525,20 @@ const JA: &[(&str, &str)] = &[
     ("reader.rtl", "右から左"),
     ("settings.saved", "設定を保存しました"),
     ("settings.torrents", "トレント"),
+    ("update.available", "yomimi {0} が利用できます"),
+    ("update.available_hint", "アップデートは1分ほどで終わり、yomimi が再起動します。"),
+    ("update.later", "後で"),
+    ("update.show_notes", "新機能"),
+    ("update.hide_notes", "変更点を隠す"),
+    ("update.preparing", "アップデートを取得しています…"),
+    ("update.downloading", "ダウンロード中: {0} / {1}…"),
+    ("update.downloading_unknown", "ダウンロード中: {0}…"),
+    ("update.starting", "インストーラーを起動しています…"),
+    ("update.whats_new", "yomimi {0} の新機能"),
+    ("update.got_it", "OK"),
+    ("settings.updates", "アップデート"),
+    ("settings.check_on_start", "起動時にアップデートを確認"),
+    ("settings.check_on_start_hint", "新しいバージョンが出ると、yomimi がインストールを提案します。確認なしにインストールすることはありません。"),
 ];
 
 pub fn status_label(s: yomimi_core::ListStatus, kind: yomimi_core::MediaKind) -> &'static str {

@@ -302,6 +302,8 @@ pub struct Settings {
     pub downloads: crate::DownloadSettings,
     pub mangadex: crate::MangaDexSettings,
     pub torrent_search: crate::TorrentSearch,
+    /// Look for a new yomimi version when the app starts.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -342,6 +344,7 @@ impl Default for Settings {
             downloads: crate::DownloadSettings::default(),
             mangadex: crate::MangaDexSettings::default(),
             torrent_search: crate::TorrentSearch::default(),
+            check_updates: true,
         }
     }
 }

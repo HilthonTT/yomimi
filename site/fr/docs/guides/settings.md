@@ -236,4 +236,8 @@ Ce que yomimi conserve sur cet ordinateur : chapitres enregistrés, cache des pa
 
 ## À propos {#about}
 
-Affiche la version, **Rechercher des mises à jour**, et les chemins utilisés par yomimi : **Données**, **Téléchargements**, **ffmpeg** et l'**Encodeur** vidéo.
+Affiche la version, **Rechercher des mises à jour**, et les chemins utilisés par yomimi : **Données**, **Téléchargements**, **ffmpeg** et l'**Encodeur** vidéo. Quand une mise à jour est trouvée, **Installer … et redémarrer** la télécharge avec une barre de progression, et **Nouveautés** liste ses changements.
+
+| Option | Par défaut | Description |
+| --- | --- | --- |
+| Rechercher les mises à jour au démarrage | Activé | Cherche une nouvelle version à chaque démarrage de yomimi et affiche un avis avec **Installer … et redémarrer** quand il y en a une. Rien n'est installé sans votre accord. Désactivé en mode hors ligne. |

@@ -39,7 +39,9 @@ L'anglais, le français et le japonais. Changez-la dans **Paramètres → Donné
 
 ### Comment mettre à jour yomimi ? {#how-do-i-update-yomimi}
 
-**Paramètres → À propos → Rechercher des mises à jour** cherche une version plus récente. Vous pouvez aussi télécharger la dernière version depuis la [page de téléchargement](/fr/download) et l'installer par-dessus l'ancienne. Votre bibliothèque et vos réglages sont conservés dans le dossier de données.
+yomimi cherche une nouvelle version au démarrage et affiche un avis quand il y en a une. Cliquez sur **Installer … et redémarrer** : yomimi télécharge la mise à jour, l'installe et se rouvre. **Paramètres → À propos → Rechercher des mises à jour** vérifie à la main, et **Paramètres → À propos → Rechercher les mises à jour au démarrage** désactive la vérification automatique. Après une mise à jour, une fenêtre **Nouveautés** liste les changements une fois.
+
+Vous pouvez aussi télécharger la dernière version depuis la [page de téléchargement](/fr/download) et l'installer par-dessus l'ancienne, sans désinstaller d'abord. Votre bibliothèque et vos réglages sont conservés dans le dossier de données.
 
 ### Pourquoi Windows ou macOS m'avertit-il à l'ouverture ? {#why-does-windows-or-macos-warn-me-when-i-open-it}
 

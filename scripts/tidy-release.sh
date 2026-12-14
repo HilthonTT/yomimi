@@ -5,6 +5,9 @@ TAG="${1:?usage: tidy-release.sh <tag> [owner/repo]}"
 REPO="${2:-${GITHUB_REPOSITORY:-HilthonTT/yomimi}}"
 VERSION="${TAG#v}"
 
+changes=$(mktemp)
+"$(dirname "$0")/release-notes.sh" "$TAG" >"$changes"
+
 id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
 [[ -n "$id" ]] || { echo "No release for $TAG" >&2; exit 1; }
 
@@ -47,11 +50,13 @@ if [[ "$has_updater" != 0 ]]; then
   manifest_dir=$(mktemp -d)
   gh release download "$TAG" --repo "$REPO" --pattern latest.json --pattern '*.sig' --dir "$manifest_dir"
   printf '%s\n' "${renames[@]}" >"$manifest_dir/renames.txt"
-  python3 - "$manifest_dir" <<'PY'
+  python3 - "$manifest_dir" "$changes" <<'PY'
 import json, os, sys
 d = sys.argv[1]
 path = os.path.join(d, "latest.json")
 manifest = json.load(open(path))
+# The app shows these notes before updating and in its "What's new" window.
+manifest["notes"] = open(sys.argv[2]).read().strip()
 pairs = open(os.path.join(d, "renames.txt")).read().split("\n")
 renames = dict(zip(pairs[0::2], pairs[1::2]))
 for platform in manifest.get("platforms", {}).values():
@@ -80,6 +85,12 @@ notes=$(mktemp)
 {
   echo "yomimi $VERSION, a desktop app to read manga and watch anime, with AniList and MyAnimeList sync."
   echo
+  if [[ -s "$changes" ]]; then
+    echo "## What's new"
+    echo
+    cat "$changes"
+    echo
+  fi
   echo "## Download"
   echo
   echo "| System | File |"
@@ -109,5 +120,5 @@ notes=$(mktemp)
 } >"$notes"
 
 gh release edit "$TAG" --repo "$REPO" --notes-file "$notes" --draft=false --latest >/dev/null
-rm -rf "$notes" "$sums_dir"
+rm -rf "$notes" "$sums_dir" "$changes"
 echo "Published $TAG"

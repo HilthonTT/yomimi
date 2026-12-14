@@ -524,8 +524,16 @@ pub async fn set_post_download_command(command: &str) -> Result<(), String> {
     call("set_post_download_command", &json!({ "command": command })).await
 }
 
-pub async fn check_update() -> Result<Option<String>, String> {
+pub async fn check_update() -> Result<Option<UpdateInfo>, String> {
     call0("check_update").await
+}
+
+pub async fn whats_new() -> Result<Option<UpdateInfo>, String> {
+    call0("whats_new").await
+}
+
+pub async fn dismiss_whats_new() -> Result<(), String> {
+    call0("dismiss_whats_new").await
 }
 
 pub async fn install_update() -> Result<bool, String> {

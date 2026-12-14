@@ -7,6 +7,7 @@ use yomimi_core::{ACCENTS, Appearance, AuthState, Chapter, PartyState, PlaybackS
 use crate::components::palette::Palette;
 use crate::components::rail::Rail;
 use crate::components::toasts::{Toasts, ToastHost};
+use crate::components::updates::{UpdateNotice, Updates, WhatsNew};
 use crate::pages::{browse::Browse, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::Library, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History, stats::Stats};
 use crate::{i18n, ipc};
 
@@ -152,6 +153,7 @@ pub fn refresh_auth() {
 pub fn App() -> impl IntoView {
     let lang = i18n::provide();
     let toasts = Toasts::provide();
+    let updates = Updates::provide();
     let library = LibraryVersion(RwSignal::new(0));
     let auth = Auth(RwSignal::new(None));
     let palette = PaletteOpen(RwSignal::new(false));
@@ -209,6 +211,7 @@ pub fn App() -> impl IntoView {
     leptos::task::spawn_local(async move {
         if let Ok(s) = ipc::get_settings().await {
             lang.0.set(s.language.clone());
+            updates.on_startup(&s);
             settings.0.set(Some(s));
         }
         set_ready.set(true);
@@ -283,6 +286,8 @@ pub fn App() -> impl IntoView {
                 <ScrollReset/>
                 <Palette/>
                 <PartyJoin/>
+                <UpdateNotice/>
+                <WhatsNew/>
                 <ToastHost/>
             </div>
         </Router>

@@ -13,6 +13,7 @@ mod state;
 mod sync;
 mod token;
 mod tray;
+mod updates;
 mod worker;
 
 use tauri::{Emitter, Manager, RunEvent};
@@ -233,6 +234,8 @@ pub fn run() {
             commands::settings::detect_encoder,
             commands::settings::check_update,
             commands::settings::install_update,
+            commands::settings::whats_new,
+            commands::settings::dismiss_whats_new,
             commands::settings::app_info,
             commands::settings::choose_folder,
             commands::settings::page_cache_size,

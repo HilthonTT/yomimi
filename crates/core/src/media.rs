@@ -216,6 +216,21 @@ pub struct AppInfo {
     pub encoder: Option<String>,
 }
 
+/// A yomimi release: one offered as an update, or the one just installed ("What's new").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    pub version: String,
+    /// Release notes in Markdown, empty when the release has none.
+    pub notes: String,
+}
+
+/// Download progress of an update, sent with the `update-progress` event.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct UpdateProgress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CustomList {
     pub name: String,

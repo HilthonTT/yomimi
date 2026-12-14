@@ -76,7 +76,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 - **History:** recently read and watched titles, grouped by day, with resume.
 - **Remote access:** use yomimi from a browser on your network, start watch parties, and read your local library in KOReader, Panels, Chunky or any OPDS app, with page streaming for CBZ files.
 - **Extensions:** sandboxed Lua 5.4 scripts for any other site, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
-- **Other:** a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, backup export and import, English, French and Japanese UI, in-app updates, and an option to keep running in the system tray when the window is closed.
+- **Other:** a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, backup export and import, English, French and Japanese UI, in-app updates with release notes and a check at startup, and an option to keep running in the system tray when the window is closed.
 
 ## Keyboard shortcuts
 
@@ -135,6 +135,10 @@ Each build needs an AniList API client:
 
 1. Create one at [anilist.co/settings/developer](https://anilist.co/settings/developer) with the redirect URL `yomimi://auth`.
 2. Paste its ID in **Settings → AniList**, or bake in a default at build time with `YOMIMI_ANILIST_CLIENT_ID=<id>`.
+
+### Release notes
+
+The release workflow writes each release's notes from the `feat` and `fix` commit subjects since the previous tag (`scripts/release-notes.sh`). The app shows them before updating and in its **What's new** window, so keep commit subjects readable.
 
 ## Project layout
 

@@ -236,4 +236,8 @@ What yomimi keeps on this computer: saved chapters, page cache, other downloads 
 
 ## About
 
-Shows the version, **Check for updates**, and the paths yomimi uses: **Data**, **Downloads**, **ffmpeg** and the video **Encoder**.
+Shows the version, **Check for updates**, and the paths yomimi uses: **Data**, **Downloads**, **ffmpeg** and the video **Encoder**. When an update is found, **Install … and restart** downloads it with a progress bar, and **What's new** lists its changes.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Check for updates at startup | On | Looks for a new version each time yomimi starts, and shows a notice with **Install … and restart** when there is one. Nothing is installed without asking. Off in offline mode. |

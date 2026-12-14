@@ -39,7 +39,9 @@ English, French and Japanese. Change it in **Settings → Data → Language**.
 
 ### How do I update yomimi?
 
-**Settings → About → Check for updates** looks for a newer version. You can also download the latest release from the [download page](/download) and install it over the existing one. Your library and settings are kept in the data folder.
+yomimi looks for a new version when it starts and shows a notice when one is out. Click **Install … and restart**: yomimi downloads the update, installs it and opens again. **Settings → About → Check for updates** checks by hand, and **Settings → About → Check for updates at startup** turns the automatic check off. After an update, a **What's new** window lists the changes once.
+
+You can also download the latest release from the [download page](/download) and install it over the existing one. You don't need to uninstall first. Your library and settings are kept in the data folder.
 
 ### Why does Windows or macOS warn me when I open it?
 

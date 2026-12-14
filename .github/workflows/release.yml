@@ -125,5 +125,8 @@ jobs:
       WINDOWS_SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The release notes are made from the commits since the previous tag.
+          fetch-depth: 0
       - name: Rename files, add checksums and publish
         run: ./scripts/tidy-release.sh "${{ github.ref_name }}" "$GITHUB_REPOSITORY"
