@@ -34,6 +34,16 @@ When you're logged out, the card has **Log in with MyAnimeList** and a field for
 
 Sends the changes you make in yomimi to Kitsu. Log in with your Kitsu email and password. When you're logged in, the card shows your name, how many changes are waiting, **Sync now**, **Log out** and **Copy your library to Kitsu**. See [Kitsu sync](./kitsu).
 
+### Simkl
+
+Sends the changes you make to anime in yomimi to Simkl. See [Simkl sync](./simkl).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Client ID | Empty, unless the build includes one | The ID of your Simkl app, registered for AUTH V2. **Open Simkl** opens the developer settings. |
+
+When you're logged out, the card has **Log in with Simkl**. While a login waits for approval, it shows the code to enter on Simkl, **Open Simkl** and **Cancel**. When you're logged in, it shows your name, how many anime are waiting, **Sync now**, **Log out** and **Copy your anime to Simkl**.
+
 ## Appearance
 
 | Option | Default | Description |

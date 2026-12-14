@@ -400,6 +400,30 @@ pub async fn kitsu_copy_library() -> Result<KitsuState, String> {
     call("kitsu_copy_library", &json!({})).await
 }
 
+pub async fn simkl_state() -> Result<SimklState, String> {
+    call0("simkl_state").await
+}
+
+pub async fn simkl_login() -> Result<SimklState, String> {
+    call0("simkl_login").await
+}
+
+pub async fn simkl_cancel_login() -> Result<SimklState, String> {
+    call0("simkl_cancel_login").await
+}
+
+pub async fn simkl_logout() -> Result<(), String> {
+    call0("simkl_logout").await
+}
+
+pub async fn simkl_sync_now() -> Result<SimklState, String> {
+    call0("simkl_sync_now").await
+}
+
+pub async fn simkl_copy_library() -> Result<SimklState, String> {
+    call0("simkl_copy_library").await
+}
+
 pub async fn mal_state() -> Result<MalState, String> {
     call0("mal_state").await
 }

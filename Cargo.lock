@@ -8930,6 +8930,7 @@ dependencies = [
  "yomimi-library",
  "yomimi-mal",
  "yomimi-media",
+ "yomimi-simkl",
  "yomimi-sources",
  "yomimi-store",
 ]
@@ -9059,6 +9060,19 @@ dependencies = [
  "uuid 1.29.3",
  "yomimi-core",
  "zip 2.6.1",
+]
+
+[[package]]
+name = "yomimi-simkl"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "yomimi-core",
 ]
 
 [[package]]

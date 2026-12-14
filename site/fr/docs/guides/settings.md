@@ -34,6 +34,16 @@ Quand vous êtes déconnecté, la carte propose **Se connecter avec MyAnimeList*
 
 Envoie les modifications faites dans yomimi vers Kitsu. Connectez-vous avec l'e-mail et le mot de passe de votre compte Kitsu. Quand vous êtes connecté, la carte affiche votre nom, le nombre de modifications en attente, **Synchroniser**, **Se déconnecter** et **Copier votre bibliothèque vers Kitsu**. Voir [Synchronisation Kitsu](./kitsu).
 
+### Simkl {#simkl}
+
+Envoie les modifications faites sur vos animés dans yomimi vers Simkl. Voir [Synchronisation Simkl](./simkl).
+
+| Option | Par défaut | Description |
+| --- | --- | --- |
+| ID client | Vide, sauf si la version en inclut un | L'ID de votre application Simkl, enregistrée pour AUTH V2. **Ouvrir Simkl** ouvre les paramètres développeur. |
+
+Quand vous êtes déconnecté, la carte propose **Se connecter avec Simkl**. Pendant qu'une connexion attend votre autorisation, elle affiche le code à saisir sur Simkl, **Ouvrir Simkl** et **Annuler**. Quand vous êtes connecté, elle affiche votre nom, le nombre d'animés en attente, **Synchroniser**, **Se déconnecter** et **Copier vos anime vers Simkl**.
+
 ## Apparence {#appearance}
 
 | Option | Par défaut | Description |

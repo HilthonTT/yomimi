@@ -55,6 +55,9 @@ pub struct AppState {
     pub mal_lock: tokio::sync::Mutex<()>,
     pub kitsu: yomimi_kitsu::Kitsu,
     pub kitsu_lock: tokio::sync::Mutex<()>,
+    pub simkl: yomimi_simkl::Simkl,
+    pub simkl_lock: tokio::sync::Mutex<()>,
+    pub simkl_login: std::sync::Mutex<Option<crate::simkl::PendingLogin>>,
     pub novels: std::sync::Mutex<std::collections::HashMap<String, (std::path::PathBuf, Arc<yomimi_media::novel::BookIndex>)>>,
 }
 
@@ -124,6 +127,11 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         && let Some(id) = option_env!("YOMIMI_ANILIST_CLIENT_ID")
     {
         settings.anilist_client_id = id.to_string();
+    }
+    if settings.simkl_client_id.is_empty()
+        && let Some(id) = option_env!("YOMIMI_SIMKL_CLIENT_ID")
+    {
+        settings.simkl_client_id = id.to_string();
     }
 
     let fallback = data.join("downloads");
@@ -196,6 +204,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let token = token::load(&data).await;
     let http_mal = http.clone();
     let http_kitsu = http.clone();
+    let http_simkl = http.clone();
     Ok(AppState {
         store,
         anilist: AniList::new(http.clone()),
@@ -225,6 +234,9 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         mal_lock: tokio::sync::Mutex::new(()),
         kitsu: yomimi_kitsu::Kitsu::new(http_kitsu),
         kitsu_lock: tokio::sync::Mutex::new(()),
+        simkl: yomimi_simkl::Simkl::new(http_simkl),
+        simkl_lock: tokio::sync::Mutex::new(()),
+        simkl_login: Default::default(),
         novels: Default::default(),
     })
 }

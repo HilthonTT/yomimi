@@ -47,6 +47,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - A stats page with titles, episodes and chapters, time watched, your score spread, and your top genres and formats.
 - **MyAnimeList:** changes are sent to your MyAnimeList list too, with or without AniList. Import your MyAnimeList titles, or copy your whole library over.
 - **Kitsu:** log in with your Kitsu email and password, and changes are sent to Kitsu as well.
+- **Simkl:** log in with a code, and anime statuses, watched episodes and scores are sent to Simkl as well.
 - **Anime**
   - Plays torrents while they download, or direct links and local files.
   - Debrid services (Real-Debrid, TorBox, AllDebrid, Premiumize and Debrid-Link) stream and download torrents from their servers. Finished torrents play straight from Downloads, and with TorBox or Premiumize, releases that are already cached are marked.
@@ -137,6 +138,10 @@ Each build needs an AniList API client:
 1. Create one at [anilist.co/settings/developer](https://anilist.co/settings/developer) with the redirect URL `yomimi://auth`.
 2. Paste its ID in **Settings → AniList**, or bake in a default at build time with `YOMIMI_ANILIST_CLIENT_ID=<id>`.
 
+### Simkl login
+
+Simkl sync is optional and needs a Simkl app registered for **AUTH V2** at [simkl.com/settings/developer](https://simkl.com/settings/developer/). People can paste its client ID in **Settings → AniList → Simkl**, or bake in a default at build time with `YOMIMI_SIMKL_CLIENT_ID=<id>`. The device login needs no client secret.
+
 ### Release notes
 
 The release workflow writes each release's notes from the `feat` and `fix` commit subjects since the previous tag (`scripts/release-notes.sh`). The app shows them before updating and in its **What's new** window, so keep commit subjects readable.
@@ -151,6 +156,7 @@ The release workflow writes each release's notes from the `feat` and `fix` commi
 | `crates/store`   | SQLite storage and migrations                                                                            |
 | `crates/anilist` | AniList GraphQL client                                                                                   |
 | `crates/kitsu`   | Kitsu client for sending list updates                                                                    |
+| `crates/simkl`   | Simkl client: device login and batched list updates                                                      |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

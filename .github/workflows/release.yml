@@ -30,6 +30,8 @@ jobs:
     env:
       # Optional: bakes a default AniList client ID into the build (repository variable).
       YOMIMI_ANILIST_CLIENT_ID: ${{ vars.YOMIMI_ANILIST_CLIENT_ID }}
+      # Optional: a default Simkl client ID (AUTH V2 app) for Simkl sync.
+      YOMIMI_SIMKL_CLIENT_ID: ${{ vars.YOMIMI_SIMKL_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 

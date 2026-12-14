@@ -5,6 +5,7 @@ mod local;
 mod kitsu;
 mod mal;
 mod playlists;
+mod simkl;
 
 use std::path::Path;
 use std::str::FromStr;

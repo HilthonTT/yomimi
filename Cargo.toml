@@ -47,6 +47,7 @@ yomimi-clients = { path = "crates/clients" }
 yomimi-debrid = { path = "crates/debrid" }
 yomimi-mal = { path = "crates/mal" }
 yomimi-kitsu = { path = "crates/kitsu" }
+yomimi-simkl = { path = "crates/simkl" }
 anyhow = "1"
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }

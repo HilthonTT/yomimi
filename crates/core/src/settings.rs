@@ -269,6 +269,8 @@ impl Default for Notifications {
 pub struct Settings {
     pub anilist_client_id: String,
     pub mal_client_id: String,
+    /// Client ID of a Simkl app registered for AUTH V2.
+    pub simkl_client_id: String,
     pub language: String,
     pub download_dir: Option<String>,
     pub seeding_enabled: bool,
@@ -312,6 +314,7 @@ impl Default for Settings {
         Self {
             anilist_client_id: String::new(),
             mal_client_id: String::new(),
+            simkl_client_id: String::new(),
             language: "en".into(),
             download_dir: None,
             seeding_enabled: true,
@@ -373,6 +376,23 @@ pub struct MalState {
     pub picture: Option<String>,
     pub client_id_set: bool,
     pub pending: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SimklState {
+    pub name: Option<String>,
+    pub avatar: Option<String>,
+    pub client_id_set: bool,
+    pub pending: i64,
+    /// A login waiting for the person to enter the code on Simkl's site.
+    pub login: Option<SimklLogin>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SimklLogin {
+    pub user_code: String,
+    /// Simkl's page for entering the code, with the code filled in when Simkl allows it.
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

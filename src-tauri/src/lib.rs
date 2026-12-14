@@ -9,6 +9,7 @@ mod external;
 mod mal;
 mod presence;
 mod remote;
+mod simkl;
 mod state;
 mod sync;
 mod token;
@@ -204,6 +205,12 @@ pub fn run() {
             commands::kitsu::kitsu_logout,
             commands::kitsu::kitsu_sync_now,
             commands::kitsu::kitsu_copy_library,
+            commands::simkl::simkl_state,
+            commands::simkl::simkl_login,
+            commands::simkl::simkl_cancel_login,
+            commands::simkl::simkl_logout,
+            commands::simkl::simkl_sync_now,
+            commands::simkl::simkl_copy_library,
             commands::local::local_series_chapters,
             commands::auth::auth_state,
             commands::auth::anilist_login,

@@ -465,6 +465,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "kitsu_logout" => to_json(crate::commands::kitsu::kitsu_logout(app.clone(), app.state()).await),
         "kitsu_sync_now" => to_json(crate::commands::kitsu::kitsu_sync_now(app.state()).await),
         "kitsu_copy_library" => to_json(crate::commands::kitsu::kitsu_copy_library(app.state()).await),
+        "simkl_state" => to_json(crate::commands::simkl::simkl_state(app.state()).await),
+        "simkl_login" => to_json(crate::commands::simkl::simkl_login(app.clone(), app.state()).await),
+        "simkl_cancel_login" => to_json(crate::commands::simkl::simkl_cancel_login(app.state()).await),
+        "simkl_logout" => to_json(crate::commands::simkl::simkl_logout(app.clone(), app.state()).await),
+        "simkl_sync_now" => to_json(crate::commands::simkl::simkl_sync_now(app.state()).await),
+        "simkl_copy_library" => to_json(crate::commands::simkl::simkl_copy_library(app.state()).await),
         "local_series_chapters" => {
             #[derive(Deserialize)]
             struct A { series_key: String }

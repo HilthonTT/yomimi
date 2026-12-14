@@ -24,6 +24,7 @@ yomimi-clients = { workspace = true }
 yomimi-debrid = { workspace = true }
 yomimi-mal = { workspace = true }
 yomimi-kitsu = { workspace = true }
+yomimi-simkl = { workspace = true }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"

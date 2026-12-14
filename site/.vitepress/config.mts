@@ -20,6 +20,7 @@ const EN: Labels = {
   library: "Library and AniList sync",
   myanimelist: "MyAnimeList sync",
   kitsu: "Kitsu sync",
+  simkl: "Simkl sync",
   reading: "Reading manga",
   novels: "Reading novels",
   watching: "Watching anime",
@@ -51,6 +52,7 @@ const FR: Labels = {
   library: "Bibliothèque et synchronisation AniList",
   myanimelist: "Synchronisation MyAnimeList",
   kitsu: "Synchronisation Kitsu",
+  simkl: "Synchronisation Simkl",
   reading: "Lire des mangas",
   novels: "Lire des romans",
   watching: "Regarder des animés",
@@ -93,6 +95,7 @@ function sidebar(prefix: string, l: Labels) {
         { text: l.library, link: g("library") },
         { text: l.myanimelist, link: g("myanimelist") },
         { text: l.kitsu, link: g("kitsu") },
+        { text: l.simkl, link: g("simkl") },
       ],
     },
     {

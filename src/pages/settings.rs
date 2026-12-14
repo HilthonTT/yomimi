@@ -279,6 +279,7 @@ fn AccountSection() -> impl IntoView {
         </Card>
         <MalCard/>
         <KitsuCard/>
+        <SimklCard/>
     }
 }
 
@@ -369,6 +370,131 @@ fn KitsuCard() -> impl IntoView {
                     <p class="text-xs text-faint">{t("settings.kitsu_password_note")}</p>
                 </Card>
             }.into_any(),
+        }}
+    }
+}
+
+#[component]
+fn SimklCard() -> impl IntoView {
+    let toast = toasts();
+    let state = RwSignal::new(None::<yomimi_core::SimklState>);
+    let client_id = setting(|s| s.simkl_client_id.clone());
+    let busy = RwSignal::new(None::<&'static str>);
+    let confirm_copy = RwSignal::new(false);
+    let load = move || {
+        leptos::task::spawn_local(async move {
+            if let Ok(s) = ipc::simkl_state().await {
+                state.try_set(Some(s));
+            }
+        });
+    };
+    load();
+    ipc::on_event_scoped("auth-changed", move |_| load());
+    ipc::on_event_scoped("library-changed", move |_| load());
+    let run = move |key: &'static str, done: Option<&'static str>, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<yomimi_core::SimklState, String>>>>| {
+        busy.set(Some(key));
+        leptos::task::spawn_local(async move {
+            match fut.await {
+                Ok(s) => {
+                    state.try_set(Some(s));
+                    if let Some(msg) = done {
+                        toast.info(t(msg));
+                    }
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.try_set(None);
+        });
+    };
+    let open = |url: &str| {
+        let _ = window().open_with_url_and_target(url, "_blank");
+    };
+    let login = move |_| {
+        busy.set(Some("login"));
+        leptos::task::spawn_local(async move {
+            match ipc::simkl_login().await {
+                Ok(s) => {
+                    if let Some(l) = &s.login {
+                        open(&l.url);
+                    }
+                    state.try_set(Some(s));
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.try_set(None);
+        });
+    };
+    let logout = move |_| {
+        leptos::task::spawn_local(async move {
+            let _ = ipc::simkl_logout().await;
+            load();
+        });
+    };
+    let spinner_or = move |key: &'static str, icon: &'static str| {
+        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+    };
+    view! {
+        {move || {
+            let s = state.get().unwrap_or_default();
+            match (s.name.clone(), s.login.clone()) {
+                (Some(name), _) => view! {
+                    <Card title="Simkl" hint=t("settings.simkl_connected_hint")>
+                        <div class="flex items-center gap-4">
+                            {s.avatar.clone().map(|p| view! { <img src=p class="h-12 w-12 rounded-full object-cover" referrerpolicy="no-referrer"/> })}
+                            <div class="min-w-0 flex-1">
+                                <p class="font-medium">{if name.is_empty() { t("settings.connected").to_string() } else { name }}</p>
+                                <p class="text-xs text-muted">{match s.pending { 0 => t("settings.all_sent").to_string(), 1 => t("settings.one_pending_send").to_string(), n => tf("settings.n_pending_send", &[&n.to_string()]) }}</p>
+                            </div>
+                            <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| run("sync", Some("settings.simkl_sent"), Box::pin(ipc::simkl_sync_now()))>{spinner_or("sync", "refresh")}{t("settings.sync_now")}</button>
+                            <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>
+                        </div>
+                        <Row label=t("settings.simkl_copy") hint=t("settings.simkl_copy_hint")>
+                            {move || if confirm_copy.get() {
+                                view! {
+                                    <button class=BTN_GHOST on:click=move |_| confirm_copy.set(false)>{t("action.cancel")}</button>
+                                    <button class=BTN_PRIMARY on:click=move |_| { confirm_copy.set(false); run("copy", Some("settings.simkl_copied"), Box::pin(ipc::simkl_copy_library())) }>{t("settings.copy_everything")}</button>
+                                }.into_any()
+                            } else {
+                                view! { <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| confirm_copy.set(true)>{spinner_or("copy", "upload")}{t("settings.copy")}</button> }.into_any()
+                            }}
+                        </Row>
+                    </Card>
+                }.into_any(),
+                (None, Some(pending)) => {
+                    let url = pending.url.clone();
+                    view! {
+                        <Card title="Simkl" hint=t("settings.simkl_code_hint")>
+                            <div class="flex flex-wrap items-center gap-4">
+                                <code class="rounded-xl bg-raised px-4 py-2 font-mono text-2xl tracking-[0.2em] select-all">{pending.user_code.clone()}</code>
+                                <button class=BTN_PRIMARY on:click=move |_| open(&url)>{tf("settings.open", &["Simkl"])}</button>
+                                <button class=BTN_GHOST on:click=move |_| run("cancel", None, Box::pin(ipc::simkl_cancel_login()))>{t("action.cancel")}</button>
+                            </div>
+                            <p class="flex items-center gap-2 text-xs text-muted"><Spinner class="h-3 w-3"/>{t("settings.simkl_waiting")}</p>
+                        </Card>
+                    }.into_any()
+                }
+                (None, None) => view! {
+                    <Card title="Simkl" hint=t("settings.simkl_hint")>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <button class=BTN_PRIMARY disabled=move || client_id.get().trim().is_empty() || busy.get().is_some() on:click=login>
+                                {move || (busy.get() == Some("login")).then(|| view! { <Spinner class="h-4 w-4"/> })}
+                                {tf("settings.login_with", &["Simkl"])}
+                            </button>
+                            <Show when=move || client_id.get().trim().is_empty()>
+                                <span class="text-xs text-muted">{t("settings.client_id_first")}</span>
+                            </Show>
+                        </div>
+                        <div class="border-t border-border pt-4">
+                            <p class="mb-2 text-xs text-muted">{t("settings.simkl_client_hint")}</p>
+                            <div class="flex gap-2">
+                                <input class=INPUT placeholder=t("settings.client_id") prop:value=move || client_id.get()
+                                    on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.simkl_client_id = v); load(); }/>
+                                <button class=BTN on:click=move |_| open("https://simkl.com/settings/developer/")>{tf("settings.open", &["Simkl"])}</button>
+                            </div>
+                        </div>
+                    </Card>
+                }.into_any(),
+            }
         }}
     }
 }

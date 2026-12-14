@@ -452,3 +452,25 @@ async fn downloaded_item_prefers_newest_bundle() {
     let (job, index) = s.downloaded_item(3, 2.0).await.unwrap().unwrap();
     assert_eq!((job.download.id.as_str(), index), ("new", 1));
 }
+
+#[tokio::test]
+async fn simkl_sends_anime_only_and_remembers_what_was_sent() {
+    let s = Store::in_memory().await.unwrap();
+    let show = MediaSummary { kind: MediaKind::Anime, episodes: Some(12), ..manga(10, None) };
+    s.set_progress(&show, 3.0, None).await.unwrap();
+    s.set_progress(&manga(1, None), 5.0, None).await.unwrap();
+    assert_eq!(s.simkl_pending_count().await.unwrap(), 1);
+
+    let pending = s.simkl_pending().await.unwrap();
+    assert_eq!(pending.iter().map(|e| e.media.id).collect::<Vec<_>>(), vec![10]);
+    s.simkl_mark_pushed(&pending[0]).await.unwrap();
+    assert_eq!(s.simkl_pending_count().await.unwrap(), 0);
+    assert_eq!(s.simkl_sent(&[10, 1]).await.unwrap().get(&10), Some(&(3, None)));
+
+    s.set_progress(&show, 4.0, None).await.unwrap();
+    assert_eq!(s.simkl_pending_count().await.unwrap(), 1);
+    s.simkl_mark_all_pushed().await.unwrap();
+    assert_eq!(s.simkl_pending_count().await.unwrap(), 0);
+    s.simkl_reset().await.unwrap();
+    assert_eq!(s.simkl_pending_count().await.unwrap(), 1);
+}
