@@ -143,8 +143,35 @@ fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<bool> {
     let Some(update) = app.updater()?.check().await.map_err(update_error)? else { return Ok(false) };
-    update.download_and_install(|_, _| {}, || {}).await.map_err(update_error)?;
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(update_error)?;
+
+    // On Windows, `install` starts the installer with ShellExecuteW, which needs a
+    // single-threaded COM apartment. Async commands run on tokio workers that have none,
+    // and the launch then fails with "the system is out of memory or resources".
+    // The main thread is STA (WebView2 requires it), so the installer is started there.
+    #[cfg(windows)]
+    let installed = {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(update.install(bytes));
+        })?;
+        rx.await.map_err(|_| crate::error::Error("The update was interrupted. Try again.".into()))?
+    };
+    #[cfg(not(windows))]
+    let installed = tauri::async_runtime::spawn_blocking(move || update.install(bytes)).await?;
+
+    installed.map_err(install_error)?;
     app.restart();
+}
+
+fn install_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
+    tracing::error!("installing the update failed: {e:?}");
+    match e {
+        tauri_plugin_updater::Error::Io(io) => crate::error::Error(format!(
+            "yomimi couldn't start the installer ({io}). Download the installer from the website and run it: it updates yomimi in place, so you don't need to uninstall first."
+        )),
+        e => update_error(e),
+    }
 }
 
 #[tauri::command]
