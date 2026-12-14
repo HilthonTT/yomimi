@@ -5,9 +5,9 @@ use std::time::Duration;
 use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{ReaderChapter, ReaderFit, ReaderMode, ReaderPrefs, ReaderTone, ReadingDirection};
+use yomimi_core::{ReaderChapter, ReaderFit, ReaderMode, ReaderPrefs, ReaderTone, ReadingDirection, ShortcutGroup};
 
-use crate::app::{Immersive, ReaderCtx, ReaderState};
+use crate::app::{AppSettings, Immersive, ReaderCtx, ReaderState};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
 use crate::components::ui::{ErrorBox, Spinner};
@@ -75,6 +75,7 @@ const CHROME_BTN_ON: &str = "grid h-9 w-9 place-items-center rounded-lg bg-accen
 #[component]
 fn ReaderView(state: ReaderState) -> impl IntoView {
     let toast = toasts();
+    let app_settings = expect_context::<AppSettings>();
     let ctx = expect_context::<ReaderCtx>().0;
     let media_id = state.media_id;
     let source_id = state.source_id.clone();
@@ -533,18 +534,36 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         let on_page = target.as_ref().is_none_or(|t| matches!(t.tag_name().as_str(), "BODY" | "HTML" | "MAIN"));
         let strip = strip_mode();
         let zoomed = zoom.get_untracked() > 1.0;
-        let handled = match e.key().as_str() {
-            "ArrowLeft" | "a" | "A" if !strip => { go_left(); true }
-            "ArrowRight" | "d" | "D" if !strip => { go_right(); true }
-            " " if !strip => { if e.shift_key() { prev() } else { next() }; true }
-            "PageDown" if !strip => { next(); true }
-            "PageUp" if !strip => { prev(); true }
-            " " => { interrupt(); scroll_by_view(if e.shift_key() { -0.9 } else { 0.9 }); true }
-            "PageDown" => { interrupt(); scroll_by_view(0.9); true }
-            "PageUp" => { interrupt(); scroll_by_view(-0.9); true }
-            "ArrowDown" if strip => { interrupt(); scroll_by_view(0.15); true }
-            "ArrowUp" if strip => { interrupt(); scroll_by_view(-0.15); true }
-            "Home" => {
+        if e.key() == "Escape" {
+            e.prevent_default();
+            if zoomed {
+                reset_zoom();
+            } else if menu.get_untracked() {
+                menu.set(false);
+            } else if panel.get_untracked() {
+                panel.set(false);
+            } else if fullscreen.get_untracked() {
+                toggle_fullscreen();
+            } else {
+                let _ = window().history().map(|h| h.back());
+            }
+            return;
+        }
+        let mut action = app_settings.shortcut(ShortcutGroup::Reader, &e.key());
+        // Shift turns "next page" around, like Shift+Space in a browser.
+        if e.shift_key() && action == Some("next_page") {
+            action = Some("prev_page");
+        }
+        let handled = match action {
+            Some("left") if !strip => { go_left(); true }
+            Some("right") if !strip => { go_right(); true }
+            Some("next_page") if !strip => { next(); true }
+            Some("prev_page") if !strip => { prev(); true }
+            Some("next_page") => { interrupt(); scroll_by_view(0.9); true }
+            Some("prev_page") => { interrupt(); scroll_by_view(-0.9); true }
+            Some("scroll_down") if strip => { interrupt(); scroll_by_view(0.15); true }
+            Some("scroll_up") if strip => { interrupt(); scroll_by_view(-0.15); true }
+            Some("first_page") => {
                 interrupt();
                 if strip {
                     if let Some(sc) = scroller.get_untracked() { sc.set_scroll_top(0); }
@@ -554,7 +573,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 }
                 true
             }
-            "End" => {
+            Some("last_page") => {
                 interrupt();
                 if strip {
                     if let Some(sc) = scroller.get_untracked() { sc.set_scroll_top(sc.scroll_height()); }
@@ -564,30 +583,16 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 }
                 true
             }
-            "+" | "=" => { if strip { change_speed(1) } else { zoom_at(zoom.get_untracked() * 1.25, None) }; true }
-            "-" | "_" => { if strip { change_speed(-1) } else { zoom_at(zoom.get_untracked() / 1.25, None) }; true }
-            "0" if !strip => { reset_zoom(); true }
-            "p" | "P" if strip => { toggle_scroll(); true }
-            "c" | "C" => { panel.update(|v| *v = !*v); true }
-            "[" if has_prev => { open_index(index - 1); true }
-            "]" if has_next => { open_index(index + 1); true }
-            "Tab" if on_page => { pin_bar(!bar.get_untracked()); true }
-            "f" | "F" => { toggle_fullscreen(); true }
-            "m" | "M" => { cycle_mode(); true }
-            "Escape" => {
-                if zoomed {
-                    reset_zoom();
-                } else if menu.get_untracked() {
-                    menu.set(false);
-                } else if panel.get_untracked() {
-                    panel.set(false);
-                } else if fullscreen.get_untracked() {
-                    toggle_fullscreen();
-                } else {
-                    let _ = window().history().map(|h| h.back());
-                }
-                true
-            }
+            Some("zoom_in") => { if strip { change_speed(1) } else { zoom_at(zoom.get_untracked() * 1.25, None) }; true }
+            Some("zoom_out") => { if strip { change_speed(-1) } else { zoom_at(zoom.get_untracked() / 1.25, None) }; true }
+            Some("reset_zoom") if !strip => { reset_zoom(); true }
+            Some("autoscroll") if strip => { toggle_scroll(); true }
+            Some("chapters") => { panel.update(|v| *v = !*v); true }
+            Some("prev_chapter") if has_prev => { open_index(index - 1); true }
+            Some("next_chapter") if has_next => { open_index(index + 1); true }
+            Some("toggle_bar") if on_page => { pin_bar(!bar.get_untracked()); true }
+            Some("fullscreen") => { toggle_fullscreen(); true }
+            Some("reading_mode") => { cycle_mode(); true }
             _ => false,
         };
         if handled {
@@ -689,7 +694,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 }>
                     {move || if prefs.get().direction == ReadingDirection::Rtl { t("reader.rtl") } else { t("reader.ltr") }}
                 </button>
-                <button class=move || if panel.get() { CHROME_BTN_ON } else { CHROME_BTN } title=t("reader.chapters_key") on:click=move |_| panel.update(|v| *v = !*v)>
+                <button class=move || if panel.get() { CHROME_BTN_ON } else { CHROME_BTN } title=move || app_settings.titled(t("reader.chapters"), ShortcutGroup::Reader, "chapters") on:click=move |_| panel.update(|v| *v = !*v)>
                     <Icon name="list" class="h-4 w-4"/>
                 </button>
                 <div class="relative">
@@ -700,7 +705,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                         <ReaderMenu prefs=prefs save=Callback::new(save_prefs)/>
                     </Show>
                 </div>
-                <button class=CHROME_BTN title=t("reader.fullscreen_key") on:click=move |_| toggle_fullscreen()>
+                <button class=CHROME_BTN title=move || app_settings.titled(t("novel.fullscreen"), ShortcutGroup::Reader, "fullscreen") on:click=move |_| toggle_fullscreen()>
                     {move || if fullscreen.get() { view! { <Icon name="minimize" class="h-4 w-4"/> } } else { view! { <Icon name="fullscreen" class="h-4 w-4"/> } }}
                 </button>
             </div>
@@ -838,7 +843,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                     </Show>
                     <Show when=move || prefs.get().mode == ReaderMode::Strip>
                         <span class=move || if bar.get() { "h-4 w-px bg-white/20" } else { "hidden" }></span>
-                        <button class="flex items-center gap-1.5 hover:text-white" title=t("reader.autoscroll_key") on:click=move |_| toggle_scroll()>
+                        <button class="flex items-center gap-1.5 hover:text-white" title=move || app_settings.titled(t("reader.autoscroll"), ShortcutGroup::Reader, "autoscroll") on:click=move |_| toggle_scroll()>
                             {move || if autoscroll.get() { view! { <Icon name="pause" class="h-3.5 w-3.5"/> }.into_any() } else { view! { <Icon name="scroll" class="h-4 w-4"/> }.into_any() }}
                             <span>{move || if autoscroll.get() { t("reader.scrolling") } else { t("reader.autoscroll") }}</span>
                         </button>

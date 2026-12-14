@@ -5,7 +5,7 @@ description: Toutes les options de la page Paramètres de yomimi, onglet par ong
 
 # Référence des paramètres {#settings-reference}
 
-**Paramètres** se trouve en bas de la barre latérale. La page a neuf onglets : AniList, Apparence, Lecture vidéo, Liseuse, Téléchargements, Extensions, Accès à distance, Données et À propos. Les modifications sont enregistrées dès que vous les faites.
+**Paramètres** se trouve en bas de la barre latérale. La page a dix onglets : AniList, Apparence, Lecture vidéo, Liseuse, Raccourcis, Téléchargements, Extensions, Accès à distance, Données et À propos. Les modifications sont enregistrées dès que vous les faites.
 
 ## AniList {#anilist}
 
@@ -144,6 +144,10 @@ La liseuse de romans a ses propres réglages de texte, accessibles depuis son me
 | Vitesse du défilement automatique | 4 / 10 | Défilement continu uniquement. Appuyez sur <kbd>P</kbd> dans la liseuse pour le lancer ou l'arrêter. |
 
 La luminosité et les couleurs des pages se règlent depuis le menu des réglages de la liseuse et sont conservées pour chaque titre. Voir [Couleurs des pages](./reading#page-colours).
+
+## Raccourcis {#shortcuts}
+
+Les raccourcis clavier du lecteur et de la liseuse de mangas, une liste pour chacun. Cliquez sur **+** à côté d'une action et appuyez sur une touche pour l'ajouter, ou sur **×** sur une touche pour la retirer. Une touche ne lance qu'une action : la donner à une autre action la retire de la première, et yomimi vous indique laquelle. **Rétablir les touches par défaut** remet une liste. Voir [Raccourcis clavier](./shortcuts).
 
 ## Téléchargements {#downloads}
 

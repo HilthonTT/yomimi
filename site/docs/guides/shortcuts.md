@@ -5,6 +5,8 @@ description: Every keyboard shortcut and mouse gesture in yomimi's reader, playe
 
 # Keyboard shortcuts
 
+The player and reader keys below are the defaults. Change them in **Settings → Shortcuts**: click **+** next to an action and press a key, or click **×** on a key to remove it. A key runs one action, so giving it to another action takes it from the first. **Reset to defaults** puts a whole list back. <kbd>Esc</kbd> can't be changed, and neither can the novel reader's keys or the gamepad buttons. Button tooltips in the player and reader show your current keys.
+
 ## Everywhere
 
 | Keys | Action |

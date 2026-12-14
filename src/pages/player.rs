@@ -4,7 +4,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use wasm_bindgen::prelude::*;
-use yomimi_core::{PlaybackSession, SkipTimes, SubtitleSnapshot, SubtitleTrack};
+use yomimi_core::{PlaybackSession, ShortcutGroup, SkipTimes, SubtitleSnapshot, SubtitleTrack};
 
 use crate::app::{AppSettings, ExternalEnded, Immersive, PartyCtx, Playback, client_id};
 use crate::components::icons::Icon;
@@ -176,7 +176,8 @@ fn pick_default_track(tracks: &[SubtitleTrack]) -> Option<u64> {
 #[component]
 fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let toast = toasts();
-    let settings = expect_context::<AppSettings>().0;
+    let app_settings = expect_context::<AppSettings>();
+    let settings = app_settings.0;
     let playback = expect_context::<Playback>().0;
 
     let video = NodeRef::<html::Video>::new();
@@ -678,16 +679,23 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             {
                 return;
             }
-            let handled = match e.key().as_str() {
-                " " | "k" => { toggle_play(); true }
-                "ArrowLeft" => { seek_to.run(position() - 5.0); true }
-                "ArrowRight" => { seek_to.run(position() + 5.0); true }
-                "ArrowUp" => { set_volume(volume.get_untracked() + 0.1); true }
-                "ArrowDown" => { set_volume(volume.get_untracked() - 0.1); true }
-                "f" | "F" => { toggle_fullscreen(); true }
-                "s" | "S" => { cycle_subs(); true }
-                "n" | "N" => { next_episode.run(()); true }
-                "m" | "M" => {
+            if e.key() == "Escape" {
+                if fullscreen.get_untracked() {
+                    e.prevent_default();
+                    toggle_fullscreen();
+                }
+                return;
+            }
+            let handled = match app_settings.shortcut(ShortcutGroup::Player, &e.key()) {
+                Some("play_pause") => { toggle_play(); true }
+                Some("back") => { seek_to.run(position() - 5.0); true }
+                Some("forward") => { seek_to.run(position() + 5.0); true }
+                Some("volume_up") => { set_volume(volume.get_untracked() + 0.1); true }
+                Some("volume_down") => { set_volume(volume.get_untracked() - 0.1); true }
+                Some("fullscreen") => { toggle_fullscreen(); true }
+                Some("subtitles") => { cycle_subs(); true }
+                Some("next_episode") => { next_episode.run(()); true }
+                Some("mute") => {
                     if let Some(v) = video.get_untracked() {
                         let m = !v.muted();
                         v.set_muted(m);
@@ -695,13 +703,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     }
                     true
                 }
-                "<" => { step_speed(false); true }
-                ">" => { step_speed(true); true }
-                "z" | "Z" => { set_delay(sub_delay.get_untracked() - 0.1); true }
-                "x" | "X" => { set_delay(sub_delay.get_untracked() + 0.1); true }
-                "c" | "C" => { screenshot(); true }
-                "p" | "P" if pip => { toggle_pip(); true }
-                "Escape" if fullscreen.get_untracked() => { toggle_fullscreen(); true }
+                Some("slower") => { step_speed(false); true }
+                Some("faster") => { step_speed(true); true }
+                Some("sub_earlier") => { set_delay(sub_delay.get_untracked() - 0.1); true }
+                Some("sub_later") => { set_delay(sub_delay.get_untracked() + 0.1); true }
+                Some("screenshot") => { screenshot(); true }
+                Some("pip") if pip => { toggle_pip(); true }
                 _ => false,
             };
             if handled {
@@ -949,7 +956,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         />
                     </div>
                     <div class="mt-2 flex items-center gap-2 text-white">
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.play_pause_key") aria-label=t("player.play_pause") on:click=move |_| toggle_play()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.play_pause"), ShortcutGroup::Player, "play_pause") aria-label=t("player.play_pause") on:click=move |_| toggle_play()>
                             {move || if playing.get() { view! { <Icon name="pause" class="h-5 w-5"/> } } else { view! { <Icon name="play" class="h-5 w-5"/> } }}
                         </button>
                         <Show when=move || has_next.get() && !guest>
@@ -958,7 +965,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </button>
                         </Show>
                         <div class="group/vol flex items-center">
-                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.mute_key") aria-label=t("player.mute") on:click=move |_| {
+                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.mute"), ShortcutGroup::Player, "mute") aria-label=t("player.mute") on:click=move |_| {
                                 if let Some(v) = video.get_untracked() { let m = !v.muted(); v.set_muted(m); muted.set(m); }
                             }>
                                 {move || if muted.get() || volume.get() == 0.0 { view! { <Icon name="mute" class="h-5 w-5"/> } } else { view! { <Icon name="volume" class="h-5 w-5"/> } }}
@@ -998,7 +1005,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </Show>
                         </div>
 
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.screenshot") aria-label=t("player.screenshot") on:click=move |_| screenshot()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.screenshot"), ShortcutGroup::Player, "screenshot") aria-label=t("player.screenshot") on:click=move |_| screenshot()>
                             <Icon name="camera" class="h-5 w-5"/>
                         </button>
 
@@ -1018,11 +1025,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                     <div class="my-1 h-px bg-white/10"></div>
                                     <div class="flex items-center gap-1 px-3 py-1.5 text-sm text-white/80">
                                         <span class="flex-1 truncate">{t("player.sub_timing")}</span>
-                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=t("player.earlier") aria-label=t("player.earlier") on:click=move |_| set_delay(sub_delay.get_untracked() - 0.1)>
+                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.earlier"), ShortcutGroup::Player, "sub_earlier") aria-label=t("player.earlier") on:click=move |_| set_delay(sub_delay.get_untracked() - 0.1)>
                                             <Icon name="minus" class="h-3.5 w-3.5"/>
                                         </button>
                                         <button class="w-14 rounded-md py-0.5 text-center tabular-nums hover:bg-white/10" title=t("player.reset") on:click=move |_| set_delay(0.0)>{move || fmt_delay(sub_delay.get())}</button>
-                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=t("player.later") aria-label=t("player.later") on:click=move |_| set_delay(sub_delay.get_untracked() + 0.1)>
+                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.later"), ShortcutGroup::Player, "sub_later") aria-label=t("player.later") on:click=move |_| set_delay(sub_delay.get_untracked() + 0.1)>
                                             <Icon name="plus" class="h-3.5 w-3.5"/>
                                         </button>
                                     </div>
@@ -1119,11 +1126,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         </Show>
 
                         {pip.then(|| view! {
-                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.pip") aria-label=t("player.pip") on:click=move |_| toggle_pip()>
+                            <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.pip"), ShortcutGroup::Player, "pip") aria-label=t("player.pip") on:click=move |_| toggle_pip()>
                                 <Icon name="pip" class="h-5 w-5"/>
                             </button>
                         })}
-                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=t("player.fullscreen_key") aria-label=t("novel.fullscreen") on:click=move |_| toggle_fullscreen()>
+                        <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("novel.fullscreen"), ShortcutGroup::Player, "fullscreen") aria-label=t("novel.fullscreen") on:click=move |_| toggle_fullscreen()>
                             {move || if fullscreen.get() { view! { <Icon name="minimize" class="h-5 w-5"/> } } else { view! { <Icon name="fullscreen" class="h-5 w-5"/> } }}
                         </button>
                     </div>

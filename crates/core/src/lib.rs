@@ -9,6 +9,7 @@ pub mod player;
 pub mod ranges;
 pub mod release;
 pub mod settings;
+pub mod shortcuts;
 pub mod stats;
 pub mod source;
 
@@ -20,5 +21,6 @@ pub use player::*;
 pub use ranges::*;
 pub use release::*;
 pub use settings::*;
+pub use shortcuts::*;
 pub use stats::*;
 pub use source::*;

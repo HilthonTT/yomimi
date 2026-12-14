@@ -3,6 +3,7 @@ mod components;
 mod i18n;
 mod ipc;
 mod pages;
+mod shortcuts;
 mod util;
 
 fn main() {

@@ -5,7 +5,7 @@ description: Every option in yomimi's Settings page, tab by tab, with defaults.
 
 # Settings reference
 
-**Settings** is at the bottom of the rail. It has nine tabs: AniList, Appearance, Playback, Reader, Downloads, Extensions, Remote access, Data and About. Changes are saved as soon as you make them.
+**Settings** is at the bottom of the rail. It has ten tabs: AniList, Appearance, Playback, Reader, Shortcuts, Downloads, Extensions, Remote access, Data and About. Changes are saved as soon as you make them.
 
 ## AniList
 
@@ -144,6 +144,10 @@ The novel reader has its own text settings, changed from its **Aa** menu. See [R
 | Auto-scroll speed | 4 / 10 | Long strip only. Press <kbd>P</kbd> in the reader to start or stop. |
 
 Page brightness and colours are set from the reader's settings menu and kept per title. See [Page colours](./reading#page-colours).
+
+## Shortcuts
+
+The keyboard shortcuts of the player and the manga reader, one list each. Click **+** next to an action and press a key to add it, or **×** on a key to remove it. A key runs one action, so giving it to another action takes it from the first, and yomimi tells you which. **Reset to defaults** restores a list. See [Keyboard shortcuts](./shortcuts).
 
 ## Downloads {#downloads}
 

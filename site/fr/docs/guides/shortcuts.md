@@ -5,6 +5,8 @@ description: Tous les raccourcis clavier et gestes de souris de la liseuse, du l
 
 # Raccourcis clavier {#keyboard-shortcuts}
 
+Les touches du lecteur et de la liseuse ci-dessous sont celles par défaut. Changez-les dans **Paramètres → Raccourcis** : cliquez sur **+** à côté d'une action et appuyez sur une touche, ou cliquez sur **×** sur une touche pour la retirer. Une touche ne lance qu'une action : la donner à une autre action la retire de la première. **Rétablir les touches par défaut** remet toute une liste. <kbd>Échap</kbd> ne peut pas être changée, pas plus que les touches du lecteur de romans ou les boutons de manette. Les infobulles des boutons du lecteur et de la liseuse affichent vos touches actuelles.
+
 ## Partout {#everywhere}
 
 | Touches | Action |
