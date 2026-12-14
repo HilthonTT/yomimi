@@ -978,7 +978,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 on:dblclick=move |_| toggle_fullscreen()
                 on:timeupdate=move |_| if let Some(v) = video.get_untracked() { current.set(v.current_time()) }
                 on:playing=move |_| { buffering.set(false); playing.set(true); show_controls(); }
-                on:play=move |_| { playing.set(true); sync_party(); }
+                on:play=move |_| { playing.set(true); slept.set(None); sync_party(); }
                 on:pause=move |_| { playing.set(false); controls.set(true); sync_party(); }
                 on:seeked=move |_| sync_party()
                 on:waiting=move |_| buffering.set(true)

@@ -116,3 +116,13 @@ async fn push_sends_authorized_requests_with_app_params() {
     assert_eq!(seen.lock().unwrap().iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), ["list", "history"]);
     assert_eq!(simkl.me("CID", "AT").await.unwrap().name, "hana");
 }
+
+#[tokio::test]
+async fn refresh_without_scope_keeps_the_login() {
+    let app = Router::new().route("/oauth2/token", post(|| async {
+        axum::Json(json!({ "access_token": "AT2", "expires_in": 604800, "token_type": "Bearer" }))
+    }));
+    let simkl = Simkl::with_base(reqwest::Client::new(), serve(app).await);
+    let t = simkl.refresh("CID", "RT").await.unwrap();
+    assert_eq!((t.access.as_str(), t.refresh.as_str()), ("AT2", "RT"));
+}

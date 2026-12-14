@@ -202,8 +202,11 @@ impl Simkl {
     }
 
     fn tokens(v: &Value) -> anyhow::Result<Tokens> {
-        let scope = v["scope"].as_str().unwrap_or_default();
-        if !scope.split(' ').any(|s| s == "media:write") {
+        // A missing scope means the one asked for was granted (RFC 6749 §5.1); refresh
+        // responses in particular often leave it out.
+        if let Some(scope) = v["scope"].as_str()
+            && !scope.split(' ').any(|s| s == "media:write")
+        {
             bail!("Simkl only allowed reading your list, so yomimi can't update it. Log in again and allow changes.");
         }
         Ok(Tokens {
