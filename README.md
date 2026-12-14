@@ -57,6 +57,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Filler and recap episodes are marked, and Next episode can skip filler.
   - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).
   - Playback speed, subtitle timing, screenshots, picture-in-picture (where the system supports it) and gamepad control.
+  - A sleep timer pauses at the end of the episode or after 15 to 90 minutes.
 - **Manga**
   - Paged, double-page (wide spreads are detected) and long-strip modes, with left-to-right or right-to-left reading.
   - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached for faster re-reading.

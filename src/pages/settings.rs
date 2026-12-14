@@ -1916,6 +1916,7 @@ fn shortcut_label(action: &str) -> &'static str {
         "sub_later" => "shortcut.sub_later",
         "screenshot" => "shortcut.screenshot",
         "pip" => "shortcut.pip",
+        "sleep_timer" => "shortcut.sleep_timer",
         "left" => "shortcut.left",
         "right" => "shortcut.right",
         "next_page" => "shortcut.next_page",

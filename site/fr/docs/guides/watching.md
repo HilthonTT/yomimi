@@ -115,6 +115,15 @@ Quand [AniSkip](https://aniskip.com) a les horodatages d'un épisode, un bouton 
 
 Appuyez sur <kbd>N</kbd> ou cliquez sur **Épisode suivant** pour continuer. Avec **Paramètres → Lecture vidéo → Lire automatiquement l'épisode suivant** activé (par défaut), l'épisode suivant démarre à la fin de l'épisode en cours.
 
+### Minuterie de sommeil {#sleep-timer}
+
+Le bouton en forme de lune met la lecture en pause pour vous, pour ne pas vous réveiller trois épisodes plus tard. Choisissez **Fin de cet épisode**, ou 15, 30, 45, 60 ou 90 minutes. <kbd>T</kbd> passe par les mêmes choix.
+
+- Pendant que la minuterie tourne, le bouton affiche le temps restant, ou **Fin**.
+- La minuterie continue sur l'épisode suivant et s'arrête quand vous quittez le lecteur.
+- Avec **Fin de cet épisode**, l'épisode suivant ne démarre pas, même avec la lecture automatique.
+- Quand la minuterie arrête la lecture, **Continuer à regarder** la reprend, ou lance l'épisode suivant.
+
 ## Conversion vidéo {#video-conversion}
 
 La webview du système ne sait pas lire tous les formats vidéo. HEVC (H.265) et H.264 10 bits en sont des exemples courants dans les versions d'anime. yomimi analyse chaque vidéo avec ffprobe et, quand la webview ne peut pas la décoder, la convertit à la volée avec un ffmpeg fourni. Pendant le démarrage, le lecteur affiche **Conversion de la vidéo pour la lecture** et l'encodeur utilisé.

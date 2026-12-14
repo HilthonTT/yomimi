@@ -115,6 +115,15 @@ When [AniSkip](https://aniskip.com) has timestamps for an episode, a **Skip intr
 
 Press <kbd>N</kbd> or click **Next episode** to move on. With **Settings → Playback → Autoplay next episode** on (the default), the next episode starts when the current one ends.
 
+### Sleep timer {#sleep-timer}
+
+The moon button pauses playback for you, so you don't wake up three episodes later. Choose **End of this episode**, or 15, 30, 45, 60 or 90 minutes. <kbd>T</kbd> steps through the same choices.
+
+- While a timer runs, the button shows the time left, or **End**.
+- The timer carries on into the next episode, and stops when you leave the player.
+- With **End of this episode**, the next episode doesn't start even when autoplay is on.
+- When the timer stops playback, **Keep watching** resumes it, or starts the next episode.
+
 ## Video conversion {#video-conversion}
 
 The system webview can't play every video format. HEVC (H.265) and 10-bit H.264 are common examples in anime releases. yomimi checks each video with ffprobe, and when the webview can't decode it, converts it on the fly with a bundled ffmpeg. While it starts, the player shows **Converting video for playback** and the encoder it's using.

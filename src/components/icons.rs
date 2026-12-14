@@ -21,6 +21,7 @@ fn paths(name: &str) -> &'static str {
         "fullscreen" => r#"<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>"#,
         "minimize" => r#"<path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/>"#,
         "captions" => r#"<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M10 10.5a2 2 0 1 0 0 3"/><path d="M17 10.5a2 2 0 1 0 0 3"/>"#,
+        "moon" => r#"<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>"#,
         "keyboard" => r#"<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1"/><path d="M10.5 10h1"/><path d="M14.5 10h1"/><path d="M18 10h-.5"/><path d="M7.5 14h9"/>"#,
         "camera" => r#"<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>"#,
         "pip" => r#"<rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1" fill="currentColor"/>"#,

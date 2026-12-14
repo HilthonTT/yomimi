@@ -71,6 +71,7 @@ The reader's settings menu has the same list under **Shortcuts**.
 | <kbd>Z</kbd> / <kbd>X</kbd> | Subtitles 0.1 seconds earlier or later |
 | <kbd>C</kbd> | Save a screenshot of the frame |
 | <kbd>P</kbd> | Picture-in-picture |
+| <kbd>T</kbd> | Change the [sleep timer](./watching#sleep-timer): off, end of episode, 15, 30, 45, 60 or 90 minutes |
 
 | Mouse | Action |
 | --- | --- |

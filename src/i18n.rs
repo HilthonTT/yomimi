@@ -920,6 +920,15 @@ const EN: &[(&str, &str)] = &[
     ("shortcut.toggle_bar", "Show or hide the toolbar"),
     ("shortcut.reading_mode", "Change reading mode"),
     ("shortcut.unknown", "Action"),
+    ("player.sleep_timer", "Sleep timer"),
+    ("player.sleep_off", "Sleep timer off"),
+    ("player.sleep_end", "End of this episode"),
+    ("player.sleep_end_short", "End"),
+    ("player.sleep_minutes", "{0} minutes"),
+    ("player.sleep_set", "Sleep timer: {0}"),
+    ("player.sleep_paused", "Paused by the sleep timer"),
+    ("player.keep_watching", "Keep watching"),
+    ("shortcut.sleep_timer", "Sleep timer"),
 ];
 
 const FR: &[(&str, &str)] = &[
@@ -1788,6 +1797,15 @@ const FR: &[(&str, &str)] = &[
     ("shortcut.toggle_bar", "Afficher ou masquer la barre d'outils"),
     ("shortcut.reading_mode", "Changer de mode de lecture"),
     ("shortcut.unknown", "Action"),
+    ("player.sleep_timer", "Minuterie de sommeil"),
+    ("player.sleep_off", "Minuterie désactivée"),
+    ("player.sleep_end", "Fin de cet épisode"),
+    ("player.sleep_end_short", "Fin"),
+    ("player.sleep_minutes", "{0} minutes"),
+    ("player.sleep_set", "Minuterie : {0}"),
+    ("player.sleep_paused", "Mis en pause par la minuterie"),
+    ("player.keep_watching", "Continuer à regarder"),
+    ("shortcut.sleep_timer", "Minuterie de sommeil"),
 ];
 
 const JA: &[(&str, &str)] = &[
@@ -2656,6 +2674,15 @@ const JA: &[(&str, &str)] = &[
     ("shortcut.toggle_bar", "ツールバーの表示 / 非表示"),
     ("shortcut.reading_mode", "読み方を切り替える"),
     ("shortcut.unknown", "操作"),
+    ("player.sleep_timer", "スリープタイマー"),
+    ("player.sleep_off", "スリープタイマー オフ"),
+    ("player.sleep_end", "このエピソードの終わり"),
+    ("player.sleep_end_short", "終了時"),
+    ("player.sleep_minutes", "{0} 分"),
+    ("player.sleep_set", "スリープタイマー: {0}"),
+    ("player.sleep_paused", "スリープタイマーで一時停止しました"),
+    ("player.keep_watching", "視聴を続ける"),
+    ("shortcut.sleep_timer", "スリープタイマー"),
 ];
 
 pub fn status_label(s: yomimi_core::ListStatus, kind: yomimi_core::MediaKind) -> &'static str {

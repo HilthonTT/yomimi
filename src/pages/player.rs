@@ -44,6 +44,48 @@ fn fmt_speed(s: f64) -> String {
     format!("{}×", (s * 100.0).round() / 100.0)
 }
 
+/// When the sleep timer pauses playback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sleep {
+    EndOfEpisode,
+    /// At a `Date.now()` time, set for a number of minutes.
+    At { deadline: f64, minutes: u32 },
+}
+
+const SLEEP_MINUTES: &[u32] = &[15, 30, 45, 60, 90];
+
+/// How the sleep timer stopped playback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Slept {
+    Paused,
+    Ended,
+}
+
+/// Kept by [`Player`], so the timer carries on into the next episode.
+#[derive(Clone, Copy)]
+struct SleepTimer(RwSignal<Option<Sleep>>);
+
+fn sleep_choices() -> Vec<Option<Sleep>> {
+    let mut v = vec![None, Some(Sleep::EndOfEpisode)];
+    v.extend(SLEEP_MINUTES.iter().map(|m| Some(Sleep::At { deadline: 0.0, minutes: *m })));
+    v
+}
+
+fn same_choice(a: Option<Sleep>, b: Option<Sleep>) -> bool {
+    match (a, b) {
+        (Some(Sleep::At { minutes: x, .. }), Some(Sleep::At { minutes: y, .. })) => x == y,
+        (a, b) => a == b,
+    }
+}
+
+fn sleep_label(s: Option<Sleep>) -> String {
+    match s {
+        None => t("player.sleep_off").to_string(),
+        Some(Sleep::EndOfEpisode) => t("player.sleep_end").to_string(),
+        Some(Sleep::At { minutes, .. }) => tf("player.sleep_minutes", &[&minutes.to_string()]),
+    }
+}
+
 fn fmt_delay(d: f64) -> String {
     if d.abs() < 0.05 { "0.0s".into() } else { format!("{d:+.1}s") }
 }
@@ -54,6 +96,7 @@ pub fn Player() -> impl IntoView {
     let immersive = expect_context::<Immersive>().0;
     let navigate = use_navigate();
     immersive.set(true);
+    provide_context(SleepTimer(RwSignal::new(None)));
     on_cleanup(move || {
         immersive.set(false);
         leptos::task::spawn_local(async {
@@ -179,6 +222,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let app_settings = expect_context::<AppSettings>();
     let settings = app_settings.0;
     let playback = expect_context::<Playback>().0;
+    let sleep = expect_context::<SleepTimer>().0;
+    let slept = RwSignal::new(None::<Slept>);
+    let now = RwSignal::new(js_sys::Date::now());
 
     let video = NodeRef::<html::Video>::new();
     let duration = session.probe.duration.unwrap_or(0.0);
@@ -354,6 +400,31 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             subs_set_offset(&r, offset.get_untracked() - d);
         }
         flash(tf("player.sub_delay_n", &[&fmt_delay(d)]));
+    };
+    let set_sleep = move |choice: Option<Sleep>| {
+        let choice = match choice {
+            Some(Sleep::At { minutes, .. }) => Some(Sleep::At { deadline: js_sys::Date::now() + f64::from(minutes) * 60_000.0, minutes }),
+            c => c,
+        };
+        sleep.set(choice);
+        now.set(js_sys::Date::now());
+        flash(match choice {
+            None => t("player.sleep_off").to_string(),
+            c => tf("player.sleep_set", &[&sleep_label(c)]),
+        });
+    };
+    let cycle_sleep = move || {
+        let choices = sleep_choices();
+        let cur = sleep.get_untracked();
+        let i = choices.iter().position(|c| same_choice(*c, cur)).unwrap_or(0);
+        set_sleep(choices[(i + 1) % choices.len()]);
+    };
+    let pause_for_sleep = move |how: Slept| {
+        sleep.set(None);
+        slept.set(Some(how));
+        if let Some(v) = video.get_untracked() {
+            let _ = v.pause();
+        }
     };
     let pip = pip_supported();
     let toggle_pip = move || {
@@ -709,6 +780,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 Some("sub_later") => { set_delay(sub_delay.get_untracked() + 0.1); true }
                 Some("screenshot") => { screenshot(); true }
                 Some("pip") if pip => { toggle_pip(); true }
+                Some("sleep_timer") => { cycle_sleep(); true }
                 _ => false,
             };
             if handled {
@@ -717,6 +789,20 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
         })
     };
+
+    let sleep_clock = set_interval_with_handle(
+        move || {
+            let n = js_sys::Date::now();
+            now.set(n);
+            if let Some(Sleep::At { deadline, .. }) = sleep.get_untracked()
+                && n >= deadline
+            {
+                pause_for_sleep(Slept::Paused);
+            }
+        },
+        Duration::from_secs(1),
+    )
+    .ok();
 
     let pad_prev = StoredValue::new(0u32);
     let pad_timer = set_interval_with_handle(
@@ -775,7 +861,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         let id = session_id.clone();
         move || {
             key_handle.remove();
-            for h in [subs_timer, save_timer, torrent_timer, pad_timer].into_iter().flatten() {
+            for h in [subs_timer, save_timer, torrent_timer, pad_timer, sleep_clock].into_iter().flatten() {
                 h.clear();
             }
             save();
@@ -868,6 +954,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let on_ended = {
         move |_| {
             playing.set(false);
+            if sleep.get_untracked() == Some(Sleep::EndOfEpisode) {
+                pause_for_sleep(Slept::Ended);
+                return;
+            }
             if (in_playlist || settings.get_untracked().is_some_and(|s| s.autoplay_next)) && has_next.get_untracked() {
                 next_episode.run(());
             }
@@ -910,6 +1000,23 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     </div>
                 </div>
             </Show>
+
+            {move || slept.get().map(|how| view! {
+                <div class="absolute inset-0 z-10 grid place-items-center bg-black/60 backdrop-blur-sm">
+                    <div class="flex flex-col items-center gap-4 text-center text-white">
+                        <Icon name="moon" class="h-10 w-10 text-white/70"/>
+                        <p class="text-lg font-semibold">{t("player.sleep_paused")}</p>
+                        <button class=BTN_PRIMARY on:click=move |_| {
+                            slept.set(None);
+                            match how {
+                                Slept::Ended if has_next.get_untracked() => next_episode.run(()),
+                                Slept::Ended => {}
+                                Slept::Paused => toggle_play(),
+                            }
+                        }>{t("player.keep_watching")}</button>
+                    </div>
+                </div>
+            })}
 
             <div class=move || if controls.get() { "absolute inset-x-0 top-0 flex items-center gap-4 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-10 transition-opacity duration-150" } else { "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-4 px-6 pt-5 pb-10 opacity-0 transition-opacity duration-150" }>
                 <button class="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white backdrop-blur-md hover:bg-white/20" title=t("novel.back") aria-label=t("novel.back") on:click=move |_| { let _ = window().history().map(|h| h.back()); }>
@@ -1124,6 +1231,34 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                 </Show>
                             </div>
                         </Show>
+
+                        <div class="relative">
+                            <button
+                                class=move || if sleep.get().is_some() { "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/10 px-2.5 text-sm font-medium tabular-nums text-accent-fg hover:bg-white/15" } else { "grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" }
+                                title=move || app_settings.titled(t("player.sleep_timer"), ShortcutGroup::Player, "sleep_timer")
+                                aria-label=t("player.sleep_timer")
+                                on:click=move |_| menu.update(|m| *m = if *m == Some("sleep") { None } else { Some("sleep") })
+                            >
+                                <Icon name="moon" class="h-5 w-5"/>
+                                {move || match sleep.get() {
+                                    Some(Sleep::At { deadline, .. }) => Some(fmt_time(((deadline - now.get()) / 1000.0).max(0.0))),
+                                    Some(Sleep::EndOfEpisode) => Some(t("player.sleep_end_short").to_string()),
+                                    None => None,
+                                }}
+                            </button>
+                            <Show when=move || menu.get() == Some("sleep")>
+                                <div class="absolute right-0 bottom-12 w-52 rounded-xl bg-[#18191b]/95 p-1.5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
+                                    <p class="px-3 pt-1.5 pb-1 text-xs font-medium text-white/50">{t("player.sleep_timer")}</p>
+                                    {sleep_choices().into_iter().map(|c| view! {
+                                        <MenuItem
+                                            label=sleep_label(c)
+                                            active=Signal::derive(move || same_choice(sleep.get(), c))
+                                            on_click=Callback::new(move |_| { menu.set(None); set_sleep(c); })
+                                        />
+                                    }).collect_view()}
+                                </div>
+                            </Show>
+                        </div>
 
                         {pip.then(|| view! {
                             <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.pip"), ShortcutGroup::Player, "pip") aria-label=t("player.pip") on:click=move |_| toggle_pip()>
