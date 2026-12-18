@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use crate::book::{Book, write_atomic, xml_escape};
+use crate::book::{Book, PageBytes, write_atomic, xml_escape};
 use crate::cbz::{image_ext, mime_for};
 use crate::imgsize::dimensions;
 
@@ -41,14 +41,15 @@ fn page_xhtml(title: &str, image: &str, w: u32, h: u32) -> String {
     )
 }
 
-pub fn write_epub(path: &Path, book: &Book) -> anyhow::Result<()> {
+pub fn write_epub<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()> {
     let mut pages: Vec<(usize, Page)> = vec![];
     let mut n = 0;
     for (c, chapter) in book.chapters.iter().enumerate() {
-        for bytes in &chapter.pages {
+        for page in &chapter.pages {
+            let bytes = page.bytes()?;
             n += 1;
-            let ext = image_ext(bytes);
-            let (width, height) = dimensions(bytes).unwrap_or(FALLBACK_SIZE);
+            let ext = image_ext(&bytes);
+            let (width, height) = dimensions(&bytes).unwrap_or(FALLBACK_SIZE);
             pages.push((c, Page {
                 image: format!("{n:05}.{ext}"),
                 xhtml: format!("p{n:05}.xhtml"),
@@ -107,12 +108,12 @@ pub fn write_epub(path: &Path, book: &Book) -> anyhow::Result<()> {
         zip.start_file("OEBPS/nav.xhtml", deflated)?;
         zip.write_all(nav.as_bytes())?;
         let images = book.chapters.iter().flat_map(|c| c.pages.iter());
-        for (i, ((c, p), bytes)) in pages.iter().zip(images).enumerate() {
+        for (i, ((c, p), image)) in pages.iter().zip(images).enumerate() {
             let page_title = format!("{} · {}", book.chapters[*c].title, i + 1);
             zip.start_file(format!("OEBPS/pages/{}", p.xhtml), deflated)?;
             zip.write_all(page_xhtml(&page_title, &p.image, p.width, p.height).as_bytes())?;
             zip.start_file(format!("OEBPS/images/{}", p.image), stored)?;
-            zip.write_all(bytes)?;
+            zip.write_all(&image.bytes()?)?;
         }
         zip.finish()?.flush()?;
         Ok(())

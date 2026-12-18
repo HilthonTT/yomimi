@@ -95,6 +95,7 @@ pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file
         }
     }
     state.store.delete_download(&id).await?;
+    crate::spool::Spool::new(&state.paths.downloads, &id).clear();
     Ok(())
 }
 

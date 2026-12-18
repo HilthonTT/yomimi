@@ -83,7 +83,7 @@ Les fichiers vont dans un dossier par série à l'intérieur du dossier `manga` 
 
 ### Vitesse et file d'attente {#speed-and-the-queue}
 
-La file traite plusieurs fichiers à la fois et récupère plusieurs pages de chacun en même temps, en gardant les pages dans l'ordre. Une page qui échoue est retentée après une courte pause qui double à chaque fois. Si une page échoue encore, le téléchargement est marqué en échec et peut être relancé. Les fichiers sont écrits sous un nom temporaire et ne sont renommés qu'une fois complets, si bien qu'un téléchargement à moitié fini ne ressemble jamais à un téléchargement terminé.
+La file traite plusieurs fichiers à la fois et récupère plusieurs pages de chacun en même temps, en gardant les pages dans l'ordre. Une page qui échoue est retentée après une courte pause qui double à chaque fois. Si une page échoue encore, le téléchargement est marqué en échec et peut être relancé. Les pages sont gardées dans un dossier caché `.unfinished` de votre dossier de téléchargement jusqu'à l'écriture du fichier, si bien qu'un téléchargement en échec, en pause ou interrompu reprend après son dernier chapitre complet. Les fichiers sont écrits sous un nom temporaire et ne sont renommés qu'une fois complets, si bien qu'un téléchargement à moitié fini ne ressemble jamais à un téléchargement terminé.
 
 | Option | Par défaut | Plage |
 | --- | --- | --- |

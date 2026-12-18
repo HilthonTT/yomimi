@@ -293,6 +293,7 @@ pub async fn delete_manga_series(state: State<'_, AppState>, name: String) -> Re
     let mut removed = 0;
     for d in downloads.iter().filter(|d| std::path::Path::new(&d.path).starts_with(&dir)) {
         state.store.delete_download(&d.id).await?;
+        crate::spool::Spool::new(&state.paths.downloads, &d.id).clear();
         removed += 1;
     }
     if dir.is_dir() {

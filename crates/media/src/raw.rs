@@ -2,29 +2,30 @@ use std::path::Path;
 
 use anyhow::Context;
 
-use crate::book::{BookChapter, bundle_folder, part_path};
+use crate::book::{BookChapter, PageBytes, bundle_folder, part_path};
 use crate::cbz::image_ext;
 
-fn write_pages(dir: &Path, pages: &[Vec<u8>]) -> anyhow::Result<()> {
+fn write_pages<P: PageBytes>(dir: &Path, pages: &[&P]) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir)?;
     let width = pages.len().saturating_sub(1).to_string().len().max(3);
-    for (i, bytes) in pages.iter().enumerate() {
-        std::fs::write(dir.join(format!("{i:0width$}.{}", image_ext(bytes))), bytes)?;
+    for (i, page) in pages.iter().enumerate() {
+        let bytes = page.bytes()?;
+        std::fs::write(dir.join(format!("{i:0width$}.{}", image_ext(&bytes))), &bytes)?;
     }
     Ok(())
 }
 
-pub fn write_raw(dir: &Path, chapters: &[BookChapter], bundle: bool) -> anyhow::Result<()> {
+pub fn write_raw<P: PageBytes>(dir: &Path, chapters: &[BookChapter<P>], bundle: bool) -> anyhow::Result<()> {
     let parent = dir.parent().context("output path has no folder")?;
     std::fs::create_dir_all(parent)?;
     let tmp = part_path(dir);
     let res = (|| {
         if bundle {
             for (i, c) in chapters.iter().enumerate() {
-                write_pages(&tmp.join(bundle_folder(i, &c.title)), &c.pages)?;
+                write_pages(&tmp.join(bundle_folder(i, &c.title)), &c.pages.iter().collect::<Vec<_>>())?;
             }
         } else {
-            let pages: Vec<Vec<u8>> = chapters.iter().flat_map(|c| c.pages.iter().cloned()).collect();
+            let pages: Vec<&P> = chapters.iter().flat_map(|c| &c.pages).collect();
             write_pages(&tmp, &pages)?;
         }
         if dir.exists() {

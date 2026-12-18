@@ -83,7 +83,7 @@ Files go in a folder per series inside the `manga` folder of your download folde
 
 ### Speed and the queue {#speed-and-the-queue}
 
-The queue works on several files at once and fetches several pages of each at once, keeping the pages in order. A page that fails is tried again after a short pause that doubles each time. If any page still fails, the download is marked failed and can be retried. Files are written under a temporary name and only renamed when complete, so a half-finished download never looks like a finished one.
+The queue works on several files at once and fetches several pages of each at once, keeping the pages in order. A page that fails is tried again after a short pause that doubles each time. If any page still fails, the download is marked failed and can be retried. Pages are kept in a hidden `.unfinished` folder inside your download folder until the file is written, so a failed, paused or interrupted download continues after its last complete chapter. Files are written under a temporary name and only renamed when complete, so a half-finished download never looks like a finished one.
 
 | Option | Default | Range |
 | --- | --- | --- |

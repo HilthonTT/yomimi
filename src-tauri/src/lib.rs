@@ -10,6 +10,7 @@ mod mal;
 mod presence;
 mod remote;
 mod simkl;
+mod spool;
 mod state;
 mod sync;
 mod token;

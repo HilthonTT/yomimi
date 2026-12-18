@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, bail};
 
-use crate::book::{Book, write_atomic};
+use crate::book::{Book, PageBytes, write_atomic};
 use crate::cbz::image_ext;
 use crate::imgsize::jpeg_info;
 
@@ -102,7 +102,7 @@ impl<W: Write> Writer<W> {
     }
 }
 
-pub fn write_pdf(path: &Path, book: &Book) -> anyhow::Result<()> {
+pub fn write_pdf<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()> {
     let total: usize = book.chapters.iter().map(|c| c.pages.len()).sum();
     if total == 0 {
         bail!("nothing to write: the chapters have no pages");
@@ -120,12 +120,13 @@ pub fn write_pdf(path: &Path, book: &Book) -> anyhow::Result<()> {
         let mut first_page = vec![0usize; book.chapters.len()];
         let mut k = 0;
         for (c, chapter) in book.chapters.iter().enumerate() {
-            for (i, bytes) in chapter.pages.iter().enumerate() {
+            for (i, source) in chapter.pages.iter().enumerate() {
                 let (page, content, image) = (page_base + 3 * k, page_base + 3 * k + 1, page_base + 3 * k + 2);
                 if i == 0 {
                     first_page[c] = page;
                 }
-                let img = encode_image(bytes)
+                let bytes = source.bytes()?;
+                let img = encode_image(&bytes)
                     .with_context(|| format!("{}, page {}", chapter.title, i + 1))?;
                 let mut dict = format!(
                     "/Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace {} /BitsPerComponent 8 /Filter {}",

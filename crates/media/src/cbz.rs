@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-pub use crate::book::{BookChapter, bundle_folder};
+pub use crate::book::{BookChapter, PageBytes, bundle_folder};
 
 pub struct ComicInfo<'a> {
     pub series: &'a str,
@@ -91,13 +91,14 @@ pub fn mime_for(ext: &str) -> &'static str {
 }
 
 /// Writes to a temp file first so a crash never leaves a half-written CBZ behind.
-pub fn write_cbz(path: &Path, pages: &[Vec<u8>], comic_info: &str) -> anyhow::Result<()> {
+pub fn write_cbz<P: PageBytes>(path: &Path, pages: &[P], comic_info: &str) -> anyhow::Result<()> {
     crate::book::write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
         let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        for (i, bytes) in pages.iter().enumerate() {
-            zip.start_file(format!("{:04}.{}", i + 1, image_ext(bytes)), opts)?;
-            zip.write_all(bytes)?;
+        for (i, page) in pages.iter().enumerate() {
+            let bytes = page.bytes()?;
+            zip.start_file(format!("{:04}.{}", i + 1, image_ext(&bytes)), opts)?;
+            zip.write_all(&bytes)?;
         }
         zip.start_file("ComicInfo.xml", opts)?;
         zip.write_all(comic_info.as_bytes())?;
@@ -106,15 +107,16 @@ pub fn write_cbz(path: &Path, pages: &[Vec<u8>], comic_info: &str) -> anyhow::Re
     })
 }
 
-pub fn write_cbz_bundle(path: &Path, chapters: &[BookChapter], comic_info: &str) -> anyhow::Result<()> {
+pub fn write_cbz_bundle<P: PageBytes>(path: &Path, chapters: &[BookChapter<P>], comic_info: &str) -> anyhow::Result<()> {
     crate::book::write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
         let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         for (c, chapter) in chapters.iter().enumerate() {
             let folder = bundle_folder(c, &chapter.title);
-            for (i, bytes) in chapter.pages.iter().enumerate() {
-                zip.start_file(format!("{folder}/{:04}.{}", i + 1, image_ext(bytes)), opts)?;
-                zip.write_all(bytes)?;
+            for (i, page) in chapter.pages.iter().enumerate() {
+                let bytes = page.bytes()?;
+                zip.start_file(format!("{folder}/{:04}.{}", i + 1, image_ext(&bytes)), opts)?;
+                zip.write_all(&bytes)?;
             }
         }
         zip.start_file("ComicInfo.xml", opts)?;
