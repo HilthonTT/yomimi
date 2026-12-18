@@ -5,6 +5,7 @@ use anyhow::Context;
 use yomimi_core::{LibraryEntry, MediaKind};
 use yomimi_mal::Tokens;
 
+use crate::sync::Service;
 use crate::{AppState, token};
 
 const SECRET: &str = "mal-token";
@@ -37,6 +38,7 @@ pub async fn save(state: &AppState, t: &Tokens) -> anyhow::Result<()> {
 }
 
 pub async fn clear(state: &AppState) {
+    state.sync.forget(Service::MyAnimeList);
     token::clear_secret(&state.paths.data, SECRET).await;
     *state.mal_user.write().await = None;
 }
@@ -98,14 +100,19 @@ pub(crate) async fn mal_ids(state: &AppState, ids: &[i64]) -> anyhow::Result<Has
 }
 
 pub async fn push(state: &AppState) -> anyhow::Result<usize> {
+    let sent = send(state).await;
+    state.sync.record(Service::MyAnimeList, sent)
+}
+
+async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
     if state.settings().await.offline_mode {
-        return Ok(0);
+        return Ok(None);
     }
     let _guard = state.mal_lock.lock().await;
-    let Some(access) = access(state).await? else { return Ok(0) };
+    let Some(access) = access(state).await? else { return Ok(None) };
     let pending = state.store.mal_pending().await?;
     if pending.is_empty() {
-        return Ok(0);
+        return Ok(Some(0));
     }
     let ids: Vec<i64> = pending.iter().map(|e| e.media.id).collect();
     let map = mal_ids(state, &ids).await?;
@@ -129,7 +136,7 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     }
     match first_error {
         Some(e) => Err(e),
-        None => Ok(n),
+        None => Ok(Some(n)),
     }
 }
 

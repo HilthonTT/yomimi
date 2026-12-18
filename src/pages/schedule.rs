@@ -11,7 +11,7 @@ use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT,
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::pages::settings::{setting, update_settings};
-use crate::util::fmt_num;
+use crate::util::{ago, fmt_num};
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -42,17 +42,6 @@ fn day_label(ts: i64) -> String {
 fn clock(ts: i64) -> String {
     let d = js_sys::Date::new(&((ts * 1000) as f64).into());
     format!("{:02}:{:02}", d.get_hours(), d.get_minutes())
-}
-
-fn ago(ts: i64) -> String {
-    let now = (js_sys::Date::now() / 1000.0) as i64;
-    let s = now - ts;
-    match s {
-        ..60 => t("schedule.just_now").into(),
-        60..3600 => tf("schedule.min_ago", &[&(s / 60).to_string()]),
-        3600..86400 => tf("schedule.h_ago", &[&(s / 3600).to_string()]),
-        _ => tf("schedule.d_ago", &[&(s / 86400).to_string()]),
-    }
 }
 
 #[component]

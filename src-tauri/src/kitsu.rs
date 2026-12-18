@@ -2,6 +2,7 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use yomimi_kitsu::{KitsuUser, Tokens};
 
+use crate::sync::Service;
 use crate::{AppState, token};
 
 const SECRET: &str = "kitsu-token";
@@ -22,6 +23,7 @@ async fn save(state: &AppState, s: &Session) -> anyhow::Result<()> {
 }
 
 pub async fn clear(state: &AppState) {
+    state.sync.forget(Service::Kitsu);
     token::clear_secret(&state.paths.data, SECRET).await;
 }
 
@@ -43,14 +45,19 @@ pub async fn login(state: &AppState, email: &str, password: &str) -> anyhow::Res
 }
 
 pub async fn push(state: &AppState) -> anyhow::Result<usize> {
+    let sent = send(state).await;
+    state.sync.record(Service::Kitsu, sent)
+}
+
+async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
     if state.settings().await.offline_mode {
-        return Ok(0);
+        return Ok(None);
     }
     let _guard = state.kitsu_lock.lock().await;
-    let Some(s) = fresh(state).await? else { return Ok(0) };
+    let Some(s) = fresh(state).await? else { return Ok(None) };
     let pending = state.store.kitsu_pending().await?;
     if pending.is_empty() {
-        return Ok(0);
+        return Ok(Some(0));
     }
     let ids: Vec<i64> = pending.iter().map(|e| e.media.id).collect();
     let mut known = state.store.kitsu_ids(&ids).await?;
@@ -88,6 +95,6 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     }
     match first_error {
         Some(e) => Err(e),
-        None => Ok(n),
+        None => Ok(Some(n)),
     }
 }

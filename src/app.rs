@@ -236,13 +236,15 @@ pub fn App() -> impl IntoView {
             playback.0.set(Some(s));
         }
     });
-    ipc::on_event("auth-changed", move |_| {
-        leptos::task::spawn_local(async move {
-            if let Ok(a) = ipc::auth_state().await {
-                auth.0.set(Some(a));
-            }
+    for event in ["auth-changed", "sync-changed"] {
+        ipc::on_event(event, move |_| {
+            leptos::task::spawn_local(async move {
+                if let Ok(a) = ipc::auth_state().await {
+                    auth.0.set(Some(a));
+                }
+            });
         });
-    });
+    }
 
     let mac = ipc::is_mac();
     let handle = window_event_listener(leptos::ev::keydown, move |e| {

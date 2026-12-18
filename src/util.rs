@@ -111,6 +111,18 @@ pub fn track_fullscreen(fullscreen: leptos::prelude::RwSignal<bool>) {
     });
 }
 
+/// "5 min ago" for a Unix time.
+pub fn ago(ts: i64) -> String {
+    let now = (js_sys::Date::now() / 1000.0) as i64;
+    let s = now - ts;
+    match s {
+        ..60 => crate::i18n::t("schedule.just_now").into(),
+        60..3600 => crate::i18n::tf("schedule.min_ago", &[&(s / 60).to_string()]),
+        3600..86400 => crate::i18n::tf("schedule.h_ago", &[&(s / 3600).to_string()]),
+        _ => crate::i18n::tf("schedule.d_ago", &[&(s / 86400).to_string()]),
+    }
+}
+
 /// Source cover URL for an `<img>`. MangaDex answers the webview's cover
 /// requests with a bot challenge, so those go through the local media server.
 pub fn cover_src(base: &str, url: &str) -> String {

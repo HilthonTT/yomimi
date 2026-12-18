@@ -49,6 +49,7 @@ pub struct AppState {
     pub queue: std::sync::Mutex<Option<crate::external::Queue>>,
     pub client: tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
     pub remote: crate::remote::Remote,
+    pub sync: crate::sync::SyncHealth,
     /// Held while talking to AniList about the list, so a pull never sees a half-finished push.
     pub anilist_lock: tokio::sync::Mutex<()>,
     pub mal: yomimi_mal::Mal,
@@ -230,6 +231,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         queue: Default::default(),
         client: Default::default(),
         remote: Default::default(),
+        sync: Default::default(),
         anilist_lock: tokio::sync::Mutex::new(()),
         mal: yomimi_mal::Mal::new(http_mal),
         mal_login: Default::default(),

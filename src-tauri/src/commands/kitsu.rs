@@ -4,11 +4,17 @@ use yomimi_core::KitsuState;
 use crate::AppState;
 use crate::error::{Result, err};
 use crate::kitsu;
+use crate::sync::Service;
 
 #[tauri::command]
 pub async fn kitsu_state(state: State<'_, AppState>) -> Result<KitsuState> {
     let Some(s) = kitsu::session(&state).await else { return Ok(KitsuState::default()) };
-    Ok(KitsuState { name: Some(s.user.name), avatar: s.user.avatar, pending: state.store.kitsu_pending_count().await? })
+    Ok(KitsuState {
+        name: Some(s.user.name),
+        avatar: s.user.avatar,
+        pending: state.store.kitsu_pending_count().await?,
+        sync: state.sync.status(Service::Kitsu),
+    })
 }
 
 #[tauri::command]

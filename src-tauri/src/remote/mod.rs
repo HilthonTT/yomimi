@@ -44,6 +44,7 @@ const FORWARDED: &[&str] = &[
     "debrid-changed",
     "debrid-progress",
     "party-state",
+    "sync-changed",
 ];
 
 tokio::task_local! {

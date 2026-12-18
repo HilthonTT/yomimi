@@ -18,7 +18,7 @@ Quand vous êtes déconnecté, cette carte propose **Se connecter avec AniList**
 | Option | Par défaut | Description |
 | --- | --- | --- |
 | ID client | Vide, sauf si la version en inclut un | L'ID de votre client API AniList. Son URL de redirection doit être `yomimi://auth`. **Ouvrir AniList** ouvre les paramètres développeur. |
-| Intervalle de synchronisation | 5 min | La fréquence à laquelle les modifications locales sont envoyées à AniList et MyAnimeList : 1, 5, 15, 30 ou 60 minutes. |
+| Intervalle de synchronisation | 5 min | La fréquence à laquelle les modifications locales sont envoyées à vos listes connectées et vos listes AniList récupérées : 1, 5, 15, 30 ou 60 minutes. |
 
 ### MyAnimeList {#myanimelist}
 

@@ -1,28 +1,102 @@
-//! Background AniList sync: push local changes every few minutes, pull on login.
+//! Background list sync: every few minutes, changes go out to each connected service and the
+//! AniList lists come in.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
-use yomimi_core::{MediaKind, Viewer};
+use yomimi_core::{MediaKind, SyncStatus, Viewer};
 
 use crate::AppState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Service {
+    AniList,
+    MyAnimeList,
+    Kitsu,
+    Simkl,
+}
+
+impl Service {
+    const ALL: [Service; 4] = [Service::AniList, Service::MyAnimeList, Service::Kitsu, Service::Simkl];
+
+    fn name(self) -> &'static str {
+        match self {
+            Service::AniList => "AniList",
+            Service::MyAnimeList => "MyAnimeList",
+            Service::Kitsu => "Kitsu",
+            Service::Simkl => "Simkl",
+        }
+    }
+}
+
+/// One failed sync is usually a short network problem, so people are told about the second in a row.
+const FAILURES_BEFORE_NOTICE: u32 = 2;
+
+#[derive(Default)]
+struct Health {
+    status: SyncStatus,
+    failures: u32,
+    noticed: bool,
+}
+
+#[derive(Default)]
+pub struct SyncHealth(Mutex<HashMap<Service, Health>>);
+
+impl SyncHealth {
+    pub fn status(&self, service: Service) -> SyncStatus {
+        self.0.lock().unwrap().get(&service).map(|h| h.status.clone()).unwrap_or_default()
+    }
+
+    /// Remembers how a sync went and passes the count on. `Ok(None)` means nothing was tried,
+    /// because the person is logged out or offline mode is on.
+    pub fn record(&self, service: Service, result: anyhow::Result<Option<usize>>) -> anyhow::Result<usize> {
+        let mut all = self.0.lock().unwrap();
+        match &result {
+            Ok(None) => {}
+            Ok(Some(_)) => {
+                all.insert(service, Health { status: SyncStatus { last_ok: Some(yomimi_store::now()), error: None }, ..Default::default() });
+            }
+            Err(e) => {
+                let h = all.entry(service).or_default();
+                h.status.error = Some(crate::error::describe(e));
+                h.failures += 1;
+            }
+        }
+        result.map(Option::unwrap_or_default)
+    }
+
+    pub fn forget(&self, service: Service) {
+        self.0.lock().unwrap().remove(&service);
+    }
+
+    /// The error to tell the person about, once per run of failures.
+    fn notice(&self, service: Service) -> Option<String> {
+        let mut all = self.0.lock().unwrap();
+        let h = all.get_mut(&service)?;
+        if h.noticed || h.failures < FAILURES_BEFORE_NOTICE {
+            return None;
+        }
+        h.noticed = true;
+        h.status.error.clone()
+    }
+}
 
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
-        if state.token().await.is_some() {
-            if let Err(e) = refresh_viewer(&state).await {
-                tracing::warn!("AniList viewer refresh failed: {e:#}");
-            }
-            if let Err(e) = pull(&state).await {
-                tracing::warn!("AniList pull failed: {e:#}");
-            }
-            let _ = app.emit("library-changed", ());
-        }
         loop {
-            let minutes = state.settings().await.sync_interval_min.max(1);
-            if let Err(e) = push(&state).await {
-                tracing::warn!("AniList push failed: {e:#}");
+            match round(&state).await {
+                Ok(0) => {}
+                Ok(_) => {
+                    let _ = app.emit("library-changed", ());
+                }
+                Err(e) => {
+                    tracing::warn!("AniList sync failed: {e:#}");
+                    // Part of it may have worked.
+                    let _ = app.emit("library-changed", ());
+                }
             }
             if let Err(e) = crate::mal::push(&state).await {
                 tracing::warn!("MyAnimeList push failed: {e:#}");
@@ -33,8 +107,15 @@ pub fn spawn(app: AppHandle) {
             if let Err(e) = crate::simkl::push(&state).await {
                 tracing::warn!("Simkl push failed: {e:#}");
             }
+            for service in Service::ALL {
+                if let Some(error) = state.sync.notice(service) {
+                    let _ = app.emit("toast", format!("Syncing with {} isn't working. {error}", service.name()));
+                }
+            }
+            let _ = app.emit("sync-changed", ());
             enforce_seeding(&state).await;
-            // Wake every 30 s for the seeding check, push on the configured interval.
+            // Wake every 30 s for the seeding check, sync on the configured interval.
+            let minutes = state.settings().await.sync_interval_min.max(1);
             for _ in 0..(minutes * 2) {
                 tokio::time::sleep(Duration::from_secs(30)).await;
                 enforce_seeding(&state).await;
@@ -48,9 +129,9 @@ pub fn spawn(app: AppHandle) {
 pub async fn push_all(state: &AppState) {
     let (anilist, mal, kitsu, simkl) =
         tokio::join!(push(state), crate::mal::push(state), crate::kitsu::push(state), crate::simkl::push(state));
-    for (service, result) in [("AniList", anilist), ("MyAnimeList", mal), ("Kitsu", kitsu), ("Simkl", simkl)] {
+    for (service, result) in Service::ALL.into_iter().zip([anilist, mal, kitsu, simkl]) {
         if let Err(e) = result {
-            tracing::warn!("{service} push on exit failed: {e:#}");
+            tracing::warn!("{} push on exit failed: {e:#}", service.name());
         }
     }
 }
@@ -83,12 +164,26 @@ async fn viewer(state: &AppState) -> anyhow::Result<Viewer> {
         .ok_or_else(|| anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account."))
 }
 
-/// Sends removals and unsynced rows. Returns how many titles were sent.
+/// Sends local changes, then updates the library from AniList. Returns how many local rows changed.
+pub async fn round(state: &AppState) -> anyhow::Result<usize> {
+    let _guard = state.anilist_lock.lock().await;
+    let sent = send(state).await;
+    // Changes that couldn't be sent stay unsynced, and fetching leaves those alone.
+    let fetched = fetch(state).await;
+    state.sync.record(Service::AniList, sent.and(fetched))
+}
+
+/// Sends local changes only. Returns how many titles were sent.
 pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     let _guard = state.anilist_lock.lock().await;
-    let Some(token) = state.token().await else { return Ok(0) };
+    let sent = send(state).await;
+    state.sync.record(Service::AniList, sent)
+}
+
+async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
+    let Some(token) = state.token().await else { return Ok(None) };
     if state.settings().await.offline_mode {
-        return Ok(0);
+        return Ok(None);
     }
     let user = viewer(state).await?.id;
     let mut n = 0;
@@ -123,16 +218,14 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     }
     match first_error {
         Some(e) => Err(e),
-        None => Ok(n),
+        None => Ok(Some(n)),
     }
 }
 
-/// Updates the library from AniList, removing titles deleted there. Returns how many rows changed.
-pub async fn pull(state: &AppState) -> anyhow::Result<usize> {
-    let _guard = state.anilist_lock.lock().await;
-    let Some(token) = state.token().await else { return Ok(0) };
+async fn fetch(state: &AppState) -> anyhow::Result<Option<usize>> {
+    let Some(token) = state.token().await else { return Ok(None) };
     if state.settings().await.offline_mode {
-        return Ok(0);
+        return Ok(None);
     }
     let user = viewer(state).await?.id;
     let mut n = 0;
@@ -146,5 +239,41 @@ pub async fn pull(state: &AppState) -> anyhow::Result<usize> {
             n += state.store.prune_remote(&gone, user).await?;
         }
     }
-    Ok(n)
+    Ok(Some(n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fail() -> anyhow::Result<Option<usize>> {
+        Err(anyhow::anyhow!("no network"))
+    }
+
+    #[test]
+    fn repeated_failures_are_reported_once_until_it_works_again() {
+        let h = SyncHealth::default();
+        assert!(h.record(Service::Kitsu, fail()).is_err());
+        assert_eq!(h.status(Service::Kitsu).error.as_deref(), Some("no network"));
+        assert_eq!(h.notice(Service::Kitsu), None);
+        let _ = h.record(Service::Kitsu, fail());
+        assert_eq!(h.notice(Service::Kitsu).as_deref(), Some("no network"));
+        let _ = h.record(Service::Kitsu, fail());
+        assert_eq!(h.notice(Service::Kitsu), None);
+
+        assert_eq!(h.record(Service::Kitsu, Ok(Some(3))).unwrap(), 3);
+        let s = h.status(Service::Kitsu);
+        assert!(s.last_ok.is_some() && s.error.is_none());
+        let _ = h.record(Service::Kitsu, fail());
+        assert_eq!(h.notice(Service::Kitsu), None);
+        assert!(h.status(Service::Kitsu).last_ok.is_some(), "the last good sync stays visible");
+    }
+
+    #[test]
+    fn skipped_syncs_dont_count() {
+        let h = SyncHealth::default();
+        assert_eq!(h.record(Service::Simkl, Ok(None)).unwrap(), 0);
+        assert_eq!(h.status(Service::Simkl), SyncStatus::default());
+        assert_eq!(h.status(Service::AniList), SyncStatus::default());
+    }
 }

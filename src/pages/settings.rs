@@ -11,7 +11,7 @@ use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle};
 use crate::i18n::{LANGUAGES, t, tf};
 use crate::ipc;
-use crate::util::fmt_bytes;
+use crate::util::{ago, fmt_bytes};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -170,6 +170,16 @@ fn SwitchRow(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<S
     }
 }
 
+/// When a list service last synced, or why it can't.
+fn sync_line(sync: yomimi_core::SyncStatus) -> impl IntoView {
+    let last = sync.last_ok.map(|at| tf("settings.last_synced", &[&ago(at)]));
+    let error = sync.error.map(|e| tf("settings.sync_failed", &[&e]));
+    view! {
+        {error.map(|e| view! { <p class="mt-1 text-xs text-danger" role="status">{e}</p> })}
+        {last.map(|l| view! { <p class="mt-0.5 text-xs text-faint">{l}</p> })}
+    }
+}
+
 // ---- account --------------------------------------------------------------------------
 
 #[component]
@@ -228,14 +238,15 @@ fn AccountSection() -> impl IntoView {
     };
 
     view! {
-        {move || match auth.get().and_then(|a| a.viewer.map(|v| (v, a.pending_sync))) {
-            Some((v, pending)) => view! {
+        {move || match auth.get().and_then(|a| a.viewer.map(|v| (v, a.pending_sync, a.sync))) {
+            Some((v, pending, status)) => view! {
                 <Card title="AniList">
                     <div class="flex items-center gap-4">
                         {v.avatar.clone().map(|a| view! { <img src=a class="h-12 w-12 rounded-full object-cover"/> })}
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{v.name.clone()}</p>
                             <p class="text-xs text-muted">{match pending { 0 => t("settings.all_synced").to_string(), 1 => t("settings.one_pending_sync").to_string(), n => tf("settings.n_pending_sync", &[&n.to_string()]) }}</p>
+                            {sync_line(status)}
                         </div>
                         <button class=BTN disabled=move || syncing.get() on:click=sync>
                             {move || if syncing.get() { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name="refresh" class="h-4 w-4"/> }.into_any() }}
@@ -300,6 +311,7 @@ fn KitsuCard() -> impl IntoView {
     };
     load();
     ipc::on_event_scoped("library-changed", move |_| load());
+    ipc::on_event_scoped("sync-changed", move |_| load());
     let run = move |key: &'static str, done: Option<&'static str>, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<yomimi_core::KitsuState, String>>>>| {
         busy.set(Some(key));
         leptos::task::spawn_local(async move {
@@ -341,6 +353,7 @@ fn KitsuCard() -> impl IntoView {
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{name}</p>
                             <p class="text-xs text-muted">{match s.pending { 0 => t("settings.all_sent").to_string(), 1 => t("settings.one_pending_send").to_string(), n => tf("settings.n_pending_send", &[&n.to_string()]) }}</p>
+                            {sync_line(s.sync.clone())}
                         </div>
                         <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| run("sync", Some("settings.kitsu_sent"), Box::pin(ipc::kitsu_sync_now()))>{spinner_or("sync", "refresh")}{t("settings.sync_now")}</button>
                         <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>
@@ -391,6 +404,7 @@ fn SimklCard() -> impl IntoView {
     load();
     ipc::on_event_scoped("auth-changed", move |_| load());
     ipc::on_event_scoped("library-changed", move |_| load());
+    ipc::on_event_scoped("sync-changed", move |_| load());
     let run = move |key: &'static str, done: Option<&'static str>, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<yomimi_core::SimklState, String>>>>| {
         busy.set(Some(key));
         leptos::task::spawn_local(async move {
@@ -444,6 +458,7 @@ fn SimklCard() -> impl IntoView {
                             <div class="min-w-0 flex-1">
                                 <p class="font-medium">{if name.is_empty() { t("settings.connected").to_string() } else { name }}</p>
                                 <p class="text-xs text-muted">{match s.pending { 0 => t("settings.all_sent").to_string(), 1 => t("settings.one_pending_send").to_string(), n => tf("settings.n_pending_send", &[&n.to_string()]) }}</p>
+                                {sync_line(s.sync.clone())}
                             </div>
                             <button class=BTN disabled=move || busy.get().is_some() on:click=move |_| run("sync", Some("settings.simkl_sent"), Box::pin(ipc::simkl_sync_now()))>{spinner_or("sync", "refresh")}{t("settings.sync_now")}</button>
                             <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>
@@ -518,6 +533,7 @@ fn MalCard() -> impl IntoView {
     load();
     ipc::on_event_scoped("auth-changed", move |_| load());
     ipc::on_event_scoped("library-changed", move |_| load());
+    ipc::on_event_scoped("sync-changed", move |_| load());
 
     let login = move |_| {
         leptos::task::spawn_local(async move {
@@ -611,6 +627,7 @@ fn MalCard() -> impl IntoView {
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{if name.is_empty() { t("settings.connected").to_string() } else { name }}</p>
                             <p class="text-xs text-muted">{match s.pending { 0 => t("settings.all_sent").to_string(), 1 => t("settings.one_pending_send").to_string(), n => tf("settings.n_pending_send", &[&n.to_string()]) }}</p>
+                            {sync_line(s.sync.clone())}
                         </div>
                         <button class=BTN disabled=move || busy.get().is_some() on:click=sync>{spinner_or("sync", "refresh")}{t("settings.sync_now")}</button>
                         <button class=BTN_GHOST on:click=logout>{t("settings.log_out")}</button>

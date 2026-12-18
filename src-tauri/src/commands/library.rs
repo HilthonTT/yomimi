@@ -57,7 +57,7 @@ pub async fn remove_entry(app: AppHandle, state: State<'_, AppState>, media_id: 
             if let Err(e) = crate::sync::push(&app.state::<AppState>()).await {
                 tracing::warn!("AniList push after removing {media_id} failed: {e:#}");
             }
-            let _ = app.emit("auth-changed", ());
+            let _ = app.emit("sync-changed", ());
         });
     }
     Ok(())

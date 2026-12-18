@@ -359,6 +359,17 @@ pub struct AuthState {
     pub viewer: Option<Viewer>,
     pub client_id_set: bool,
     pub pending_sync: i64,
+    #[serde(default)]
+    pub sync: SyncStatus,
+}
+
+/// How syncing with one list service is going, since yomimi started.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SyncStatus {
+    /// Unix time of the last sync that worked.
+    pub last_ok: Option<i64>,
+    /// Why the latest sync failed. None once one works again.
+    pub error: Option<String>,
 }
 
 use crate::Viewer;
@@ -368,6 +379,8 @@ pub struct KitsuState {
     pub name: Option<String>,
     pub avatar: Option<String>,
     pub pending: i64,
+    #[serde(default)]
+    pub sync: SyncStatus,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -376,6 +389,8 @@ pub struct MalState {
     pub picture: Option<String>,
     pub client_id_set: bool,
     pub pending: i64,
+    #[serde(default)]
+    pub sync: SyncStatus,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -384,6 +399,8 @@ pub struct SimklState {
     pub avatar: Option<String>,
     pub client_id_set: bool,
     pub pending: i64,
+    #[serde(default)]
+    pub sync: SyncStatus,
     /// A login waiting for the person to enter the code on Simkl's site.
     pub login: Option<SimklLogin>,
 }

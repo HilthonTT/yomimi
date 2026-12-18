@@ -18,7 +18,7 @@ When you're logged out, this card has **Log in with AniList** and an **Access to
 | Option | Default | Description |
 | --- | --- | --- |
 | Client ID | Empty, unless the build includes one | The ID of your AniList API client. Its redirect URL must be `yomimi://auth`. **Open AniList** opens the developer settings. |
-| Sync interval | 5 min | How often local changes are pushed to AniList and MyAnimeList: 1, 5, 15, 30 or 60 minutes. |
+| Sync interval | 5 min | How often local changes are sent to your connected lists and your AniList lists are pulled: 1, 5, 15, 30 or 60 minutes. |
 
 ### MyAnimeList
 

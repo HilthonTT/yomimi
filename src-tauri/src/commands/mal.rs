@@ -5,6 +5,7 @@ use yomimi_core::MalState;
 use crate::AppState;
 use crate::error::{Result, err};
 use crate::mal::{self, PendingLogin};
+use crate::sync::Service;
 
 #[tauri::command]
 pub async fn mal_state(state: State<'_, AppState>) -> Result<MalState> {
@@ -18,6 +19,7 @@ pub async fn mal_state(state: State<'_, AppState>) -> Result<MalState> {
         picture: user.and_then(|u| u.picture),
         client_id_set: !state.settings().await.mal_client_id.trim().is_empty(),
         pending: if logged_in { state.store.mal_pending_count().await? } else { 0 },
+        sync: state.sync.status(Service::MyAnimeList),
     })
 }
 

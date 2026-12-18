@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use yomimi_core::SimklLogin;
 use yomimi_simkl::{Change, Poll, SimklUser, Tokens};
 
+use crate::sync::Service;
 use crate::{AppState, token};
 
 const SECRET: &str = "simkl-token";
@@ -34,6 +35,7 @@ async fn save(state: &AppState, s: &Session) -> anyhow::Result<()> {
 }
 
 pub async fn clear(state: &AppState) {
+    state.sync.forget(Service::Simkl);
     token::clear_secret(&state.paths.data, SECRET).await;
 }
 
@@ -125,18 +127,23 @@ async fn finish_login(state: &AppState, client: &str, tokens: Tokens) -> anyhow:
 
 /// Sends anime list changes. Returns how many titles were sent.
 pub async fn push(state: &AppState) -> anyhow::Result<usize> {
+    let sent = send(state).await;
+    state.sync.record(Service::Simkl, sent)
+}
+
+async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
     if state.settings().await.offline_mode {
-        return Ok(0);
+        return Ok(None);
     }
     let _guard = state.simkl_lock.lock().await;
     if session(state).await.is_none() {
-        return Ok(0);
+        return Ok(None);
     }
     let client = client_id(state).await?;
-    let Some(s) = fresh(state, &client).await? else { return Ok(0) };
+    let Some(s) = fresh(state, &client).await? else { return Ok(None) };
     let pending = state.store.simkl_pending().await?;
     if pending.is_empty() {
-        return Ok(0);
+        return Ok(Some(0));
     }
     let ids: Vec<i64> = pending.iter().map(|e| e.media.id).collect();
     let sent = state.store.simkl_sent(&ids).await?;
@@ -163,5 +170,5 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     for e in &pending {
         state.store.simkl_mark_pushed(e).await?;
     }
-    Ok(pending.len())
+    Ok(Some(pending.len()))
 }

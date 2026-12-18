@@ -4,6 +4,7 @@ use yomimi_core::SimklState;
 use crate::AppState;
 use crate::error::{Result, err};
 use crate::simkl;
+use crate::sync::Service;
 
 #[tauri::command]
 pub async fn simkl_state(state: State<'_, AppState>) -> Result<SimklState> {
@@ -13,6 +14,7 @@ pub async fn simkl_state(state: State<'_, AppState>) -> Result<SimklState> {
         name: session.as_ref().map(|s| s.user.name.clone()),
         avatar: session.and_then(|s| s.user.avatar),
         client_id_set: !state.settings().await.simkl_client_id.trim().is_empty(),
+        sync: state.sync.status(Service::Simkl),
         login: simkl::pending_login(&state),
     })
 }

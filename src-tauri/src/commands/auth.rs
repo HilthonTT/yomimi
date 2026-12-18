@@ -18,6 +18,7 @@ pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
         viewer: state.viewer.read().await.clone(),
         client_id_set: !state.settings().await.anilist_client_id.trim().is_empty(),
         pending_sync: state.store.unsynced_count().await? + state.store.pending_delete_count().await?,
+        sync: state.sync.status(sync::Service::AniList),
     })
 }
 
@@ -67,8 +68,8 @@ async fn set_token(app: &AppHandle, t: &str) -> anyhow::Result<()> {
     *state.viewer.write().await = Some(viewer.clone());
     let _ = app.emit("auth-changed", ());
     let _ = app.emit("toast", format!("Logged in as {}", viewer.name));
-    if let Err(e) = sync::pull(&state).await {
-        tracing::warn!("initial AniList pull failed: {e:#}");
+    if let Err(e) = sync::round(&state).await {
+        tracing::warn!("first AniList sync failed: {e:#}");
     }
     let _ = app.emit("library-changed", ());
     Ok(())
@@ -93,6 +94,7 @@ pub async fn anilist_set_token(app: AppHandle, token: String) -> Result<()> {
 #[tauri::command]
 pub async fn anilist_logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     state.store.forget_unknown_deletes().await?;
+    state.sync.forget(sync::Service::AniList);
     token::clear(&state.paths.data).await;
     *state.token.write().await = None;
     *state.viewer.write().await = None;
@@ -105,8 +107,7 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Auth
     if state.token().await.is_none() {
         return err("Log in to AniList first.");
     }
-    sync::push(&state).await?;
-    sync::pull(&state).await?;
+    sync::round(&state).await?;
     let _ = app.emit("library-changed", ());
     auth_state(state).await
 }
