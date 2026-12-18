@@ -212,6 +212,8 @@ pub struct AppInfo {
     pub version: String,
     pub data_dir: String,
     pub downloads_dir: String,
+    #[serde(default)]
+    pub logs_dir: String,
     pub ffmpeg: String,
     pub encoder: Option<String>,
 }

@@ -2176,6 +2176,13 @@ fn AboutSection() -> impl IntoView {
     let checking = RwSignal::new(false);
     let notes = RwSignal::new(false);
 
+    let open_logs = move |_| {
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::open_logs_folder().await {
+                toast.error(e);
+            }
+        });
+    };
     let check = move |_| {
         checking.set(true);
         leptos::task::spawn_local(async move {
@@ -2232,9 +2239,15 @@ fn AboutSection() -> impl IntoView {
                 <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-xs">
                     <dt class="text-muted">{t("settings.data")}</dt><dd class="break-all font-mono">{i.data_dir}</dd>
                     <dt class="text-muted">{t("settings.downloads")}</dt><dd class="break-all font-mono">{i.downloads_dir}</dd>
+                    <dt class="text-muted">{t("settings.logs")}</dt><dd class="break-all font-mono">{i.logs_dir}</dd>
                     <dt class="text-muted">"ffmpeg"</dt><dd class="break-all font-mono">{i.ffmpeg}</dd>
                     <dt class="text-muted">{t("settings.encoder")}</dt><dd class="font-mono">{i.encoder.unwrap_or_else(|| t("settings.not_detected").into())}</dd>
                 </dl>
+            })}
+            {ipc::is_tauri().then(|| view! {
+                <Row label=t("settings.logs") hint=t("settings.logs_hint")>
+                    <button class=BTN on:click=open_logs><Icon name="folder" class="h-4 w-4"/>{t("settings.open_logs")}</button>
+                </Row>
             })}
         </Card>
         <p class="text-center text-xs leading-relaxed text-faint">

@@ -250,7 +250,7 @@ What yomimi keeps on this computer: saved chapters, page cache, other downloads 
 
 ## About
 
-Shows the version, **Check for updates**, and the paths yomimi uses: **Data**, **Downloads**, **ffmpeg** and the video **Encoder**. When an update is found, **Install … and restart** downloads it with a progress bar, and **What's new** lists its changes.
+Shows the version, **Check for updates**, and the paths yomimi uses: **Data**, **Downloads**, **Logs**, **ffmpeg** and the video **Encoder**. **Open logs** opens the folder with the [log files](../troubleshooting#getting-logs) of the last 7 days. When an update is found, **Install … and restart** downloads it with a progress bar, and **What's new** lists its changes.
 
 | Option | Default | Description |
 | --- | --- | --- |

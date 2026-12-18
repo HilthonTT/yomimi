@@ -125,10 +125,8 @@ Ouvrez **Paramètres → Données → Stockage** pour voir ce qui occupe l'espac
 
 ## Obtenir les journaux {#getting-logs}
 
-yomimi écrit son journal, y compris les messages des extensions, dans le terminal depuis lequel il a été lancé.
+Ouvrez **Paramètres → À propos** et cliquez sur **Ouvrir les journaux**. Le dossier contient un fichier par jour pour les 7 derniers jours, nommé par exemple `yomimi.2026-12-18.log` ; joignez le plus récent à votre signalement. Il contient aussi les messages des extensions.
 
-- **Linux :** lancez `yomimi` (ou l'AppImage) depuis un terminal.
-- **macOS :** lancez `/Applications/yomimi.app/Contents/MacOS/yomimi` depuis Terminal.
-- **Windows :** les builds de version n'ouvrent pas de console, il n'y a donc pas de journal à récupérer de cette façon.
+yomimi masque les clés API et les jetons qu'il reconnaît, mais parcourez rapidement le fichier avant de le publier : il peut contenir des titres, des noms de fichiers et des adresses de sites.
 
-Pour plus de détails, définissez `RUST_LOG=debug` avant de le lancer, par exemple `RUST_LOG=debug yomimi`.
+Pour plus de détails, lancez yomimi depuis un terminal avec `RUST_LOG=debug`, par exemple `RUST_LOG=debug yomimi`. Le journal s'y affiche aussi, sauf sous Windows.

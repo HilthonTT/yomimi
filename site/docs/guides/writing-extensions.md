@@ -205,4 +205,4 @@ Keep it running, then install `demo-manga.lua` and/or `demo-anime.lua` from **Se
 
 - If an extension fails to load, the error appears under it in **Settings → Extensions**.
 - Errors raised during a search or stream lookup are shown in the app.
-- `log()` and `print()` write to the app log, which is printed to the terminal when you start yomimi from one. See [Troubleshooting](../troubleshooting#getting-logs).
+- `log()` and `print()` write to the app log, which you can open from **Settings → About**. See [Troubleshooting](../troubleshooting#getting-logs).

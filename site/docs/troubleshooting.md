@@ -125,10 +125,8 @@ Open **Settings → Data → Storage** to see what takes the space. Clear the pa
 
 ## Getting logs {#getting-logs}
 
-yomimi writes its log, including messages from extensions, to the terminal it was started from.
+Open **Settings → About** and click **Open logs**. The folder has one file per day for the last 7 days, named like `yomimi.2026-12-18.log`; attach the newest one to your report. It includes messages from extensions.
 
-- **Linux:** run `yomimi` (or the AppImage) from a terminal.
-- **macOS:** run `/Applications/yomimi.app/Contents/MacOS/yomimi` from Terminal.
-- **Windows:** release builds don't open a console, so there is no log to collect this way.
+yomimi hides the API keys and tokens it recognises, but have a quick look through the file before you post it publicly: it can contain titles, file names and site addresses.
 
-For more detail, set `RUST_LOG=debug` before starting it, for example `RUST_LOG=debug yomimi`.
+For more detail, start yomimi from a terminal with `RUST_LOG=debug` set, for example `RUST_LOG=debug yomimi`. The log is printed there too, except on Windows.

@@ -18,6 +18,7 @@ pub struct Paths {
     pub data: PathBuf,
     pub cache: PathBuf,
     pub downloads: PathBuf,
+    pub logs: PathBuf,
 }
 
 impl Paths {
@@ -120,6 +121,7 @@ fn sidecar(name: &str) -> PathBuf {
 pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let data = app.path().app_data_dir()?;
     let cache = app.path().app_cache_dir()?;
+    let logs = app.path().app_log_dir()?;
     std::fs::create_dir_all(&data).with_context(|| format!("yomimi couldn't create its data folder at {}", data.display()))?;
     std::fs::create_dir_all(&cache).with_context(|| format!("yomimi couldn't create its cache folder at {}", cache.display()))?;
 
@@ -215,7 +217,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         sources,
         builtins,
         hub,
-        paths: Paths { data, cache, downloads },
+        paths: Paths { data, cache, downloads, logs },
         settings: RwLock::new(settings),
         token: RwLock::new(token),
         login_started: Default::default(),

@@ -250,7 +250,7 @@ Ce que yomimi conserve sur cet ordinateur : chapitres enregistrés, cache des pa
 
 ## À propos {#about}
 
-Affiche la version, **Rechercher des mises à jour**, et les chemins utilisés par yomimi : **Données**, **Téléchargements**, **ffmpeg** et l'**Encodeur** vidéo. Quand une mise à jour est trouvée, **Installer … et redémarrer** la télécharge avec une barre de progression, et **Nouveautés** liste ses changements.
+Affiche la version, **Rechercher des mises à jour**, et les chemins utilisés par yomimi : **Données**, **Téléchargements**, **Journaux**, **ffmpeg** et l'**Encodeur** vidéo. **Ouvrir les journaux** ouvre le dossier des [journaux](../troubleshooting#getting-logs) des 7 derniers jours. Quand une mise à jour est trouvée, **Installer … et redémarrer** la télécharge avec une barre de progression, et **Nouveautés** liste ses changements.
 
 | Option | Par défaut | Description |
 | --- | --- | --- |

@@ -205,4 +205,4 @@ Laissez-le tourner, puis installez `demo-manga.lua` et/ou `demo-anime.lua` depui
 
 - Si une extension ne se charge pas, l'erreur apparaît sous elle dans **Paramètres → Extensions**.
 - Les erreurs levées pendant une recherche ou une recherche de flux s'affichent dans l'application.
-- `log()` et `print()` écrivent dans le journal de l'application, qui s'affiche dans le terminal quand vous lancez yomimi depuis un terminal. Voir [Dépannage](../troubleshooting#getting-logs).
+- `log()` et `print()` écrivent dans le journal de l'application, que vous pouvez ouvrir depuis **Paramètres → À propos**. Voir [Dépannage](../troubleshooting#getting-logs).

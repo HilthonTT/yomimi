@@ -1,4 +1,5 @@
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 use yomimi_core::{AppInfo, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
 
@@ -209,9 +210,16 @@ pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppI
         version: app.package_info().version.to_string(),
         data_dir: state.paths.data.to_string_lossy().into_owned(),
         downloads_dir: state.paths.downloads.to_string_lossy().into_owned(),
+        logs_dir: state.paths.logs.to_string_lossy().into_owned(),
         ffmpeg: state.hub.tools.ffmpeg.to_string_lossy().into_owned(),
         encoder: state.settings().await.hw_encoder,
     })
+}
+
+#[tauri::command]
+pub async fn open_logs_folder(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    app.opener().open_path(state.paths.logs.to_string_lossy(), None::<&str>)?;
+    Ok(())
 }
 
 #[tauri::command]

@@ -6,6 +6,7 @@ mod dns;
 mod error;
 mod kitsu;
 mod external;
+mod logs;
 mod mal;
 mod presence;
 mod remote;
@@ -27,13 +28,6 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     wsl_software_rendering();
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,librqbit=warn,librqbit_dht=warn,tracker_comms=warn".into()),
-        )
-        .init();
-
     let mut builder = tauri::Builder::default();
 
     // Must be first: a second launch (e.g. from a yomimi:// link) forwards its URL here.
@@ -52,6 +46,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
+            logs::init(&handle.path().app_log_dir()?);
+            tracing::info!("yomimi {} on {}", handle.package_info().version, std::env::consts::OS);
             let state = tauri::async_runtime::block_on(state::init(&handle))?;
             handle.manage(state);
 
@@ -245,6 +241,7 @@ pub fn run() {
             commands::settings::whats_new,
             commands::settings::dismiss_whats_new,
             commands::settings::app_info,
+            commands::settings::open_logs_folder,
             commands::settings::choose_folder,
             commands::settings::page_cache_size,
             commands::settings::storage_usage,

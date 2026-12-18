@@ -564,6 +564,10 @@ pub async fn install_update() -> Result<bool, String> {
     call0("install_update").await
 }
 
+pub async fn open_logs_folder() -> Result<(), String> {
+    call0("open_logs_folder").await
+}
+
 pub async fn app_info() -> Result<AppInfo, String> {
     call0("app_info").await
 }
