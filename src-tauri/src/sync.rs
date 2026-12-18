@@ -43,6 +43,18 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
+/// The last chance to send changes before the app closes. The services run side by side, so a
+/// slow one doesn't use up the others' time.
+pub async fn push_all(state: &AppState) {
+    let (anilist, mal, kitsu, simkl) =
+        tokio::join!(push(state), crate::mal::push(state), crate::kitsu::push(state), crate::simkl::push(state));
+    for (service, result) in [("AniList", anilist), ("MyAnimeList", mal), ("Kitsu", kitsu), ("Simkl", simkl)] {
+        if let Err(e) = result {
+            tracing::warn!("{service} push on exit failed: {e:#}");
+        }
+    }
+}
+
 async fn enforce_seeding(state: &AppState) {
     let settings = state.settings().await;
     match (settings.seeding_enabled, settings.seed_ratio_limit.filter(|r| *r > 0.0)) {

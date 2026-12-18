@@ -32,7 +32,7 @@ Se connecter ne change encore rien sur Simkl. Seuls les changements que vous fai
 
 ## Fonctionnement de la synchronisation {#how-syncing-works}
 
-- Les changements sont envoyés en arrière-plan avec votre synchronisation AniList, selon l'**Intervalle de synchronisation**. **Synchroniser** les envoie immédiatement.
+- Les changements sont envoyés en arrière-plan avec votre synchronisation AniList, selon l'**Intervalle de synchronisation**, et quand vous fermez yomimi. **Synchroniser** les envoie immédiatement.
 - La carte indique combien d'animés sont encore en attente.
 - Les titres sont trouvés sur Simkl grâce à leur ID AniList et leur ID MyAnimeList. Les titres absents de Simkl sont ignorés.
 - La progression est envoyée sous forme d'épisodes vus : passer de l'épisode 3 au 5 marque les épisodes 4 et 5. Baisser la progression retire les épisodes suivants.

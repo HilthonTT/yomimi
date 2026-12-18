@@ -266,12 +266,7 @@ pub fn run() {
         {
             state.hub.close_all();
             tauri::async_runtime::block_on(async {
-                let push = async {
-                    let _ = sync::push(&state).await;
-                    let _ = mal::push(&state).await;
-                    let _ = kitsu::push(&state).await;
-                };
-                if tokio::time::timeout(std::time::Duration::from_secs(8), push).await.is_err() {
+                if tokio::time::timeout(std::time::Duration::from_secs(8), sync::push_all(&state)).await.is_err() {
                     tracing::warn!("sync on exit timed out");
                 }
             });

@@ -32,7 +32,7 @@ Logging in doesn't change anything on Simkl yet. Only changes you make from then
 
 ## How syncing works
 
-- Changes are sent in the background with your AniList sync, on the **Sync interval**. **Sync now** sends them straight away.
+- Changes are sent in the background with your AniList sync, on the **Sync interval**, and when you close yomimi. **Sync now** sends them straight away.
 - The card shows how many anime are still waiting.
 - Titles are found on Simkl through their AniList ID and MyAnimeList ID. Titles Simkl doesn't have are skipped.
 - Progress is sent as watched episodes: moving from episode 3 to 5 marks episodes 4 and 5. Lowering your progress unmarks the episodes after it.
