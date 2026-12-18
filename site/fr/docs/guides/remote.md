@@ -33,7 +33,7 @@ L'accès à distance est prévu pour votre réseau domestique. Ne redirigez pas 
 
 Ouvrez l'une des adresses listées, comme `http://192.168.1.20:43210`, dans n'importe quel navigateur de l'autre appareil et connectez-vous avec le mot de passe. Vous obtenez la même interface que sur l'ordinateur : la navigation, votre bibliothèque, la liseuse et le lecteur fonctionnent, et la progression est enregistrée sur l'ordinateur.
 
-Quelques actions ne fonctionnent que sur l'ordinateur lui-même, comme choisir des dossiers ou modifier les paramètres d'accès à distance.
+Quelques actions ne fonctionnent que sur l'ordinateur lui-même, comme choisir des dossiers, installer des mises à jour et des extensions, se connecter à des comptes, saisir des clés API, ou modifier les paramètres d'accès à distance, de réseau et de client torrent.
 
 ## Séances de visionnage {#watch-parties}
 

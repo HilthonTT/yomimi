@@ -33,7 +33,7 @@ Remote access is meant for your home network. Don't forward its port on your rou
 
 Open one of the listed addresses, like `http://192.168.1.20:43210`, in any browser on the other device and sign in with the password. You get the same interface as on the computer: browsing, your library, the reader and the player all work, and progress is saved on the computer.
 
-A few things only work on the computer itself, such as choosing folders and changing remote access settings.
+A few things only work on the computer itself, such as choosing folders, installing updates and extensions, logging in to accounts, entering API keys, and changing remote access, network and torrent client settings.
 
 ## Watch parties
 

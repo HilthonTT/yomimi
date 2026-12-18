@@ -8,19 +8,15 @@ use crate::error::{Result, err};
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
-    Ok(state.settings().await)
+    let settings = state.settings().await;
+    Ok(if crate::remote::is_remote_call() { without_secrets(settings) } else { settings })
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, mut settings: Settings) -> Result<Settings> {
-    if crate::remote::is_remote_call() {
-        let current = state.settings().await;
-        settings.external_player.mpv_path = current.external_player.mpv_path;
-        settings.external_player.vlc_path = current.external_player.vlc_path;
-        settings.external_player.mpc_path = current.external_player.mpc_path;
-        settings.download_dir = current.download_dir;
-        settings.local = current.local;
-        settings.appearance.background = current.appearance.background;
+    let remote = crate::remote::is_remote_call();
+    if remote {
+        keep_host_settings(&mut settings, state.settings().await);
     }
     state.store.save_settings(&settings).await?;
     state.hub.torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
@@ -30,7 +26,30 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, mut setti
     *state.settings.write().await = settings.clone();
     state.downloads_wake.notify_one();
     crate::remote::apply(&app).await;
-    Ok(settings)
+    Ok(if remote { without_secrets(settings) } else { settings })
+}
+
+/// Settings that decide which programs, folders, servers and accounts this computer uses can
+/// only be changed on it, not from a browser signed in to remote access.
+fn keep_host_settings(new: &mut Settings, current: Settings) {
+    new.external_player = current.external_player;
+    new.download_dir = current.download_dir;
+    new.local = current.local;
+    new.appearance.background = current.appearance.background;
+    new.torrent_client = current.torrent_client;
+    new.torrent_search.sites = current.torrent_search.sites;
+    new.extension_repo = current.extension_repo;
+    new.remote = current.remote;
+    new.dns = current.dns;
+    new.discord = current.discord;
+    new.anilist_client_id = current.anilist_client_id;
+    new.mal_client_id = current.mal_client_id;
+    new.simkl_client_id = current.simkl_client_id;
+}
+
+fn without_secrets(mut settings: Settings) -> Settings {
+    settings.torrent_client.password.clear();
+    settings
 }
 
 #[tauri::command]
@@ -346,7 +365,25 @@ pub async fn test_dns(dns: Dns, host: Option<String>) -> Result<DnsTest> {
 mod tests {
     use std::path::Path;
 
-    use super::series_dir;
+    use yomimi_core::Settings;
+
+    use super::{keep_host_settings, series_dir, without_secrets};
+
+    #[test]
+    fn remote_changes_leave_host_settings_alone() {
+        let mut current = Settings::default();
+        current.torrent_client.url = "http://nas:8080".into();
+        current.torrent_client.password = "hunter22".into();
+        current.external_player.mpv_path = "/usr/bin/mpv".into();
+        assert!(without_secrets(current.clone()).torrent_client.password.is_empty());
+
+        // What a browser sends back: no password, and things it shouldn't decide.
+        let mut sent = Settings { language: "fr".into(), extension_repo: "http://evil".into(), ..Default::default() };
+        sent.external_player.mpv_path = "/tmp/x".into();
+        sent.remote.enabled = true;
+        keep_host_settings(&mut sent, current.clone());
+        assert_eq!(sent, Settings { language: "fr".into(), ..current });
+    }
 
     #[test]
     fn series_dir_stays_inside_the_manga_folder() {

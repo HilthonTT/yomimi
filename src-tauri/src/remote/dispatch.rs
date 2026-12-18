@@ -39,12 +39,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id, episode } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::anime::find_streams(app.state(), media_id, episode).await)
         }
-        "test_torrent_site" => {
-            #[derive(Deserialize)]
-            struct A { site: TorrentSite }
-            let A { site } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::anime::test_torrent_site(app.state(), site).await)
-        }
+        "test_torrent_site" => Err(HOST_ONLY.into()),
         "play_episode" => {
             #[derive(Deserialize)]
             struct A { media_id: i64, episode: f64, candidate: StreamCandidate }
@@ -94,13 +89,8 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "media_server" => to_json(crate::commands::player::media_server(app.state()).await),
         "save_screenshot" => Err(HOST_ONLY.into()),
         "jimaku_has_key" => to_json(crate::commands::jimaku::jimaku_has_key(app.state()).await),
-        "jimaku_set_key" => {
-            #[derive(Deserialize)]
-            struct A { key: String }
-            let A { key } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::jimaku::jimaku_set_key(app.state(), key).await)
-        }
-        "jimaku_clear_key" => to_json(crate::commands::jimaku::jimaku_clear_key(app.state()).await),
+        "jimaku_set_key" => Err(HOST_ONLY.into()),
+        "jimaku_clear_key" => Err(HOST_ONLY.into()),
         "jimaku_search" => {
             #[derive(Deserialize)]
             struct A { media_id: i64, episode: f64 }
@@ -300,18 +290,8 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { host } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::remote::party_stop(app.clone(), app.state(), host).await)
         }
-        "debrid_set_key" => {
-            #[derive(Deserialize)]
-            struct A { provider: String, key: String }
-            let A { provider, key } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::debrid::debrid_set_key(app.state(), provider, key).await)
-        }
-        "debrid_clear_key" => {
-            #[derive(Deserialize)]
-            struct A { provider: String }
-            let A { provider } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::debrid::debrid_clear_key(app.state(), provider).await)
-        }
+        "debrid_set_key" => Err(HOST_ONLY.into()),
+        "debrid_clear_key" => Err(HOST_ONLY.into()),
         "debrid_account" => to_json(crate::commands::debrid::debrid_account(app.state()).await),
         "debrid_list" => to_json(crate::commands::debrid::debrid_list(app.state()).await),
         "debrid_delete" => {
@@ -356,12 +336,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id, episode, candidate } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::debrid::debrid_download(app.clone(), app.state(), media_id, episode, candidate).await)
         }
-        "test_torrent_client" => {
-            #[derive(Deserialize)]
-            struct A { client: TorrentClient }
-            let A { client } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::clients::test_torrent_client(client).await)
-        }
+        "test_torrent_client" => Err(HOST_ONLY.into()),
         "client_torrents" => to_json(crate::commands::clients::client_torrents(app.state()).await),
         "send_to_client" => {
             #[derive(Deserialize)]
@@ -444,33 +419,23 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "mal_state" => to_json(crate::commands::mal::mal_state(app.state()).await),
         "mal_login" => Err(HOST_ONLY.into()),
-        "mal_login_url" => to_json(crate::commands::mal::mal_login_url(app.state()).await),
-        "mal_finish_login" => {
-            #[derive(Deserialize)]
-            struct A { input: String }
-            let A { input } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::mal::mal_finish_login(app.clone(), input).await)
-        }
-        "mal_logout" => to_json(crate::commands::mal::mal_logout(app.clone(), app.state()).await),
+        "mal_login_url" => Err(HOST_ONLY.into()),
+        "mal_finish_login" => Err(HOST_ONLY.into()),
+        "mal_logout" => Err(HOST_ONLY.into()),
         "mal_sync_now" => to_json(crate::commands::mal::mal_sync_now(app.state()).await),
-        "mal_copy_library" => to_json(crate::commands::mal::mal_copy_library(app.state()).await),
-        "mal_import" => to_json(crate::commands::mal::mal_import(app.clone(), app.state()).await),
+        "mal_copy_library" => Err(HOST_ONLY.into()),
+        "mal_import" => Err(HOST_ONLY.into()),
         "kitsu_state" => to_json(crate::commands::kitsu::kitsu_state(app.state()).await),
-        "kitsu_login" => {
-            #[derive(Deserialize)]
-            struct A { email: String, password: String }
-            let A { email, password } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::kitsu::kitsu_login(app.clone(), app.state(), email, password).await)
-        }
-        "kitsu_logout" => to_json(crate::commands::kitsu::kitsu_logout(app.clone(), app.state()).await),
+        "kitsu_login" => Err(HOST_ONLY.into()),
+        "kitsu_logout" => Err(HOST_ONLY.into()),
         "kitsu_sync_now" => to_json(crate::commands::kitsu::kitsu_sync_now(app.state()).await),
-        "kitsu_copy_library" => to_json(crate::commands::kitsu::kitsu_copy_library(app.state()).await),
+        "kitsu_copy_library" => Err(HOST_ONLY.into()),
         "simkl_state" => to_json(crate::commands::simkl::simkl_state(app.state()).await),
-        "simkl_login" => to_json(crate::commands::simkl::simkl_login(app.clone(), app.state()).await),
-        "simkl_cancel_login" => to_json(crate::commands::simkl::simkl_cancel_login(app.state()).await),
-        "simkl_logout" => to_json(crate::commands::simkl::simkl_logout(app.clone(), app.state()).await),
+        "simkl_login" => Err(HOST_ONLY.into()),
+        "simkl_cancel_login" => Err(HOST_ONLY.into()),
+        "simkl_logout" => Err(HOST_ONLY.into()),
         "simkl_sync_now" => to_json(crate::commands::simkl::simkl_sync_now(app.state()).await),
-        "simkl_copy_library" => to_json(crate::commands::simkl::simkl_copy_library(app.state()).await),
+        "simkl_copy_library" => Err(HOST_ONLY.into()),
         "local_series_chapters" => {
             #[derive(Deserialize)]
             struct A { series_key: String }
@@ -479,14 +444,9 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "auth_state" => to_json(crate::commands::auth::auth_state(app.state()).await),
         "anilist_login" => Err(HOST_ONLY.into()),
-        "anilist_pin_url" => to_json(crate::commands::auth::anilist_pin_url(app.state()).await),
-        "anilist_set_token" => {
-            #[derive(Deserialize)]
-            struct A { token: String }
-            let A { token } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::auth::anilist_set_token(app.clone(), token).await)
-        }
-        "anilist_logout" => to_json(crate::commands::auth::anilist_logout(app.clone(), app.state()).await),
+        "anilist_pin_url" => Err(HOST_ONLY.into()),
+        "anilist_set_token" => Err(HOST_ONLY.into()),
+        "anilist_logout" => Err(HOST_ONLY.into()),
         "sync_now" => to_json(crate::commands::auth::sync_now(app.clone(), app.state()).await),
         "list_downloads" => to_json(crate::commands::downloads::list_downloads(app.state()).await),
         "list_torrents" => to_json(crate::commands::downloads::list_torrents(app.state()).await),
@@ -522,32 +482,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "open_downloads_folder" => Err(HOST_ONLY.into()),
         "list_extensions" => to_json(crate::commands::extensions::list_extensions(app.state()).await),
-        "install_extension_url" => {
-            #[derive(Deserialize)]
-            struct A { url: String }
-            let A { url } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::extensions::install_extension_url(app.state(), url).await)
-        }
+        "install_extension_url" => Err(HOST_ONLY.into()),
         "install_extension_file" => Err(HOST_ONLY.into()),
-        "uninstall_extension" => {
-            #[derive(Deserialize)]
-            struct A { id: String }
-            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::extensions::uninstall_extension(app.state(), id).await)
-        }
-        "toggle_extension" => {
-            #[derive(Deserialize)]
-            struct A { id: String, enabled: bool }
-            let A { id, enabled } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::extensions::toggle_extension(app.state(), id, enabled).await)
-        }
-        "reload_extensions" => to_json(crate::commands::extensions::reload_extensions(app.state()).await),
-        "repo_index" => {
-            #[derive(Deserialize)]
-            struct A { url: Option<String> }
-            let A { url } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::extensions::repo_index(app.state(), url).await)
-        }
+        "uninstall_extension" => Err(HOST_ONLY.into()),
+        "toggle_extension" => Err(HOST_ONLY.into()),
+        "reload_extensions" => Err(HOST_ONLY.into()),
+        "repo_index" => Err(HOST_ONLY.into()),
         "get_settings" => to_json(crate::commands::settings::get_settings(app.state()).await),
         "save_settings" => {
             #[derive(Deserialize)]
@@ -558,9 +498,9 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "export_data" => Err(HOST_ONLY.into()),
         "import_data" => Err(HOST_ONLY.into()),
         "clear_page_cache" => to_json(crate::commands::settings::clear_page_cache(app.state()).await),
-        "detect_encoder" => to_json(crate::commands::settings::detect_encoder(app.state()).await),
+        "detect_encoder" => Err(HOST_ONLY.into()),
         "check_update" => to_json(crate::commands::settings::check_update(app.clone()).await),
-        "install_update" => to_json(crate::commands::settings::install_update(app.clone()).await),
+        "install_update" => Err(HOST_ONLY.into()),
         "whats_new" => to_json(crate::commands::settings::whats_new(app.clone()).await),
         "dismiss_whats_new" => to_json(crate::commands::settings::dismiss_whats_new(app.clone()).await),
         "app_info" => to_json(crate::commands::settings::app_info(app.clone(), app.state()).await),
@@ -575,12 +515,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             to_json(crate::commands::settings::delete_manga_series(app.state(), name).await)
         }
         "prune_downloads" => to_json(crate::commands::settings::prune_downloads(app.state()).await),
-        "test_dns" => {
-            #[derive(Deserialize)]
-            struct A { dns: Dns, host: Option<String> }
-            let A { dns, host } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::settings::test_dns(dns, host).await)
-        }
+        "test_dns" => Err(HOST_ONLY.into()),
         "history" => {
             #[derive(Deserialize)]
             struct A { kind: Option<MediaKind>, limit: Option<i64> }
@@ -594,7 +529,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             to_json(crate::commands::history::delete_history(app.state(), media_id).await)
         }
         "choose_background" => Err(HOST_ONLY.into()),
-        "clear_background" => to_json(crate::commands::settings::clear_background(app.state()).await),
+        "clear_background" => Err(HOST_ONLY.into()),
         "post_download_command" => Err(HOST_ONLY.into()),
         "set_post_download_command" => Err(HOST_ONLY.into()),
         other => Err(format!("Unknown command: {other}")),

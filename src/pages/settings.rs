@@ -119,6 +119,7 @@ pub fn SettingsPage() -> impl IntoView {
                     }).collect_view()}
                 </nav>
                 <div class="min-w-0 max-w-3xl flex-1 animate-fade-in">
+                    {(!ipc::is_tauri()).then(|| view! { <p class="mb-5 rounded-2xl bg-surface px-5 py-3 text-xs text-muted ring-1 ring-border">{t("settings.browser_note")}</p> })}
                     {move || match section.get() {
                         Section::Account => view! { <AccountSection/> }.into_any(),
                         Section::Appearance => view! { <AppearanceSection/> }.into_any(),

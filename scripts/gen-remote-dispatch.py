@@ -7,12 +7,30 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src-tauri" / "src"
 OUT = SRC / "remote" / "dispatch.rs"
 
-BLOCKED = {
-    "anilist_login", "open_downloads_folder", "stop_external", "choose_program",
-    "set_fullscreen", "is_fullscreen", "presence_watching", "presence_reading", "presence_clear",
-    "post_download_command", "set_post_download_command", "save_screenshot",
+# What a browser signed in to remote access may call. Everything else answers "This only works in
+# the desktop app", so a new command stays private until it is added here. Leave out commands that
+# change accounts, keys, extensions, programs or the app itself.
+ALLOWED = {
+    "browse", "search_media", "media_details", "find_streams", "play_episode", "play_torrent_file",
+    "candidate_files", "skip_times", "filler_episodes", "close_session", "save_position", "media_server",
+    "jimaku_has_key", "jimaku_search", "jimaku_load", "source_search", "source_chapters", "source_links",
+    "link_source", "open_chapter", "reader_progress", "reader_prefs", "set_reader_prefs", "download_chapters",
+    "downloaded_chapters", "resolve_url", "download_preview", "queue_batch", "bookmarks", "add_bookmark",
+    "remove_bookmark", "check_bookmarks", "get_library", "library_entry", "library_stats", "custom_lists",
+    "set_custom_lists", "set_status", "set_progress", "remove_entry", "palette_search", "playlists",
+    "save_playlist", "delete_playlist", "play_playlist", "playlist_next", "party_state", "party_start",
+    "party_sync", "party_stop", "debrid_account", "debrid_list", "debrid_delete", "debrid_fetch",
+    "debrid_play", "debrid_files", "debrid_play_file", "debrid_cached", "debrid_download", "client_torrents",
+    "send_to_client", "client_action", "airing_schedule", "behind_list", "auto_rules", "save_auto_rule",
+    "delete_auto_rule", "auto_history", "check_airing_now", "scan_local_library", "is_scanning",
+    "local_library", "local_files_for", "match_local_series", "play_local_episode", "local_chapters",
+    "open_book", "book_chapter", "set_book_position", "mal_state", "mal_sync_now", "kitsu_state",
+    "kitsu_sync_now", "simkl_state", "simkl_sync_now", "local_series_chapters", "auth_state", "sync_now",
+    "list_downloads", "list_torrents", "add_torrent", "torrent_action", "delete_download", "retry_download",
+    "pause_download", "list_extensions", "get_settings", "save_settings", "clear_page_cache", "check_update",
+    "whats_new", "dismiss_whats_new", "app_info", "page_cache_size", "storage_usage", "delete_manga_series",
+    "prune_downloads", "history", "delete_history",
 }
-BLOCKED_PREFIXES = ("remote_",)
 HOST_ONLY_BODY = ("pick_file", "pick_folder", "super::pick_", "super::save_", "save_file", ".dialog()", "dialog::", "opener", "open_path", "reveal_item")
 
 
@@ -67,7 +85,8 @@ def signature(module, name):
 
 def entry(module, name):
     snake, params, body = signature(module, name)
-    host_only = name in BLOCKED or name.startswith(BLOCKED_PREFIXES) or any(k in body for k in HOST_ONLY_BODY)
+    # The body check catches an allowed command that starts opening dialogs or programs.
+    host_only = name not in ALLOWED or any(k in body for k in HOST_ONLY_BODY)
     if host_only or any("WebviewWindow" in p or "Window" in p.split(":", 1)[1] for p in params):
         return f'        "{name}" => Err(HOST_ONLY.into()),'
     fields, args = [], []
@@ -99,6 +118,9 @@ def entry(module, name):
 
 
 def main():
+    names = {n for _, n in commands()}
+    if unknown := ALLOWED - names:
+        sys.exit(f"ALLOWED has commands that don't exist: {', '.join(sorted(unknown))}")
     entries = [entry(m, n) for m, n in commands()]
     code = f"""use serde::Deserialize;
 use serde_json::Value;
