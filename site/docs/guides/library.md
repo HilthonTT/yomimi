@@ -87,4 +87,4 @@ yomimi can also send your changes to [Kitsu](./kitsu).
 
 ## Backups
 
-**Settings → Data → Backup** exports your library, progress, source links and settings to a JSON file, and imports them again. The AniList token isn't included in the export. See the [settings reference](./settings#data).
+**Settings → Data → Backup** exports your library, progress, history, playlists, bookmarks, auto-download rules, source links, reader options and settings to a JSON file, and imports them again. Passwords, API keys and account logins aren't included, so log in again after restoring on another computer. See the [settings reference](./settings#data).

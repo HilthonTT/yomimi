@@ -526,3 +526,47 @@ async fn pulling_keeps_fractional_progress_and_reports_changes() {
     let e = s.entry(1).await.unwrap().unwrap();
     assert_eq!((e.progress, e.position), (12.0, None));
 }
+
+#[tokio::test]
+async fn backup_restores_everything_but_passwords() {
+    let s = Store::in_memory().await.unwrap();
+    let mut st = s.settings().await.unwrap();
+    st.torrent_client.url = "http://nas:8080".into();
+    st.torrent_client.password = "hunter22".into();
+    s.save_settings(&st).await.unwrap();
+    let m = manga(5, None);
+    s.record_history(&m, 2.0, Some(3.0), Some(20.0)).await.unwrap();
+    let item = yomimi_core::PlaylistItem { media_id: 5, episode: 1.0, media: None, available: false };
+    s.save_playlist(&yomimi_core::Playlist { id: 0, name: "Later".into(), items: vec![item] }).await.unwrap();
+    s.save_auto_rule(&yomimi_core::AutoRule { media_id: 5, from_episode: 4, ..Default::default() }).await.unwrap();
+    let link = SourceLink { media_id: 5, source_id: "ext".into(), entry_id: "/m".into(), entry_title: "M".into() };
+    s.set_source_link(&link).await.unwrap();
+    s.set_reader_prefs(5, &ReaderPrefs::default()).await.unwrap();
+
+    let dump = s.export_json().await.unwrap();
+    assert!(!dump.to_string().contains("hunter22"));
+
+    let t = Store::in_memory().await.unwrap();
+    for _ in 0..2 {
+        t.import_json(&dump).await.unwrap();
+    }
+    assert_eq!(t.history(None, 10).await.unwrap()[0].unit, 2.0);
+    assert_eq!(t.playlists().await.unwrap().len(), 1, "importing twice must not duplicate playlists");
+    assert_eq!(t.auto_rules().await.unwrap()[0].from_episode, 4);
+    assert_eq!(t.source_links(5).await.unwrap(), [link]);
+    assert!(t.reader_prefs(5).await.unwrap().is_some());
+    assert!(t.cached_media(5).await.unwrap().is_some());
+
+    s.import_json(&dump).await.unwrap();
+    assert_eq!(s.settings().await.unwrap().torrent_client.password, "hunter22");
+}
+
+#[tokio::test]
+async fn damaged_or_newer_backups_change_nothing() {
+    let s = Store::in_memory().await.unwrap();
+    let settings = Settings { language: "fr".into(), ..Default::default() };
+    let bad = serde_json::json!({ "version": 2, "settings": settings, "history": [{ "nope": 1 }] });
+    assert!(s.import_json(&bad).await.is_err());
+    assert!(s.import_json(&serde_json::json!({ "version": 3, "settings": settings })).await.is_err());
+    assert_eq!(s.settings().await.unwrap().language, "en");
+}

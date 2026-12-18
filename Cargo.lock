@@ -9097,6 +9097,7 @@ name = "yomimi-store"
 version = "0.3.1"
 dependencies = [
  "anyhow",
+ "serde",
  "serde_json",
  "sqlx",
  "tokio",

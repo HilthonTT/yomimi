@@ -75,7 +75,7 @@ Oui. Votre bibliothèque, votre historique, vos chapitres téléchargés et vos 
 
 ### Puis-je sauvegarder ma bibliothèque ? {#can-i-back-up-my-library}
 
-Oui. **Paramètres → Données → Sauvegarde → Exporter** enregistre votre bibliothèque, votre progression, les liens vers les sources et vos réglages dans un fichier JSON, et **Importer** les restaure.
+Oui. **Paramètres → Données → Sauvegarde → Exporter** enregistre votre bibliothèque, votre progression, votre historique, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres dans un fichier JSON, et **Importer** les restaure.
 
 ## Sources et extensions {#sources-and-extensions}
 

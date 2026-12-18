@@ -87,4 +87,4 @@ yomimi peut aussi envoyer vos changements à [Kitsu](./kitsu).
 
 ## Sauvegardes {#backups}
 
-**Paramètres → Données → Sauvegarde** exporte votre bibliothèque, votre progression, les liens vers les sources et vos réglages dans un fichier JSON, et permet de les réimporter. Le jeton AniList n'est pas inclus dans l'export. Voir la [référence des paramètres](./settings#data).
+**Paramètres → Données → Sauvegarde** exporte votre bibliothèque, votre progression, votre historique, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres dans un fichier JSON, et permet de les réimporter. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus : reconnectez-vous après une restauration sur un autre ordinateur. Voir la [référence des paramètres](./settings#data).

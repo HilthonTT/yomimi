@@ -232,7 +232,7 @@ Les **Visionnages en groupe** se lancent depuis le menu du lecteur. Toutes les p
 
 | Option | Par défaut | Description |
 | --- | --- | --- |
-| Sauvegarde | | **Exporter** enregistre votre bibliothèque, votre progression, les liens vers les sources et vos paramètres au format JSON. **Importer** charge un tel fichier. Le jeton AniList n'est pas inclus. |
+| Sauvegarde | | **Exporter** enregistre votre bibliothèque, votre progression, votre historique, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres au format JSON. **Importer** charge un tel fichier. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus. |
 | Cache des pages | 2 Go | Les pages de manga gardées sur le disque pour les relire plus vite : 512 Mo, 1, 2, 4 ou 8 Go. **Vider** le vide. |
 
 ### Stockage {#storage}

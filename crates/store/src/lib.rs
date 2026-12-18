@@ -1,5 +1,6 @@
 mod airing;
 mod anilist;
+mod backup;
 mod bookmarks;
 mod history;
 mod local;
@@ -681,59 +682,6 @@ impl Store {
     pub async fn untag_torrent(&self, info_hash: &str) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM torrents WHERE info_hash = ?").bind(info_hash).execute(&self.pool).await?;
         Ok(())
-    }
-
-    // ---- export / import ---------------------------------------------------
-
-    pub async fn export_json(&self) -> anyhow::Result<serde_json::Value> {
-        Ok(serde_json::json!({
-            "version": 1,
-            "settings": self.settings().await?,
-            "library": self.library(None).await?,
-            "bookmarks": self.bookmarks().await?,
-        }))
-    }
-
-    pub async fn import_json(&self, v: &serde_json::Value) -> anyhow::Result<usize> {
-        if let Some(s) = v.get("settings") {
-            let s: Settings = serde_json::from_value(s.clone())
-                .context("This backup's settings couldn't be read. The file may be damaged or made by a newer version of yomimi")?;
-            self.save_settings(&s).await?;
-        }
-        let mut n = 0;
-        if let Some(list) = v.get("bookmarks") {
-            let list: Vec<yomimi_core::Bookmark> = serde_json::from_value(list.clone())
-                .context("This backup's bookmarks couldn't be read. The file may be damaged or made by a newer version of yomimi")?;
-            for b in &list {
-                self.import_bookmark(b).await?;
-            }
-        }
-        if let Some(lib) = v.get("library") {
-            let entries: Vec<LibraryEntry> = serde_json::from_value(lib.clone())
-                .context("This backup's library couldn't be read. The file may be damaged or made by a newer version of yomimi")?;
-            for e in &entries {
-                self.upsert_media(&e.media).await?;
-                sqlx::query(
-                    "INSERT INTO library (media_id, status, progress, position_s, score, synced, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)
-                     ON CONFLICT(media_id) DO UPDATE SET status = excluded.status, progress = excluded.progress,
-                       position_s = excluded.position_s, score = excluded.score, synced = excluded.synced,
-                       updated_at = excluded.updated_at
-                     WHERE excluded.updated_at >= library.updated_at",
-                )
-                .bind(e.media.id)
-                .bind(e.status.as_str())
-                .bind(e.progress)
-                .bind(e.position)
-                .bind(e.score)
-                .bind(e.synced as i64)
-                .bind(e.updated_at)
-                .execute(&self.pool)
-                .await?;
-                n += 1;
-            }
-        }
-        Ok(n)
     }
 }
 

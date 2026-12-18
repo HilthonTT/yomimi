@@ -232,7 +232,7 @@ When it's running, the card lists the addresses to open on the other device, and
 
 | Option | Default | Description |
 | --- | --- | --- |
-| Backup | | **Export** saves your library, progress, source links and settings as JSON. **Import** loads such a file. The AniList token is not included. |
+| Backup | | **Export** saves your library, progress, history, playlists, bookmarks, auto-download rules, source links, reader options and settings as JSON. **Import** loads such a file. Passwords, API keys and account logins are not included. |
 | Page cache | 2 GB | Manga pages kept on disk for faster re-reading: 512 MB, 1, 2, 4 or 8 GB. **Clear** empties it. |
 
 ### Storage
