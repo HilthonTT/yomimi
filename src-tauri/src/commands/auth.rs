@@ -17,7 +17,7 @@ pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
     Ok(AuthState {
         viewer: state.viewer.read().await.clone(),
         client_id_set: !state.settings().await.anilist_client_id.trim().is_empty(),
-        pending_sync: state.store.unsynced_count().await?,
+        pending_sync: state.store.unsynced_count().await? + state.store.pending_delete_count().await?,
     })
 }
 
@@ -92,6 +92,7 @@ pub async fn anilist_set_token(app: AppHandle, token: String) -> Result<()> {
 
 #[tauri::command]
 pub async fn anilist_logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    state.store.forget_unknown_deletes().await?;
     token::clear(&state.paths.data).await;
     *state.token.write().await = None;
     *state.viewer.write().await = None;

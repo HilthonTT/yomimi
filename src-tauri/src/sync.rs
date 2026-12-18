@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
-use yomimi_core::MediaKind;
+use yomimi_core::{MediaKind, Viewer};
 
 use crate::AppState;
 
@@ -59,18 +59,48 @@ pub async fn refresh_viewer(state: &AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Pushes unsynced rows. Returns how many were sent.
+async fn viewer(state: &AppState) -> anyhow::Result<Viewer> {
+    if state.viewer.read().await.is_none() {
+        refresh_viewer(state).await?;
+    }
+    state
+        .viewer
+        .read()
+        .await
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account."))
+}
+
+/// Sends removals and unsynced rows. Returns how many titles were sent.
 pub async fn push(state: &AppState) -> anyhow::Result<usize> {
+    let _guard = state.anilist_lock.lock().await;
     let Some(token) = state.token().await else { return Ok(0) };
     if state.settings().await.offline_mode {
         return Ok(0);
     }
+    let user = viewer(state).await?.id;
     let mut n = 0;
     let mut first_error = None;
+    for id in state.store.pending_deletes(user).await? {
+        // Added again since the list was read.
+        if !state.store.is_pending_delete(id).await? {
+            continue;
+        }
+        match state.anilist.delete_entry(id, &token).await {
+            Ok(()) => {
+                state.store.finish_delete(id).await?;
+                n += 1;
+            }
+            Err(err) => {
+                tracing::warn!("deleting {id} from AniList failed: {err:#}");
+                first_error.get_or_insert(err);
+            }
+        }
+    }
     for e in state.store.unsynced().await? {
         match state.anilist.save_entry(e.media.id, e.status, e.progress, e.score, &token).await {
             Ok(()) => {
-                state.store.mark_synced(e.media.id, e.updated_at).await?;
+                state.store.mark_synced(e.media.id, e.updated_at, user).await?;
                 n += 1;
             }
             Err(err) => {
@@ -85,19 +115,24 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     }
 }
 
+/// Updates the library from AniList, removing titles deleted there. Returns how many rows changed.
 pub async fn pull(state: &AppState) -> anyhow::Result<usize> {
+    let _guard = state.anilist_lock.lock().await;
     let Some(token) = state.token().await else { return Ok(0) };
-    let viewer = match state.viewer.read().await.clone() {
-        Some(v) => v,
-        None => {
-            refresh_viewer(state).await?;
-            state.viewer.read().await.clone().ok_or_else(|| anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account."))?
-        }
-    };
+    if state.settings().await.offline_mode {
+        return Ok(0);
+    }
+    let user = viewer(state).await?.id;
     let mut n = 0;
     for kind in [MediaKind::Anime, MediaKind::Manga] {
-        let list = state.anilist.user_list(viewer.id, kind, &token).await?;
-        n += state.store.import_remote(&list).await?;
+        let list = state.anilist.user_list(user, kind, &token).await?;
+        n += state.store.import_remote(&list, user).await?;
+        let missing = state.store.missing_remote(kind, &list, user).await?;
+        if !missing.is_empty() {
+            let kept = state.anilist.on_list(user, &missing, &token).await?;
+            let gone: Vec<i64> = missing.into_iter().filter(|id| !kept.contains(id)).collect();
+            n += state.store.prune_remote(&gone, user).await?;
+        }
     }
     Ok(n)
 }

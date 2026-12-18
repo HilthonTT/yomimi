@@ -52,6 +52,10 @@ pub async fn media_details(state: State<'_, AppState>, id: i64) -> Result<MediaD
     };
     if details.is_none() {
         details = state.store.cached_details(id).await?;
+        // The cached copy may hold a list entry that was removed since.
+        if let Some(d) = &mut details {
+            d.list_entry = None;
+        }
     }
     let Some(mut d) = details else {
         return err("Couldn't load this title and it isn't cached for offline use.");
@@ -59,6 +63,8 @@ pub async fn media_details(state: State<'_, AppState>, id: i64) -> Result<MediaD
     // The local row is newer than AniList until it has been pushed.
     if let Some(local) = state.store.entry(id).await? {
         d.list_entry = Some(local);
+    } else if state.store.is_pending_delete(id).await? {
+        d.list_entry = None;
     }
     Ok(d)
 }

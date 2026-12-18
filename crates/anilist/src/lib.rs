@@ -235,6 +235,27 @@ impl AniList {
         self.gql(queries::SAVE_ENTRY, vars, Some(token)).await?;
         Ok(())
     }
+
+    /// Deletes the title from the person's list. Does nothing when it isn't on it.
+    pub async fn delete_entry(&self, media_id: i64, token: &str) -> anyhow::Result<()> {
+        let data = self.gql(queries::ENTRY_ID, json!({ "id": media_id }), Some(token)).await?;
+        let Some(id) = data["Media"]["mediaListEntry"]["id"].as_i64() else { return Ok(()) };
+        let data = self.gql(queries::DELETE_ENTRY, json!({ "id": id }), Some(token)).await?;
+        anyhow::ensure!(data["DeleteMediaListEntry"]["deleted"].as_bool() == Some(true), "AniList didn't delete the title from your list.");
+        Ok(())
+    }
+
+    /// Which of `ids` are on the person's list. The full list leaves out entries hidden from
+    /// the status lists, so this is asked before treating a title as deleted.
+    pub async fn on_list(&self, user_id: i64, ids: &[i64], token: &str) -> anyhow::Result<Vec<i64>> {
+        let mut out = vec![];
+        for chunk in ids.chunks(50) {
+            let data = self.gql(queries::ON_LIST, json!({ "user": user_id, "ids": chunk }), Some(token)).await?;
+            let found = data["Page"]["mediaList"].as_array().context("AniList response had no list")?;
+            out.extend(found.iter().filter_map(|e| e["mediaId"].as_i64()));
+        }
+        Ok(out)
+    }
 }
 
 fn current_season() -> (&'static str, i64) {

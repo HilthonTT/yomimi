@@ -1,4 +1,5 @@
 mod airing;
+mod anilist;
 mod bookmarks;
 mod history;
 mod local;
@@ -101,6 +102,10 @@ impl Store {
     // ---- media cache -------------------------------------------------------
 
     pub async fn upsert_media(&self, m: &MediaSummary) -> anyhow::Result<()> {
+        Self::upsert_media_on(&mut *self.pool.acquire().await?, m).await
+    }
+
+    async fn upsert_media_on(conn: &mut sqlx::SqliteConnection, m: &MediaSummary) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO media (id, kind, title, summary, cover_url, banner_url, total_units, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -116,7 +121,7 @@ impl Store {
         .bind(&m.banner)
         .bind(m.total_units())
         .bind(now())
-        .execute(&self.pool)
+        .execute(conn)
         .await?;
         Ok(())
     }
@@ -283,38 +288,6 @@ impl Store {
         self.entry(media.id).await?.context("library row missing")
     }
 
-    pub async fn remove_entry(&self, media_id: i64) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM library WHERE media_id = ?")
-            .bind(media_id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Replaces local rows with the remote list, keeping local rows that have unsynced changes.
-    pub async fn import_remote(&self, entries: &[LibraryEntry]) -> anyhow::Result<usize> {
-        let mut n = 0;
-        for e in entries {
-            self.upsert_media(&e.media).await?;
-            let res = sqlx::query(
-                "INSERT INTO library (media_id, status, progress, score, synced, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, 1, ?5)
-                 ON CONFLICT(media_id) DO UPDATE SET status = ?2, progress = ?3, score = ?4,
-                   synced = 1, updated_at = MAX(library.updated_at, ?5)
-                 WHERE library.synced = 1",
-            )
-            .bind(e.media.id)
-            .bind(e.status.as_str())
-            .bind(e.progress)
-            .bind(e.score)
-            .bind(e.updated_at)
-            .execute(&self.pool)
-            .await?;
-            n += res.rows_affected() as usize;
-        }
-        Ok(n)
-    }
-
     pub async fn unsynced(&self) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!("{} WHERE l.synced = 0", Self::LIBRARY_SELECT);
         let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
@@ -326,16 +299,6 @@ impl Store {
             .fetch_one(&self.pool)
             .await?;
         Ok(n)
-    }
-
-    /// Marks a row synced unless it changed again after `seen_at`.
-    pub async fn mark_synced(&self, media_id: i64, seen_at: i64) -> anyhow::Result<()> {
-        sqlx::query("UPDATE library SET synced = 1 WHERE media_id = ? AND updated_at <= ?")
-            .bind(media_id)
-            .bind(seen_at)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
     }
 
     // ---- settings ----------------------------------------------------------

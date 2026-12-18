@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use yomimi_core::{LibraryEntry, ListStatus, MediaKind, PaletteResults};
 
 use crate::AppState;
@@ -41,11 +41,25 @@ pub async fn set_progress(app: AppHandle, state: State<'_, AppState>, media_id: 
     Ok(e)
 }
 
-/// Removes the title from the local library. AniList keeps its copy.
+/// Removes the title from the library, and from the AniList account when one is connected.
+/// MyAnimeList, Kitsu and Simkl keep their copy.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn remove_entry(app: AppHandle, state: State<'_, AppState>, media_id: i64) -> Result<()> {
-    state.store.remove_entry(media_id).await?;
+    let account = match state.token().await {
+        Some(_) => Some(state.viewer.read().await.as_ref().map_or(0, |v| v.id)),
+        None => None,
+    };
+    state.store.remove_entry(media_id, account).await?;
     let _ = app.emit("library-changed", ());
+    if account.is_some() {
+        // Offline or failed deletions stay queued for the next sync.
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = crate::sync::push(&app.state::<AppState>()).await {
+                tracing::warn!("AniList push after removing {media_id} failed: {e:#}");
+            }
+            let _ = app.emit("auth-changed", ());
+        });
+    }
     Ok(())
 }
 

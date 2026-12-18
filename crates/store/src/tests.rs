@@ -25,7 +25,7 @@ async fn progress_creates_entry_and_completes() {
     let e = s.set_progress(&m, 3.0, Some(5.0)).await.unwrap();
     assert_eq!(e.status, ListStatus::Current);
     assert!(!e.synced);
-    s.mark_synced(1, now()).await.unwrap();
+    s.mark_synced(1, now(), 9).await.unwrap();
     assert_eq!(s.unsynced_count().await.unwrap(), 0);
 
     // Same progress, new position: stays synced.
@@ -44,12 +44,12 @@ async fn edit_during_push_in_same_second_stays_unsynced() {
     let m = manga(4, Some(10));
     let pushed = s.set_progress(&m, 1.0, None).await.unwrap();
     s.set_progress(&m, 2.0, None).await.unwrap();
-    s.mark_synced(4, pushed.updated_at).await.unwrap();
+    s.mark_synced(4, pushed.updated_at, 9).await.unwrap();
     assert_eq!(s.unsynced_count().await.unwrap(), 1);
 
     let pushed = s.unsynced().await.unwrap().remove(0);
     s.set_status(&m, ListStatus::Paused, None).await.unwrap();
-    s.mark_synced(4, pushed.updated_at).await.unwrap();
+    s.mark_synced(4, pushed.updated_at, 9).await.unwrap();
     assert_eq!(s.unsynced_count().await.unwrap(), 1);
 }
 
@@ -67,7 +67,7 @@ async fn remote_import_keeps_unsynced_local_changes() {
         synced: true,
         updated_at: 0,
     };
-    s.import_remote(&[remote]).await.unwrap();
+    s.import_remote(&[remote], 9).await.unwrap();
     assert_eq!(s.entry(2).await.unwrap().unwrap().progress, 7.0);
     assert_eq!(s.library(Some(MediaKind::Manga)).await.unwrap().len(), 1);
     assert_eq!(s.library(Some(MediaKind::Anime)).await.unwrap().len(), 0);
@@ -473,4 +473,56 @@ async fn simkl_sends_anime_only_and_remembers_what_was_sent() {
     assert_eq!(s.simkl_pending_count().await.unwrap(), 0);
     s.simkl_reset().await.unwrap();
     assert_eq!(s.simkl_pending_count().await.unwrap(), 1);
+}
+
+fn remote(m: &MediaSummary, progress: f64) -> LibraryEntry {
+    LibraryEntry { media: m.clone(), status: ListStatus::Current, progress, position: None, score: None, synced: true, updated_at: 5 }
+}
+
+#[tokio::test]
+async fn removed_titles_stay_removed_until_added_again() {
+    let s = Store::in_memory().await.unwrap();
+    let m = manga(1, None);
+    s.import_remote(&[remote(&m, 3.0)], 9).await.unwrap();
+    s.remove_entry(1, Some(9)).await.unwrap();
+    assert_eq!(s.import_remote(&[remote(&m, 3.0)], 9).await.unwrap(), 0);
+    assert!(s.entry(1).await.unwrap().is_none());
+    assert_eq!(s.pending_deletes(9).await.unwrap(), [1]);
+    assert!(s.pending_deletes(8).await.unwrap().is_empty(), "another account must not be touched");
+
+    s.set_status(&m, ListStatus::Planning, None).await.unwrap();
+    assert!(s.pending_deletes(9).await.unwrap().is_empty());
+
+    s.remove_entry(1, None).await.unwrap();
+    assert_eq!(s.pending_delete_count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn titles_deleted_on_anilist_are_pruned_only_for_that_account() {
+    let s = Store::in_memory().await.unwrap();
+    let (kept, gone, edited, local) = (manga(1, None), manga(2, None), manga(3, None), manga(4, None));
+    s.import_remote(&[remote(&kept, 1.0), remote(&gone, 1.0), remote(&edited, 1.0)], 9).await.unwrap();
+    s.set_progress(&edited, 2.0, None).await.unwrap();
+    s.set_progress(&local, 1.0, None).await.unwrap();
+
+    let list = [remote(&kept, 1.0)];
+    assert!(s.missing_remote(MediaKind::Manga, &list, 8).await.unwrap().is_empty());
+    assert!(s.missing_remote(MediaKind::Anime, &[], 9).await.unwrap().is_empty());
+    assert_eq!(s.missing_remote(MediaKind::Manga, &list, 9).await.unwrap(), [2]);
+    assert_eq!(s.prune_remote(&[2, 3, 4], 9).await.unwrap(), 1);
+    assert_eq!(s.library(None).await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn pulling_keeps_fractional_progress_and_reports_changes() {
+    let s = Store::in_memory().await.unwrap();
+    let m = manga(1, None);
+    let e = s.set_progress(&m, 10.5, Some(4.0)).await.unwrap();
+    s.mark_synced(1, e.updated_at, 9).await.unwrap();
+    assert_eq!(s.import_remote(&[remote(&m, 10.0)], 9).await.unwrap(), 0);
+    let e = s.entry(1).await.unwrap().unwrap();
+    assert_eq!((e.progress, e.position), (10.5, Some(4.0)));
+    assert_eq!(s.import_remote(&[remote(&m, 12.0)], 9).await.unwrap(), 1);
+    let e = s.entry(1).await.unwrap().unwrap();
+    assert_eq!((e.progress, e.position), (12.0, None));
 }

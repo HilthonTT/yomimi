@@ -11,7 +11,7 @@ La bibliothèque est votre liste d'animés et de mangas, avec un statut et une p
 
 - Sur la page de détails d'un titre, cliquez sur **Ajouter à la bibliothèque**. Le titre est ajouté avec le statut **À voir / à lire**.
 - Commencer à lire ou à regarder un titre l'ajoute aussi à la bibliothèque.
-- Pour retirer un titre, ouvrez le menu de statut sur sa page de détails et choisissez **Retirer de la bibliothèque**.
+- Pour retirer un titre, ouvrez le menu de statut sur sa page de détails et choisissez **Retirer de la bibliothèque**, puis confirmez. Si vous êtes connecté à AniList, le titre est aussi supprimé de votre compte AniList, avec sa progression, sa note et vos commentaires. MyAnimeList, Kitsu et Simkl gardent leur copie.
 
 ![Recherche d'un titre avec Ctrl K, ajout à la bibliothèque, choix du statut et de la progression](/media/screenshots/howto-add-fr.gif)
 
@@ -70,7 +70,7 @@ Pour connecter votre compte, suivez [Connecter AniList](../getting-started#conne
 
 Quand vous êtes connecté :
 
-- Vos listes AniList sont récupérées à la connexion et à chaque démarrage de yomimi.
+- Vos listes AniList sont récupérées à la connexion et à chaque démarrage de yomimi. Un titre supprimé sur AniList est aussi retiré de yomimi, sauf s'il a des changements pas encore envoyés.
 - Les changements faits dans yomimi sont d'abord enregistrés localement, puis envoyés à AniList en arrière-plan selon l'**Intervalle de synchronisation** (1, 5, 15, 30 ou 60 minutes ; 5 par défaut) et quand vous fermez l'application.
 - Les changements faits hors ligne attendent la prochaine synchronisation réussie.
 - Un titre dont les changements ne sont pas encore arrivés sur AniList affiche **● pas encore synchronisé** sur sa page de détails.

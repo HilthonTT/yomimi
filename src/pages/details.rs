@@ -4,11 +4,11 @@ use yomimi_core::{
     Chapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry, SourceLink, StreamCandidate, StreamResults,
 };
 
-use crate::app::{AppSettings, DebridProgress, LibraryVersion, LocalVersion, MediaBase, Playback, ReaderCtx, ReaderState, ResumeRequest};
+use crate::app::{AppSettings, Auth, DebridProgress, LibraryVersion, LocalVersion, MediaBase, Playback, ReaderCtx, ReaderState, ResumeRequest};
 use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
+use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
 use crate::i18n::{status_label, t, tf};
 use crate::ipc;
 use crate::util::{cover_src, fmt_bytes, fmt_num, pretty_enum};
@@ -172,9 +172,15 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
         });
     };
 
+    let confirm_remove = RwSignal::new(false);
+    let auth = expect_context::<Auth>().0;
+    let remove = move |_| {
+        confirm_remove.set(false);
+        apply(Box::pin(async move { ipc::remove_entry(media_id).await.map(|_| None) }));
+    };
     let set_status = move |v: String| {
         if v == "REMOVE" {
-            apply(Box::pin(async move { ipc::remove_entry(media_id).await.map(|_| None) }));
+            confirm_remove.set(true);
         } else if let Some(s) = ListStatus::parse(&v) {
             apply(Box::pin(async move { ipc::set_status(media_id, s, None).await.map(Some) }));
         }
@@ -218,6 +224,15 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                     <button class=BTN_PRIMARY disabled=move || busy.get() on:click=move |_| set_status("PLANNING".into())>
                         <Icon name="plus" class="h-4 w-4"/>{t("details.add")}
                     </button>
+                }.into_any(),
+                Some(_) if confirm_remove.get() => view! {
+                    <div class="flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 ring-1 ring-border" role="alertdialog" aria-label=t("details.remove")>
+                        <p class="max-w-md text-sm">
+                            {move || if auth.with(|a| a.as_ref().is_some_and(|a| a.viewer.is_some())) { t("details.remove_anilist") } else { t("details.remove_local") }}
+                        </p>
+                        <button class=BTN_GHOST on:click=move |_| confirm_remove.set(false)>{t("action.cancel")}</button>
+                        <button class=BTN_DANGER on:click=remove>{t("action.remove")}</button>
+                    </div>
                 }.into_any(),
                 Some(e) => view! {
                     <select class=SELECT disabled=move || busy.get() on:change=move |ev| set_status(event_target_value(&ev))>
