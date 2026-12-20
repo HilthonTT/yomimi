@@ -13,7 +13,7 @@ Closes #<!-- issue number, if any -->
 - [ ] I read [CONTRIBUTING.md](https://github.com/HilthonTT/yomimi/blob/main/CONTRIBUTING.md)
 - [ ] `cargo test --workspace --exclude yomimi-ui` passes
 - [ ] Both clippy commands from CONTRIBUTING.md pass with no warnings
-- [ ] New UI text uses `t()` / `tf()` and has an English entry in `src/i18n.rs`
+- [ ] New UI text uses `t()` / `tf()` and has an English entry in `src/i18n/en.rs`
 - [ ] New Tauri commands: I ran `python3 scripts/gen-remote-dispatch.py`
 - [ ] Database changes are in a new migration in `crates/store/migrations/`
 - [ ] User-facing changes are documented in `site/docs/` or the README

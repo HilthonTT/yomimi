@@ -54,9 +54,10 @@ Also check that:
   `python3 scripts/gen-remote-dispatch.py` (a test fails if you forget).
 - **Database changes** go in a new numbered file in `crates/store/migrations/`. Never edit a
   migration that has already been released.
-- **UI text** goes through `t("key")` / `tf("key", &[..])` from `src/i18n.rs`, never hard-coded.
-  Add the English string to `EN`; French (`FR`) and Japanese (`JA`) entries are welcome but optional,
-  since missing keys fall back to English.
+- **UI text** goes through `t("key")` / `tf("key", &[..])` from `src/i18n/`, never hard-coded.
+  Add the English string to `src/i18n/en.rs`; French (`fr.rs`) and Japanese (`ja.rs`) entries are
+  welcome but optional, since missing keys fall back to English. `cargo test -p yomimi-ui` fails if a
+  key used in the interface has no English text.
 - **User-facing changes** are reflected in the docs under `site/docs/` and, if relevant, the README.
 
 ## Commits and pull requests
@@ -75,9 +76,10 @@ on one change, describe what it does and how you tested it, and add screenshots 
 
 ## Translations
 
-The interface is available in English, French and Japanese. To improve a translation, edit the
-`FR` or `JA` table in `src/i18n.rs`. To add a language, add a table, a match arm in `lookup` and an
-entry in `LANGUAGES`. Keep `{0}`, `{1}`… placeholders intact.
+The interface is available in English, French and Japanese. To improve a translation, edit
+`src/i18n/fr.rs` or `src/i18n/ja.rs`. To add a language, add a file with its table, a match arm in
+`table` in `src/i18n/mod.rs` and an entry in `LANGUAGES`. Keep `{0}`, `{1}`… placeholders intact;
+`cargo test -p yomimi-ui` checks them.
 
 ## Extensions
 
