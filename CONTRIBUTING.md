@@ -44,6 +44,7 @@ cargo test --workspace --exclude yomimi-ui
 cargo test -p yomimi-media --test pipeline -- --ignored
 cargo clippy --workspace --exclude yomimi-ui --all-targets -- -D warnings
 cargo clippy -p yomimi-ui --target wasm32-unknown-unknown -- -D warnings
+cargo deny check   # cargo install cargo-deny
 cargo test -p yomimi-ui
 trunk build --release
 ```
