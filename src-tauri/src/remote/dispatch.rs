@@ -271,6 +271,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "playlist_next" => to_json(crate::commands::playlists::playlist_next(app.clone()).await),
         "remote_status" => Err(HOST_ONLY.into()),
         "remote_set_password" => Err(HOST_ONLY.into()),
+        "remote_sign_out_all" => Err(HOST_ONLY.into()),
         "party_state" => to_json(crate::commands::remote::party_state(app.state()).await),
         "party_start" => {
             #[derive(Deserialize)]

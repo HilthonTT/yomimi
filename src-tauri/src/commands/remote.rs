@@ -20,6 +20,12 @@ pub async fn remote_set_password(app: AppHandle, password: String) -> Result<Rem
 }
 
 #[tauri::command]
+pub async fn remote_sign_out_all(app: AppHandle) -> Result<RemoteStatus> {
+    crate::remote::sign_out_all(&app);
+    Ok(crate::remote::status(&app).await)
+}
+
+#[tauri::command]
 pub async fn party_state(state: State<'_, AppState>) -> Result<Option<PartyState>> {
     Ok(state.remote.party.get())
 }

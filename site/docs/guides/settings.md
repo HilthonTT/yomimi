@@ -211,6 +211,7 @@ Use yomimi from a phone, tablet or another computer on the same network, in any 
 | --- | --- | --- |
 | Password | Not set | Required to sign in from another device. At least 6 characters. Changing it signs everyone out. |
 | Allow remote access | Off | Starts the server once a password is set. |
+| Use HTTPS | Off | Encrypts the connection with a certificate yomimi makes itself. See [HTTPS](./remote#https). |
 | Port | 43210 | Change it if something else on this computer already uses it. |
 
 When it's running, the card lists the addresses to open on the other device, and the address of the **OPDS catalog** for reading apps. Only devices on your network can reach it, and your firewall may ask whether to allow yomimi. See [Remote access and OPDS](./remote).

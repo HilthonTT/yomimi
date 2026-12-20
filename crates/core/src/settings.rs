@@ -243,11 +243,13 @@ impl Default for Dns {
 pub struct RemoteAccess {
     pub enabled: bool,
     pub port: u16,
+    /// Serve remote access over HTTPS with a self-signed certificate.
+    pub https: bool,
 }
 
 impl Default for RemoteAccess {
     fn default() -> Self {
-        Self { enabled: false, port: 43210 }
+        Self { enabled: false, port: 43210, https: false }
     }
 }
 

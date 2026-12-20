@@ -676,6 +676,10 @@ pub async fn remote_set_password(password: &str) -> Result<RemoteStatus, String>
     call("remote_set_password", &json!({ "password": password })).await
 }
 
+pub async fn remote_sign_out_all() -> Result<RemoteStatus, String> {
+    call0("remote_sign_out_all").await
+}
+
 pub async fn party_state() -> Result<Option<PartyState>, String> {
     call0("party_state").await
 }

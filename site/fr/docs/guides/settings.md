@@ -211,6 +211,7 @@ Utilisez yomimi depuis un téléphone, une tablette ou un autre ordinateur du m�
 | --- | --- | --- |
 | Mot de passe | Non défini | Nécessaire pour se connecter depuis un autre appareil. Au moins 6 caractères. Le changer déconnecte tout le monde. |
 | Autoriser l'accès à distance | Désactivé | Démarre le serveur une fois le mot de passe défini. |
+| Utiliser HTTPS | Désactivé | Chiffre la connexion avec un certificat créé par yomimi. Voir [HTTPS](./remote#https). |
 | Port | 43210 | Changez-le si quelque chose d'autre l'utilise déjà sur cet ordinateur. |
 
 Quand le serveur tourne, la carte liste les adresses à ouvrir sur l'autre appareil, ainsi que l'adresse du **Catalogue OPDS pour les applis de lecture**. Seuls les appareils de votre réseau peuvent y accéder, et votre pare-feu peut vous demander s'il faut autoriser yomimi. Voir [Accès à distance et OPDS](./remote).

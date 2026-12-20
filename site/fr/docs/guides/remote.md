@@ -23,10 +23,16 @@ La carte liste alors les adresses à utiliser sur les autres appareils.
 
 Seuls les appareils du même réseau peuvent accéder à yomimi. La première fois, votre pare-feu peut vous demander s'il faut autoriser yomimi ; autorisez-le sur les réseaux privés. Si quelque chose d'autre utilise déjà le port 43210 sur l'ordinateur, choisissez un autre **Port**.
 
-Changer le mot de passe déconnecte tous les appareils.
+Changer le mot de passe déconnecte tous les appareils. **Déconnecter tous les appareils** fait de même sans le changer ; les applis de lecture qui envoient le mot de passe continuent de fonctionner.
+
+## HTTPS {#https}
+
+Activez **Utiliser HTTPS** pour chiffrer la connexion. yomimi crée son propre certificat pour cela, donc les navigateurs affichent un avertissement la première fois que vous ouvrez l'adresse. Vérifiez que l'**Empreinte du certificat** affichée dans les paramètres correspond à celle que montre votre navigateur dans les détails du certificat, puis continuez. Un nouveau certificat (avec une nouvelle empreinte) est créé quand l'adresse réseau de l'ordinateur change.
+
+Certaines applis de lecture n'acceptent pas ce type de certificat. Laissez HTTPS désactivé si votre appli ne parvient pas à se connecter.
 
 ::: warning Restez sur votre propre réseau
-L'accès à distance est prévu pour votre réseau domestique. Ne redirigez pas son port sur votre routeur et ne l'exposez pas sur Internet. La connexion n'est pas chiffrée : n'importe qui sur le même réseau pourrait voir le mot de passe, donc ne l'activez pas sur un Wi-Fi public ou partagé.
+L'accès à distance est prévu pour votre réseau domestique. Ne redirigez pas son port sur votre routeur et ne l'exposez pas sur Internet. Sans [HTTPS](#https), la connexion n'est pas chiffrée : n'importe qui sur le même réseau pourrait voir le mot de passe, donc ne l'utilisez pas ainsi sur un Wi-Fi public ou partagé.
 :::
 
 ## Dans un navigateur {#in-a-browser}

@@ -38,8 +38,8 @@ pub async fn auth(State(app): State<AppHandle>, req: Request, next: Next) -> Res
     if let Some(password) = basic_password(req.headers()) {
         let ip = req
             .extensions()
-            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-            .map_or(std::net::IpAddr::from([0, 0, 0, 0]), |c| c.0.ip());
+            .get::<axum::extract::ConnectInfo<super::tls::Peer>>()
+            .map_or(std::net::IpAddr::from([0, 0, 0, 0]), |c| c.0.0.ip());
         if super::check_password(&app, ip, &password).await.is_ok() {
             return next.run(req).await;
         }

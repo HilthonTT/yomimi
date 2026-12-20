@@ -25,6 +25,24 @@ pub(super) fn RemoteSection() -> impl IntoView {
     let set_enabled = Callback::new(move |v: bool| {
         update_settings_then(move |s| s.remote.enabled = v, move || status.refetch());
     });
+    let https = setting(|s| s.remote.https);
+    let set_https = Callback::new(move |v: bool| {
+        update_settings_then(move |s| s.remote.https = v, move || status.refetch());
+    });
+    let signing_out = RwSignal::new(false);
+    let sign_out_all = move |_| {
+        signing_out.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::remote_sign_out_all().await {
+                Ok(_) => {
+                    toast.info(t("settings.remote_signed_out"));
+                    status.refetch();
+                }
+                Err(e) => toast.error(e),
+            }
+            signing_out.set(false);
+        });
+    };
     view! {
         <Card title=t("settings.remote") hint=t("settings.remote_hint")>
             <Row label=t("settings.password") hint=t("settings.remote_password_hint")>
@@ -34,6 +52,9 @@ pub(super) fn RemoteSection() -> impl IntoView {
             </Row>
             <Row label=t("settings.allow_remote")>
                 <Toggle value=enabled on_change=set_enabled/>
+            </Row>
+            <Row label=t("settings.remote_https") hint=t("settings.remote_https_hint")>
+                <Toggle value=https on_change=set_https/>
             </Row>
             <Row label=t("settings.port") hint=t("settings.port_hint")>
                 <input class=INPUT style="width: 7rem" type="number" prop:value=move || setting(|s| s.remote.port).get().to_string()
@@ -56,7 +77,18 @@ pub(super) fn RemoteSection() -> impl IntoView {
                                 {s.urls.into_iter().map(|u| view! { <code class="select-all text-sm text-accent-fg">{u}</code> }).collect_view()}
                             </div>
                             <p class="mt-3 text-xs text-faint">{t("settings.remote_network_only")}</p>
-                            <p class="mt-1 text-xs text-faint">{t("settings.remote_unencrypted")}</p>
+                            {(!s.https).then(|| view! { <p class="mt-1 text-xs text-faint">{t("settings.remote_unencrypted")}</p> })}
+                            {s.fingerprint.map(|f| view! {
+                                <p class="mt-3 text-xs text-muted">{t("settings.remote_fingerprint")}</p>
+                                <code class="mt-1 block select-all break-all text-xs text-accent-fg">{f}</code>
+                            })}
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-raised p-4">
+                            <div>
+                                <p class="text-sm">{tf("settings.remote_devices", &[&s.devices.to_string()])}</p>
+                                <p class="mt-1 text-xs text-faint">{t("settings.remote_sign_out_hint")}</p>
+                            </div>
+                            <button class=BTN disabled=move || signing_out.get() on:click=sign_out_all>{t("settings.remote_sign_out_all")}</button>
                         </div>
                         {opds.map(|o| view! {
                             <div class="rounded-xl bg-raised p-4">

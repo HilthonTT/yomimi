@@ -111,6 +111,11 @@ pub struct RemoteStatus {
     pub urls: Vec<String>,
     pub has_password: bool,
     pub error: Option<String>,
+    pub https: bool,
+    /// SHA-256 fingerprint of the HTTPS certificate, to compare on the other device.
+    pub fingerprint: Option<String>,
+    /// Browsers signed in right now.
+    pub devices: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

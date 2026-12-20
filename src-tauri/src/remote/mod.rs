@@ -1,6 +1,7 @@
 mod dispatch;
 mod opds;
 mod party;
+pub(crate) mod tls;
 
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,7 @@ pub fn is_remote_call() -> bool {
 
 struct Running {
     port: u16,
+    https: bool,
     stop: watch::Sender<bool>,
 }
 
@@ -69,6 +71,10 @@ pub struct Remote {
     /// that send it with every request don't pay for Argon2 each time.
     verified: Mutex<Option<[u8; 32]>>,
     error: Mutex<Option<String>>,
+    /// SHA-256 fingerprint of the HTTPS certificate while HTTPS is on.
+    fingerprint: Mutex<Option<String>>,
+    /// Bumped by "sign out all devices", so open event streams can end.
+    sign_outs: watch::Sender<u64>,
     events: broadcast::Sender<(String, String)>,
     pub party: Party,
 }
@@ -82,35 +88,52 @@ impl Default for Remote {
             failures: Mutex::new(Failures::default()),
             verified: Mutex::new(None),
             error: Mutex::new(None),
+            fingerprint: Mutex::new(None),
+            sign_outs: watch::channel(0).0,
             events: broadcast::channel(256).0,
             party: Party::default(),
         }
     }
 }
 
-pub fn lan_addresses(port: u16) -> Vec<String> {
+fn lan_ip() -> Option<IpAddr> {
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("192.0.2.1:80").ok()?;
+    let ip = sock.local_addr().ok()?.ip();
+    (!ip.is_loopback()).then_some(ip)
+}
+
+pub fn lan_addresses(port: u16, https: bool) -> Vec<String> {
+    let scheme = if https { "https" } else { "http" };
     let mut out = vec![];
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0")
-        && sock.connect("192.0.2.1:80").is_ok()
-        && let Ok(addr) = sock.local_addr()
-        && !addr.ip().is_loopback()
-    {
-        out.push(format!("http://{}:{port}", addr.ip()));
+    if let Some(ip) = lan_ip() {
+        out.push(format!("{scheme}://{ip}:{port}"));
     }
-    out.push(format!("http://localhost:{port}"));
+    out.push(format!("{scheme}://localhost:{port}"));
     out
+}
+
+/// The names and addresses the HTTPS certificate is made for.
+fn cert_hosts() -> Vec<String> {
+    let mut hosts = vec!["localhost".to_string(), "127.0.0.1".to_string()];
+    hosts.extend(lan_ip().map(|ip| ip.to_string()));
+    hosts
 }
 
 pub async fn status(app: &AppHandle) -> RemoteStatus {
     let state = app.state::<AppState>();
-    let port = state.remote.running.lock().unwrap().as_ref().map(|r| r.port);
+    let running = state.remote.running.lock().unwrap().as_ref().map(|r| (r.port, r.https));
     let has_password = crate::token::load_secret(&state.paths.data, SECRET).await.is_some();
+    let cfg = state.settings().await.remote;
     RemoteStatus {
-        running: port.is_some(),
-        port: port.unwrap_or(state.settings().await.remote.port),
-        urls: port.map(lan_addresses).unwrap_or_default(),
+        running: running.is_some(),
+        port: running.map_or(cfg.port, |r| r.0),
+        urls: running.map(|(port, https)| lan_addresses(port, https)).unwrap_or_default(),
         has_password,
         error: state.remote.error.lock().unwrap().clone(),
+        https: running.map_or(cfg.https, |r| r.1),
+        fingerprint: state.remote.fingerprint.lock().unwrap().clone(),
+        devices: state.remote.sessions.lock().unwrap().len(),
     }
 }
 
@@ -121,10 +144,18 @@ pub async fn set_password(app: &AppHandle, password: &str) -> anyhow::Result<()>
     }
     let hashed = hash_password(password.to_string()).await?;
     crate::token::save_secret(&state.paths.data, SECRET, &hashed).await?;
-    state.remote.sessions.lock().unwrap().clear();
-    *state.remote.verified.lock().unwrap() = None;
+    sign_out_all(app);
     apply(app).await;
     Ok(())
+}
+
+/// Ends every browser session. Reading apps that send the password with each request
+/// (OPDS) keep working until the password changes.
+pub fn sign_out_all(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    state.remote.sessions.lock().unwrap().clear();
+    *state.remote.verified.lock().unwrap() = None;
+    state.remote.sign_outs.send_modify(|n| *n += 1);
 }
 
 pub fn forward_events(app: &AppHandle) {
@@ -141,8 +172,8 @@ pub async fn apply(app: &AppHandle) {
     let _applying = state.remote.applying.lock().await;
     let cfg = state.settings().await.remote;
     let has_password = crate::token::load_secret(&state.paths.data, SECRET).await.is_some();
-    let want = (cfg.enabled && has_password).then_some(cfg.port);
-    let current = state.remote.running.lock().unwrap().as_ref().map(|r| r.port);
+    let want = (cfg.enabled && has_password).then_some((cfg.port, cfg.https));
+    let current = state.remote.running.lock().unwrap().as_ref().map(|r| (r.port, r.https));
     if want == current {
         return;
     }
@@ -150,7 +181,25 @@ pub async fn apply(app: &AppHandle) {
         let _ = r.stop.send(true);
     }
     *state.remote.error.lock().unwrap() = None;
-    let Some(port) = want else { return };
+    *state.remote.fingerprint.lock().unwrap() = None;
+    let Some((port, https)) = want else { return };
+    let cert = if https {
+        let (dir, hosts) = (state.paths.data.clone(), cert_hosts());
+        match tokio::task::spawn_blocking(move || tls::load_or_create(&dir, &hosts)).await {
+            Ok(Ok(c)) => Some(c),
+            Ok(Err(e)) => {
+                tracing::error!("remote access HTTPS: {e:#}");
+                *state.remote.error.lock().unwrap() = Some(format!("Couldn't set up HTTPS: {e:#}. Turn HTTPS off to use remote access without it."));
+                return;
+            }
+            Err(e) => {
+                *state.remote.error.lock().unwrap() = Some(format!("Couldn't set up HTTPS: {e}"));
+                return;
+            }
+        }
+    } else {
+        None
+    };
     let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
         Ok(l) => l,
         Err(e) => {
@@ -164,17 +213,25 @@ pub async fn apply(app: &AppHandle) {
         }
     };
     let (tx, mut rx) = watch::channel(false);
-    *state.remote.running.lock().unwrap() = Some(Running { port, stop: tx });
-    let router = router(app.clone());
+    *state.remote.fingerprint.lock().unwrap() = cert.as_ref().map(|c| c.fingerprint.clone());
+    *state.remote.running.lock().unwrap() = Some(Running { port, https, stop: tx });
+    let service = router(app.clone()).into_make_service_with_connect_info::<tls::Peer>();
+    let stopped = async move {
+        let _ = rx.wait_for(|stop| *stop).await;
+    };
     tauri::async_runtime::spawn(async move {
-        let serve = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(async move {
-            let _ = rx.wait_for(|stop| *stop).await;
-        });
-        if let Err(e) = serve.await {
+        let res = match cert {
+            Some(c) => match tls::TlsListener::new(listener, c.acceptor) {
+                Ok(l) => axum::serve(l, service).with_graceful_shutdown(stopped).await,
+                Err(e) => Err(e),
+            },
+            None => axum::serve(listener, service).with_graceful_shutdown(stopped).await,
+        };
+        if let Err(e) = res {
             tracing::error!("remote server stopped: {e}");
         }
     });
-    tracing::info!("remote access on port {port}");
+    tracing::info!("remote access on port {port}{}", if https { " (HTTPS)" } else { "" });
 }
 
 fn router(app: AppHandle) -> Router {
@@ -319,7 +376,7 @@ async fn check_password(app: &AppHandle, ip: IpAddr, password: &str) -> Result<(
 
 async fn login(
     State(app): State<AppHandle>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ConnectInfo(tls::Peer(peer)): ConnectInfo<tls::Peer>,
     axum::Json(body): axum::Json<LoginBody>,
 ) -> Response {
     if let Err(r) = check_password(&app, peer.ip(), &body.password).await {
@@ -329,7 +386,8 @@ async fn login(
     let state = app.state::<AppState>();
     let token = uuid::Uuid::new_v4().simple().to_string();
     state.remote.sessions.lock().unwrap().insert(token.clone());
-    let cookie = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000");
+    let https = state.remote.running.lock().unwrap().as_ref().is_some_and(|r| r.https);
+    let cookie = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000{}", if https { "; Secure" } else { "" });
     ([(header::SET_COOKIE, cookie)], "ok").into_response()
 }
 
@@ -358,20 +416,30 @@ async fn rpc(State(app): State<AppHandle>, Path(cmd): Path<String>, body: Option
     }
 }
 
-async fn events(State(app): State<AppHandle>) -> Sse<impl futures::Stream<Item = Result<Event, Infallible>>> {
-    let rx = app.state::<AppState>().remote.events.subscribe();
-    let stop = app.state::<AppState>().remote.running.lock().unwrap().as_ref().map(|r| r.stop.subscribe());
-    let stream = futures::stream::unfold((rx, stop, app), |(mut rx, mut stop, app)| async move {
+async fn events(State(app): State<AppHandle>, headers: HeaderMap) -> Sse<impl futures::Stream<Item = Result<Event, Infallible>>> {
+    let remote = &app.state::<AppState>().remote;
+    let rx = remote.events.subscribe();
+    let stop = remote.running.lock().unwrap().as_ref().map(|r| r.stop.subscribe());
+    let sign_outs = remote.sign_outs.subscribe();
+    let session = session_cookie(&headers).unwrap_or_default();
+    let state = (rx, stop, sign_outs, session, app);
+    let stream = futures::stream::unfold(state, |(mut rx, mut stop, mut sign_outs, session, app)| async move {
         let stop_rx = stop.as_mut()?;
         loop {
             let next = tokio::select! {
                 next = rx.recv() => next,
                 _ = stop_rx.wait_for(|stop| *stop) => return None,
+                _ = sign_outs.changed() => {
+                    if !app.state::<AppState>().remote.sessions.lock().unwrap().contains(&session) {
+                        return None;
+                    }
+                    continue;
+                }
             };
             match next {
                 Ok((name, payload)) => {
                     let data = format!("{{\"event\":{},\"payload\":{}}}", serde_json::to_string(&name).unwrap_or_default(), rewrite(&app, payload));
-                    return Some((Ok(Event::default().data(data)), (rx, stop, app)));
+                    return Some((Ok(Event::default().data(data)), (rx, stop, sign_outs, session, app)));
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => return None,

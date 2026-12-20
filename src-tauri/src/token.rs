@@ -54,7 +54,7 @@ pub async fn clear_secret(dir: &Path, user: &'static str) {
     let _ = std::fs::remove_file(fallback(dir, user));
 }
 
-fn write_private(path: &Path, contents: &str) -> anyhow::Result<()> {
+pub(crate) fn write_private(path: &Path, contents: &str) -> anyhow::Result<()> {
     #[cfg(unix)]
     {
         use std::io::Write;

@@ -23,10 +23,16 @@ The card then lists the addresses to use on other devices.
 
 Only devices on the same network can reach yomimi. The first time, your firewall may ask whether to allow yomimi; allow it on private networks. If something else on the computer already uses port 43210, choose another **Port**.
 
-Changing the password signs every device out.
+Changing the password signs every device out. **Sign out all devices** does the same without changing it; reading apps that send the password keep working.
+
+## HTTPS {#https}
+
+Turn on **Use HTTPS** to encrypt the connection. yomimi makes its own certificate for this, so browsers warn about it the first time you open the address. Check that the **Certificate fingerprint** shown in Settings matches the one your browser shows in the certificate details, then continue. A new certificate (with a new fingerprint) is made when the computer's network address changes.
+
+Some reading apps don't accept certificates like this one. Leave HTTPS off if your app can't connect.
 
 ::: warning Keep it on your own network
-Remote access is meant for your home network. Don't forward its port on your router or expose it to the internet. The connection isn't encrypted, so anyone on the same network could see the password, and you shouldn't turn it on with public or shared Wi-Fi.
+Remote access is meant for your home network. Don't forward its port on your router or expose it to the internet. Without [HTTPS](#https) the connection isn't encrypted, so anyone on the same network could see the password; don't use it that way on public or shared Wi-Fi.
 :::
 
 ## In a browser

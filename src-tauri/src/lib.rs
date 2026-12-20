@@ -153,6 +153,7 @@ pub fn run() {
             commands::playlists::playlist_next,
             commands::remote::remote_status,
             commands::remote::remote_set_password,
+            commands::remote::remote_sign_out_all,
             commands::remote::party_state,
             commands::remote::party_start,
             commands::remote::party_sync,
