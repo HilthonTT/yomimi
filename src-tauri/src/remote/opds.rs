@@ -36,7 +36,11 @@ pub async fn auth(State(app): State<AppHandle>, req: Request, next: Next) -> Res
         return next.run(req).await;
     }
     if let Some(password) = basic_password(req.headers()) {
-        if super::check_password(&app, &password).await.is_ok() {
+        let ip = req
+            .extensions()
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .map_or(std::net::IpAddr::from([0, 0, 0, 0]), |c| c.0.ip());
+        if super::check_password(&app, ip, &password).await.is_ok() {
             return next.run(req).await;
         }
         tokio::time::sleep(Duration::from_millis(400)).await;

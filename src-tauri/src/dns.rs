@@ -133,12 +133,33 @@ impl Resolve for DohResolver {
     }
 }
 
-pub fn client(dns: &Dns) -> anyhow::Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder()
+fn builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
         .user_agent(concat!("yomimi/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(15));
+        .connect_timeout(Duration::from_secs(15))
+}
+
+fn resolver(dns: &Dns) -> anyhow::Result<Option<Arc<dyn Resolve>>> {
+    Ok(match endpoint(dns) {
+        Some(url) => Some(Arc::new(DohResolver::new(url)?)),
+        None => None,
+    })
+}
+
+pub fn client(dns: &Dns) -> anyhow::Result<reqwest::Client> {
+    let mut builder = builder();
     if let Some(url) = endpoint(dns) {
         builder = builder.dns_resolver(Arc::new(DohResolver::new(url)?));
     }
     Ok(builder.build()?)
+}
+
+/// The client Lua extensions use. It can only reach public addresses, unless
+/// `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1` is set for developing an extension against a local server.
+pub fn extension_client(dns: &Dns) -> anyhow::Result<yomimi_sources::Http> {
+    if std::env::var("YOMIMI_EXTENSIONS_ALLOW_LOCAL").is_ok_and(|v| v == "1") {
+        tracing::warn!("YOMIMI_EXTENSIONS_ALLOW_LOCAL is set: extensions can reach this computer and your network");
+        return Ok(yomimi_sources::Http::unguarded(client(dns)?));
+    }
+    Ok(yomimi_sources::Http::guarded(builder(), resolver(dns)?)?)
 }

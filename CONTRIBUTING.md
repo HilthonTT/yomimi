@@ -30,6 +30,7 @@ extensions from `scripts/demo-source/` in **Settings → Extensions**:
 
 ```bash
 python3 scripts/demo-source/serve.py
+YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev   # extensions can't reach localhost otherwise
 ```
 
 The [project layout](README.md#project-layout) table explains what lives where.

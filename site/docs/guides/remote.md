@@ -26,7 +26,7 @@ Only devices on the same network can reach yomimi. The first time, your firewall
 Changing the password signs every device out.
 
 ::: warning Keep it on your own network
-Remote access is meant for your home network. Don't forward its port on your router or expose it to the internet.
+Remote access is meant for your home network. Don't forward its port on your router or expose it to the internet. The connection isn't encrypted, so anyone on the same network could see the password, and you shouldn't turn it on with public or shared Wi-Fi.
 :::
 
 ## In a browser
@@ -73,7 +73,8 @@ Panels and Chunky on iPad and iPhone, Moon+ Reader on Android and most other com
 
 - The catalog only shares files from your library folders and the downloader, never anything else on your computer.
 - Reading in an OPDS app doesn't update your progress in yomimi.
-- Too many wrong passwords in a row block sign-ins for a minute.
+- Too many wrong passwords in a row block sign-ins from that device for a minute. Other devices can still sign in.
+- The password is stored as a hash, not as plain text.
 
 ## Troubleshooting
 

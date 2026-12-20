@@ -164,7 +164,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
 
     let http = crate::dns::client(&settings.dns)?;
 
-    let sources = Registry::new(data.join("extensions"), http.clone());
+    let sources = Registry::new(data.join("extensions"), crate::dns::extension_client(&settings.dns)?);
     sources.reload()?;
     let disabled: Vec<String> = {
         let mut v = vec![];

@@ -32,7 +32,7 @@ return {
 "#;
 
 fn ext(src: &str) -> anyhow::Result<LuaExtension> {
-    LuaExtension::from_source(src, "t.lua".into(), reqwest::Client::new())
+    LuaExtension::from_source(src, "t.lua".into(), Http::unguarded(reqwest::Client::new()))
 }
 
 #[tokio::test]
@@ -111,7 +111,7 @@ return {{
 #[test]
 fn registry_install_and_uninstall() {
     let dir = std::env::temp_dir().join(format!("yomimi-ext-{}", std::process::id()));
-    let reg = Registry::new(dir.clone(), reqwest::Client::new());
+    let reg = Registry::new(dir.clone(), Http::unguarded(reqwest::Client::new()));
     reg.reload().unwrap();
     let info = reg.install_source(MANGA).unwrap();
     assert_eq!(info.id, "test-manga");
@@ -221,4 +221,21 @@ async fn table_rows_keep_their_cells() {
     let e = ext(&src).unwrap();
     let ch = e.chapters("x").await.unwrap();
     assert_eq!(ch[0].id, "c7:2:/c/7");
+}
+
+#[tokio::test]
+async fn guarded_extensions_cannot_reach_this_computer() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let http = Http::guarded(reqwest::Client::builder(), None).unwrap();
+    for target in [format!("http://127.0.0.1:{port}/"), format!("http://localhost:{port}/"), format!("http://[::1]:{port}/")] {
+        let src = format!(
+            r#"return {{ id = "probe", kind = "manga", version = "1",
+              search = function(q) http.get("{target}") return {{}} end,
+              chapters = function() return {{}} end, pages = function() return {{}} end }}"#
+        );
+        let e = LuaExtension::from_source(&src, "t.lua".into(), http.clone()).unwrap();
+        let err = MangaSource::search(&e, "q").await.unwrap_err().to_string();
+        assert!(err.contains("can't connect to this computer"), "{target}: {err}");
+    }
 }

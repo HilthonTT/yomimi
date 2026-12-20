@@ -1260,6 +1260,7 @@ fn RemoteSection() -> impl IntoView {
                                 {s.urls.into_iter().map(|u| view! { <code class="select-all text-sm text-accent-fg">{u}</code> }).collect_view()}
                             </div>
                             <p class="mt-3 text-xs text-faint">{t("settings.remote_network_only")}</p>
+                            <p class="mt-1 text-xs text-faint">{t("settings.remote_unencrypted")}</p>
                         </div>
                         {opds.map(|o| view! {
                             <div class="rounded-xl bg-raised p-4">

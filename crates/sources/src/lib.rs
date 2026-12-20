@@ -1,6 +1,7 @@
 //! Sandboxed Lua extension host. Each extension is one `.lua` file returning a table.
 
 mod helpers;
+pub mod net;
 mod registry;
 
 use std::collections::BTreeMap;
@@ -16,6 +17,7 @@ use yomimi_core::{
     AnimeSource, Chapter, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate,
 };
 
+pub use net::Http;
 pub use registry::Registry;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 });
@@ -61,12 +63,12 @@ pub struct LuaExtension {
 }
 
 impl LuaExtension {
-    pub fn load(path: &Path, http: reqwest::Client) -> anyhow::Result<Self> {
+    pub fn load(path: &Path, http: Http) -> anyhow::Result<Self> {
         let src = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         Self::from_source(&src, path.to_path_buf(), http)
     }
 
-    pub fn from_source(src: &str, path: PathBuf, http: reqwest::Client) -> anyhow::Result<Self> {
+    pub fn from_source(src: &str, path: PathBuf, http: Http) -> anyhow::Result<Self> {
         let deadline = Box::new(AtomicU64::new(deadline_after(CALL_TIMEOUT)));
         // No io, os, package or debug: extensions can't touch files or run programs.
         let lua = Lua::new_with(

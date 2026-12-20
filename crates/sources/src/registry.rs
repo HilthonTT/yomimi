@@ -5,12 +5,12 @@ use std::sync::{Arc, RwLock};
 use anyhow::{Context, bail};
 use yomimi_core::{ExtensionInfo, MediaKind, RepoExtension};
 
-use crate::{LinkMatch, LuaExtension};
+use crate::{Http, LinkMatch, LuaExtension};
 
 #[derive(Clone)]
 pub struct Registry {
     dir: PathBuf,
-    http: reqwest::Client,
+    http: Http,
     inner: Arc<RwLock<Inner>>,
 }
 
@@ -22,7 +22,7 @@ struct Inner {
 }
 
 impl Registry {
-    pub fn new(dir: PathBuf, http: reqwest::Client) -> Self {
+    pub fn new(dir: PathBuf, http: Http) -> Self {
         Self { dir, http, inner: Default::default() }
     }
 
@@ -156,7 +156,7 @@ impl Registry {
     }
 
     pub async fn install_url(&self, url: &str) -> anyhow::Result<ExtensionInfo> {
-        let res = self.http.get(url).send().await.context("Couldn't download the extension. Check the link and your internet connection")?;
+        let res = self.http.client.get(url).send().await.context("Couldn't download the extension. Check the link and your internet connection")?;
         let status = res.status();
         if !status.is_success() {
             bail!("Couldn't download the extension from that link (HTTP {}). Check that the link is correct.", status.as_u16());
@@ -188,7 +188,7 @@ impl Registry {
     pub async fn fetch_index(&self, index_url: &str) -> anyhow::Result<Vec<RepoExtension>> {
         let base = url::Url::parse(index_url.trim())
             .context("That repository address isn't a valid link. It should start with https:// and end in index.json")?;
-        let res = self.http.get(base.clone()).send().await.context("Couldn't reach the extension repository")?;
+        let res = self.http.client.get(base.clone()).send().await.context("Couldn't reach the extension repository")?;
         let status = res.status();
         if !status.is_success() {
             bail!("Couldn't load the extension list from that repository (HTTP {}). Check the repository address.", status.as_u16());

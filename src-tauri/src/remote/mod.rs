@@ -5,15 +5,15 @@ mod party;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, Request, State};
+use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -64,7 +64,10 @@ pub struct Remote {
     running: Mutex<Option<Running>>,
     applying: tokio::sync::Mutex<()>,
     sessions: Mutex<HashSet<String>>,
-    failures: Mutex<(u32, Option<Instant>)>,
+    failures: Mutex<Failures>,
+    /// SHA-256 of the last password that was checked against the stored hash, so OPDS apps
+    /// that send it with every request don't pay for Argon2 each time.
+    verified: Mutex<Option<[u8; 32]>>,
     error: Mutex<Option<String>>,
     events: broadcast::Sender<(String, String)>,
     pub party: Party,
@@ -76,7 +79,8 @@ impl Default for Remote {
             running: Mutex::new(None),
             applying: tokio::sync::Mutex::new(()),
             sessions: Mutex::new(HashSet::new()),
-            failures: Mutex::new((0, None)),
+            failures: Mutex::new(Failures::default()),
+            verified: Mutex::new(None),
             error: Mutex::new(None),
             events: broadcast::channel(256).0,
             party: Party::default(),
@@ -115,8 +119,10 @@ pub async fn set_password(app: &AppHandle, password: &str) -> anyhow::Result<()>
     if password.chars().count() < 6 {
         anyhow::bail!("Use at least 6 characters.");
     }
-    crate::token::save_secret(&state.paths.data, SECRET, password).await?;
+    let hashed = hash_password(password.to_string()).await?;
+    crate::token::save_secret(&state.paths.data, SECRET, &hashed).await?;
     state.remote.sessions.lock().unwrap().clear();
+    *state.remote.verified.lock().unwrap() = None;
     apply(app).await;
     Ok(())
 }
@@ -216,35 +222,107 @@ struct LoginBody {
     password: String,
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+const MAX_FAILURES: u32 = 5;
+const LOCKOUT: Duration = Duration::from_secs(60);
+
+/// Failed sign-ins per address. Each address is locked out on its own, so someone else on the
+/// network can't lock the owner out by guessing.
+#[derive(Default)]
+pub(super) struct Failures(HashMap<IpAddr, (u32, Instant)>);
+
+impl Failures {
+    pub(super) fn locked(&self, ip: IpAddr) -> bool {
+        self.0.get(&ip).is_some_and(|(n, since)| *n >= MAX_FAILURES && since.elapsed() < LOCKOUT)
+    }
+
+    pub(super) fn failed(&mut self, ip: IpAddr) {
+        self.0.retain(|_, (_, since)| since.elapsed() < LOCKOUT);
+        let e = self.0.entry(ip).or_insert((0, Instant::now()));
+        e.0 += 1;
+    }
+
+    pub(super) fn succeeded(&mut self, ip: IpAddr) {
+        self.0.remove(&ip);
+    }
 }
 
-async fn check_password(app: &AppHandle, password: &str) -> Result<(), Response> {
+fn digest(s: &str) -> [u8; 32] {
+    use sha2::Digest;
+    sha2::Sha256::digest(s.as_bytes()).into()
+}
+
+/// Compares two secrets in constant time. Both are hashed first, so the time taken doesn't
+/// depend on their lengths either.
+pub(super) fn same(a: &str, b: &str) -> bool {
+    same_digest(&digest(a), &digest(b))
+}
+
+fn same_digest(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+pub(super) async fn hash_password(password: String) -> anyhow::Result<String> {
+    tokio::task::spawn_blocking(move || {
+        use argon2::password_hash::{PasswordHasher, SaltString, rand_core::OsRng};
+        argon2::Argon2::default()
+            .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
+            .map(|h| h.to_string())
+            .map_err(|e| anyhow::anyhow!("couldn't hash the password: {e}"))
+    })
+    .await?
+}
+
+/// Checks `password` against what's stored: an Argon2 hash, or the plain text older versions
+/// saved. Returns whether it matched and whether the stored value should be upgraded.
+pub(super) async fn verify_password(stored: String, password: String) -> (bool, bool) {
+    if !stored.starts_with("$argon2") {
+        return (!stored.is_empty() && same(&password, &stored), true);
+    }
+    let ok = tokio::task::spawn_blocking(move || {
+        use argon2::password_hash::{PasswordHash, PasswordVerifier};
+        PasswordHash::new(&stored).is_ok_and(|h| argon2::Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
+    })
+    .await
+    .unwrap_or(false);
+    (ok, false)
+}
+
+async fn check_password(app: &AppHandle, ip: IpAddr, password: &str) -> Result<(), Response> {
     let state = app.state::<AppState>();
-    {
-        let f = state.remote.failures.lock().unwrap();
-        if f.0 >= 5 && f.1.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
-            return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
-        }
+    if state.remote.failures.lock().unwrap().locked(ip) {
+        return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
     }
-    let expected = crate::token::load_secret(&state.paths.data, SECRET).await.unwrap_or_default();
-    if expected.is_empty() || !same(password, &expected) {
-        {
-            let mut f = state.remote.failures.lock().unwrap();
-            if f.1.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
-                *f = (0, Some(Instant::now()));
+    let given = digest(password);
+    let cached = state.remote.verified.lock().unwrap().is_some_and(|d| same_digest(&d, &given));
+    if !cached {
+        let stored = crate::token::load_secret(&state.paths.data, SECRET).await.unwrap_or_default();
+        let (ok, upgrade) = verify_password(stored, password.to_string()).await;
+        if !ok {
+            state.remote.failures.lock().unwrap().failed(ip);
+            return Err((StatusCode::UNAUTHORIZED, "Wrong password.").into_response());
+        }
+        if upgrade {
+            match hash_password(password.to_string()).await {
+                Ok(h) => {
+                    if let Err(e) = crate::token::save_secret(&state.paths.data, SECRET, &h).await {
+                        tracing::warn!("couldn't upgrade the remote access password: {e:#}");
+                    }
+                }
+                Err(e) => tracing::warn!("{e:#}"),
             }
-            f.0 += 1;
         }
-        return Err((StatusCode::UNAUTHORIZED, "Wrong password.").into_response());
+        *state.remote.verified.lock().unwrap() = Some(given);
     }
-    *state.remote.failures.lock().unwrap() = (0, None);
+    state.remote.failures.lock().unwrap().succeeded(ip);
     Ok(())
 }
 
-async fn login(State(app): State<AppHandle>, axum::Json(body): axum::Json<LoginBody>) -> Response {
-    if let Err(r) = check_password(&app, &body.password).await {
+async fn login(
+    State(app): State<AppHandle>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    axum::Json(body): axum::Json<LoginBody>,
+) -> Response {
+    if let Err(r) = check_password(&app, peer.ip(), &body.password).await {
         tokio::time::sleep(Duration::from_millis(800)).await;
         return r;
     }

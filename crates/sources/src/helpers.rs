@@ -6,10 +6,12 @@ use std::time::Duration;
 use mlua::{Lua, LuaSerdeExt, MetaMethod, Table, UserData, UserDataMethods, Value};
 use scraper::{ElementRef, Html, Selector};
 
+use crate::net::Http;
+
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_BODY: usize = 16 * 1024 * 1024;
 
-pub fn install(lua: &Lua, http: reqwest::Client) -> mlua::Result<()> {
+pub fn install(lua: &Lua, http: Http) -> mlua::Result<()> {
     let g = lua.globals();
 
     let http_t = lua.create_table()?;
@@ -91,7 +93,7 @@ enum Body {
 }
 
 async fn request(
-    client: reqwest::Client,
+    http: Http,
     method: &str,
     url: String,
     body: Option<Body>,
@@ -101,6 +103,8 @@ async fn request(
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err(mlua::Error::runtime("only http and https URLs are allowed"));
     }
+    http.check(&parsed).map_err(mlua::Error::runtime)?;
+    let client = &http.client;
     let mut req = match method {
         "POST" => client.post(parsed),
         _ => client.get(parsed),

@@ -47,6 +47,8 @@ discord-rich-presence = "1.1.0"
 base64 = "0.22"
 tokio-util = { version = "0.7", features = ["io"] }
 url = { workspace = true }
+argon2 = { version = "0.5", features = ["std"] }
+sha2 = "0.10"
 
 [dev-dependencies]
 roxmltree = "0.21.2"

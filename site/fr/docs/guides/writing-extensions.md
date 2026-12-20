@@ -198,6 +198,8 @@ python3 scripts/demo-source/serve.py
 
 Laissez-le tourner, puis installez `demo-manga.lua` et/ou `demo-anime.lua` depuis **Paramètres → Extensions → Depuis un fichier**.
 
+Les extensions ne peuvent joindre que des adresses publiques sur Internet, ni cet ordinateur ni les autres appareils de votre réseau. Pour qu'elles puissent joindre le serveur de test, lancez yomimi avec `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1`, par exemple `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev`.
+
 - **Manga :** n'importe quel manga liste quatre chapitres de test. Le chapitre 2 contient une double page, et le chapitre 4 utilise des pages hautes pour le mode défilement continu.
 - **Anime :** n'importe quel épisode propose un flux direct. Chaque épisode a deux pistes audio silencieuses et deux pistes de sous-titres (English et Signs), et met quelques secondes à se générer la première fois.
 

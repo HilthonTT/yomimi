@@ -1,12 +1,39 @@
 use axum::http::{HeaderMap, HeaderValue, header};
 
-use super::{same, session_cookie};
+use super::{Failures, hash_password, same, session_cookie, verify_password};
 
 #[test]
 fn compares_passwords() {
     assert!(same("hunter22", "hunter22"));
     assert!(!same("hunter22", "hunter23"));
     assert!(!same("hunter2", "hunter22"));
+    assert!(!same("", "x"));
+}
+
+#[tokio::test]
+async fn hashes_passwords_and_accepts_old_plain_ones() {
+    let stored = hash_password("hunter22".into()).await.unwrap();
+    assert!(stored.starts_with("$argon2"));
+    assert!(!stored.contains("hunter22"));
+    assert_eq!(verify_password(stored.clone(), "hunter22".into()).await, (true, false));
+    assert_eq!(verify_password(stored, "hunter23".into()).await, (false, false));
+    // Saved by an older version: still works, and asks to be upgraded.
+    assert_eq!(verify_password("hunter22".into(), "hunter22".into()).await, (true, true));
+    assert!(!verify_password(String::new(), String::new()).await.0);
+}
+
+#[test]
+fn lockout_is_per_address() {
+    let (a, b) = ("192.168.1.10".parse().unwrap(), "192.168.1.20".parse().unwrap());
+    let mut f = Failures::default();
+    for _ in 0..5 {
+        assert!(!f.locked(a));
+        f.failed(a);
+    }
+    assert!(f.locked(a));
+    assert!(!f.locked(b), "another device can still sign in");
+    f.succeeded(a);
+    assert!(!f.locked(a));
 }
 
 #[test]

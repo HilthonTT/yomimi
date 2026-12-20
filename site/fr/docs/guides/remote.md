@@ -26,7 +26,7 @@ Seuls les appareils du même réseau peuvent accéder à yomimi. La première fo
 Changer le mot de passe déconnecte tous les appareils.
 
 ::: warning Restez sur votre propre réseau
-L'accès à distance est prévu pour votre réseau domestique. Ne redirigez pas son port sur votre routeur et ne l'exposez pas sur Internet.
+L'accès à distance est prévu pour votre réseau domestique. Ne redirigez pas son port sur votre routeur et ne l'exposez pas sur Internet. La connexion n'est pas chiffrée : n'importe qui sur le même réseau pourrait voir le mot de passe, donc ne l'activez pas sur un Wi-Fi public ou partagé.
 :::
 
 ## Dans un navigateur {#in-a-browser}
@@ -73,7 +73,8 @@ Panels et Chunky sur iPad et iPhone, Moon+ Reader sur Android et la plupart des 
 
 - Le catalogue ne partage que les fichiers de vos dossiers de bibliothèque et du téléchargeur, jamais rien d'autre sur votre ordinateur.
 - Lire dans une appli OPDS ne met pas à jour votre progression dans yomimi.
-- Trop de mots de passe erronés à la suite bloquent les connexions pendant une minute.
+- Trop de mots de passe erronés à la suite bloquent les connexions depuis cet appareil pendant une minute. Les autres appareils peuvent toujours se connecter.
+- Le mot de passe est enregistré sous forme de hachage, pas en clair.
 
 ## Dépannage {#troubleshooting}
 
