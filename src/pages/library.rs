@@ -4,7 +4,7 @@ use std::time::Duration;
 use leptos::prelude::*;
 use yomimi_core::{LibraryEntry, ListStatus, MediaKind};
 
-use crate::app::LibraryVersion;
+use crate::app::{Auth, LibraryVersion};
 use crate::components::card::EntryGrid;
 use crate::components::icons::Icon;
 use crate::components::ui::{Empty, ErrorBox, INPUT, PageHeader, SELECT, SkeletonGrid, Tabs};
@@ -101,9 +101,12 @@ pub fn Library() -> impl IntoView {
         version.track();
         ipc::get_library(kind.get())
     });
+    // These come from AniList, so they're only asked for once per visit and account.
+    let auth = expect_context::<Auth>().0;
+    let account = Memo::new(move |_| auth.with(|a| a.as_ref().and_then(|a| a.viewer.as_ref()).map(|v| v.id)));
     let lists = LocalResource::new(move || {
-        version.track();
-        ipc::custom_lists(kind.get())
+        account.track();
+        ipc::custom_lists(None)
     });
 
     let kinds = vec![
@@ -159,7 +162,7 @@ pub fn Library() -> impl IntoView {
                         let mut named: Vec<(String, Vec<i64>)> = Vec::new();
                         let loaded = lists.get().and_then(|r| r.ok());
                         let lists_known = loaded.is_some();
-                        for l in loaded.unwrap_or_default() {
+                        for l in loaded.unwrap_or_default().into_iter().filter(|l| kind.get().is_none_or(|k| k == l.kind)) {
                             match named.iter_mut().find(|(n, _)| *n == l.name) {
                                 Some((_, ids)) => ids.extend(l.media_ids),
                                 None => named.push((l.name, l.media_ids)),
