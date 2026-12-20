@@ -7,6 +7,8 @@ pub mod http_reader;
 pub mod hub;
 pub mod imgsize;
 pub mod mkv;
+#[cfg(test)]
+mod mutate;
 pub mod novel;
 pub mod pages;
 pub mod pdf;

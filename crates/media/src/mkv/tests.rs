@@ -107,3 +107,12 @@ fn rejects_unknown_size_tracks() {
     assert!(extract(Cursor::new(file), &store, &AtomicBool::new(false)).is_err());
     assert!(store.snapshot(None, 0).complete);
 }
+
+#[test]
+fn survives_damaged_files() {
+    for (i, file) in crate::mutate::variants(&sample(), 3000).into_iter().enumerate() {
+        let store = SubtitleStore::default();
+        let res = std::panic::catch_unwind(|| extract(Cursor::new(file), &store, &AtomicBool::new(false)));
+        assert!(res.is_ok(), "variant {i} panicked");
+    }
+}

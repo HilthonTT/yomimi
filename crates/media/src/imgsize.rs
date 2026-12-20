@@ -174,4 +174,15 @@ mod tests {
         assert_eq!(dimensions(b"hello world"), None);
         assert_eq!(dimensions(&[0xFF, 0xD8]), None);
     }
+
+    #[test]
+    fn survives_damaged_headers() {
+        use super::fixtures::{jpeg, png};
+        for valid in [png(640, 480), jpeg(800, 1200)] {
+            for b in crate::mutate::variants(&valid, 5000) {
+                let _ = dimensions(&b);
+                let _ = jpeg_info(&b);
+            }
+        }
+    }
 }

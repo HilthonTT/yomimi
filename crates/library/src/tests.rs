@@ -108,3 +108,39 @@ fn scans_folders() {
     assert_eq!(manga(folder.path.to_str().unwrap()), (t("Manga"), None, Some(2.0)));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn odd_file_names_dont_panic() {
+    let samples = [
+        "[Grp] Show S02E05 [1080p].mkv",
+        "Series v03 c012.5 (2020) [Scans].cbz",
+        "ショー 第05話 「題名」.mkv",
+        "Ü - 01 - ünïcödé ✓ v2 END.mp4",
+        "S01E01E02 - 01-02 - Vol.1 Ch.1-2 #3.cbz",
+    ];
+    let mut seed = 0x9e3779b97f4a7c15u64;
+    let pool: Vec<char> = "aZ09 -_.[]()#&~vVcCsSeE'ÜßΩ話巻章\u{1F600}\u{301}".chars().collect();
+    for s in samples {
+        let chars: Vec<char> = s.chars().collect();
+        for n in 0..=chars.len() {
+            let cut: String = chars[..n].iter().collect();
+            let _ = parse_anime(Path::new(&cut));
+            let _ = parse_manga(Path::new(&cut));
+        }
+        for _ in 0..500 {
+            let mut c = chars.clone();
+            for _ in 0..3 {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let i = (seed % (c.len() as u64 + 1)) as usize;
+                let ch = pool[(seed >> 32) as usize % pool.len()];
+                if i < c.len() && seed & 1 == 0 { c[i] = ch } else { c.insert(i.min(c.len()), ch) }
+            }
+            let name: String = c.into_iter().collect();
+            let _ = parse_anime(Path::new(&name));
+            let _ = parse_manga(Path::new(&name));
+            let _ = series_key(&name, Some(2));
+        }
+    }
+}

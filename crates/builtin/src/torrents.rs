@@ -285,4 +285,40 @@ mod tests {
         assert_eq!(s[0].id(), "builtin:site:feed.example");
         assert_eq!(s[0].name(), "feed.example");
     }
+
+    #[test]
+    fn survives_damaged_feeds() {
+        let q = query(5.0);
+        let mut seed = 0x2545f4914f6cdd1du64;
+        let junk = ['<', '>', '"', '&', '/', ' ', '0', '9', '-', 'é', '話'];
+        for valid in [NYAA, TOKYOTOSHO] {
+            let chars: Vec<char> = valid.chars().collect();
+            let mut inputs: Vec<String> = (0..chars.len()).step_by((chars.len() / 400).max(1)).map(|n| chars[..n].iter().collect()).collect();
+            for _ in 0..1500 {
+                let mut c = chars.clone();
+                for _ in 0..3 {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    let i = (seed % c.len() as u64) as usize;
+                    match (seed >> 40) % 3 {
+                        0 => c[i] = junk[(seed >> 20) as usize % junk.len()],
+                        1 => c.insert(i, junk[(seed >> 20) as usize % junk.len()]),
+                        _ => {
+                            c.remove(i);
+                        }
+                    }
+                }
+                inputs.push(c.into_iter().collect());
+            }
+            for xml in inputs {
+                for items in [parse_nyaa(&xml), parse_tokyotosho(&xml)].into_iter().flatten() {
+                    for item in items {
+                        let _ = matches(&item, &q);
+                        let _ = candidate(item);
+                    }
+                }
+            }
+        }
+    }
 }
