@@ -6,7 +6,7 @@ use crate::app::{Auth, PaletteOpen};
 use crate::components::icons::Icon;
 use crate::i18n::t;
 
-/// Slim left icon rail that expands on hover.
+/// Slim left icon rail that expands on hover and while the keyboard is in it.
 #[component]
 pub fn Rail() -> impl IntoView {
     let palette = expect_context::<PaletteOpen>();
@@ -28,10 +28,10 @@ pub fn Rail() -> impl IntoView {
 
     view! {
         <nav class="group/rail relative z-40 h-full w-[68px] shrink-0">
-            <div class="absolute inset-y-0 left-0 flex w-[68px] flex-col gap-1 overflow-hidden bg-surface px-3 py-4 transition-[width] duration-150 ease-out group-hover/rail:w-56 group-hover/rail:shadow-2xl group-hover/rail:shadow-black/50">
+            <div class="absolute inset-y-0 left-0 flex w-[68px] flex-col gap-1 overflow-hidden bg-surface px-3 py-4 transition-[width] duration-150 ease-out group-hover/rail:w-56 group-has-[:focus-visible]/rail:w-56 group-hover/rail:shadow-2xl group-has-[:focus-visible]/rail:shadow-2xl group-hover/rail:shadow-black/50 group-has-[:focus-visible]/rail:shadow-black/50">
                 <div class="mb-4 flex h-10 items-center gap-3 px-1.5">
                     <img src="/mark.svg" alt="" class="h-9 w-9 shrink-0 -ml-0.5" draggable="false"/>
-                    <span class="whitespace-nowrap text-[15px] font-semibold tracking-tight opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">"yomimi"</span>
+                    <span class="whitespace-nowrap text-[15px] font-semibold tracking-tight opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">"yomimi"</span>
                 </div>
 
                 <button
@@ -39,8 +39,8 @@ pub fn Rail() -> impl IntoView {
                     on:click=move |_| palette.0.set(true)
                 >
                     <Icon name="search" class="h-5 w-5 shrink-0"/>
-                    <span class="flex-1 whitespace-nowrap text-left text-sm opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">{t("nav.search")}</span>
-                    <kbd class="whitespace-nowrap rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-faint opacity-0 group-hover/rail:opacity-100">{shortcut}</kbd>
+                    <span class="flex-1 whitespace-nowrap text-left text-sm opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">{t("nav.search")}</span>
+                    <kbd class="whitespace-nowrap rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-faint opacity-0 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">{shortcut}</kbd>
                 </button>
 
                 {items
@@ -59,7 +59,7 @@ pub fn Rail() -> impl IntoView {
                                 }
                             }>
                                 <Icon name=icon class="h-5 w-5 shrink-0"/>
-                                <span class="whitespace-nowrap text-sm font-medium opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">{t(label)}</span>
+                                <span class="whitespace-nowrap text-sm font-medium opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">{t(label)}</span>
                             </A>
                         }
                     })
@@ -77,7 +77,7 @@ pub fn Rail() -> impl IntoView {
                                     <span class="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface" title=t("rail.pending_sync")></span>
                                 </Show>
                             </div>
-                            <span class="truncate whitespace-nowrap text-sm opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">{v.name}</span>
+                            <span class="truncate whitespace-nowrap text-sm opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">{v.name}</span>
                         </A>
                     })
                 }}
