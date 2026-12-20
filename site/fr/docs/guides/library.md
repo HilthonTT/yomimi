@@ -41,6 +41,8 @@ La progression ne fait qu'avancer de cette façon. Relire un chapitre plus ancie
 
 **Bibliothèque** dans la barre latérale affiche tous les titres de votre bibliothèque. Utilisez les onglets **Tout**, **Anime** et **Manga** pour filtrer par type, et les pastilles en dessous pour filtrer par statut. Chaque pastille indique combien de titres ont ce statut.
 
+Tapez dans le champ de recherche pour trouver un titre par son nom anglais, romaji ou original. Le menu à côté trie la liste par dernière modification, titre, note ou année.
+
 ![La page Bibliothèque avec les pastilles de statut et les couvertures qui montrent la progression](../../../docs/guides/images/library.jpg)
 
 Chaque couverture affiche votre progression sous le titre, comme `Ep 9 / 24`, et une barre le long de son bord inférieur.

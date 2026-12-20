@@ -1,12 +1,59 @@
+use std::cmp::Reverse;
+use std::time::Duration;
+
 use leptos::prelude::*;
-use yomimi_core::{ListStatus, MediaKind};
+use yomimi_core::{LibraryEntry, ListStatus, MediaKind};
 
 use crate::app::LibraryVersion;
 use crate::components::card::EntryGrid;
-use crate::components::ui::{Empty, ErrorBox, PageHeader, SkeletonGrid, Tabs};
+use crate::components::icons::Icon;
+use crate::components::ui::{Empty, ErrorBox, INPUT, PageHeader, SELECT, SkeletonGrid, Tabs};
 use crate::i18n::{status_key, t, tf};
 use crate::ipc;
 use crate::nav::Nav;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sort {
+    Updated,
+    Title,
+    Score,
+    Year,
+}
+
+impl Sort {
+    const ALL: [(Self, &'static str, &'static str); 4] = [
+        (Self::Updated, "updated", "library.sort_updated"),
+        (Self::Title, "title", "library.sort_title"),
+        (Self::Score, "score", "library.sort_score"),
+        (Self::Year, "year", "library.sort_year"),
+    ];
+
+    fn parse(id: &str) -> Self {
+        Self::ALL.iter().find(|(_, i, _)| *i == id).map_or(Self::Updated, |(s, ..)| *s)
+    }
+}
+
+/// Keeps the titles that contain every word of `query` in any language, then sorts them.
+/// `entries` come most recently updated first, which also decides ties.
+fn arrange(mut entries: Vec<LibraryEntry>, query: &str, sort: Sort) -> Vec<LibraryEntry> {
+    let query = query.to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    if !words.is_empty() {
+        entries.retain(|e| {
+            let t = &e.media.title;
+            let names = [&t.english, &t.romaji, &t.native].into_iter().flatten().map(|n| n.to_lowercase()).collect::<Vec<_>>().join("\n");
+            words.iter().all(|w| names.contains(w))
+        });
+    }
+    match sort {
+        Sort::Updated => {}
+        Sort::Title => entries.sort_by_cached_key(|e| e.media.title.display().to_lowercase()),
+        // Titles without a score go last.
+        Sort::Score => entries.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0))),
+        Sort::Year => entries.sort_by_key(|e| Reverse(e.media.year)),
+    }
+    entries
+}
 
 /// What the Library page shows. Lives as long as the app, so going back finds it as it was.
 #[derive(Clone, Copy)]
@@ -14,17 +61,31 @@ pub struct LibraryFilters {
     kind: RwSignal<Option<MediaKind>>,
     status: RwSignal<Option<ListStatus>>,
     custom: RwSignal<Option<String>>,
+    /// The text in the search box, and the text the list is filtered by once typing pauses.
+    query: RwSignal<String>,
+    search: RwSignal<String>,
+    sort: RwSignal<Sort>,
 }
 
 impl LibraryFilters {
     pub fn new() -> Self {
-        Self { kind: RwSignal::new(None), status: RwSignal::new(None), custom: RwSignal::new(None) }
+        Self {
+            kind: RwSignal::new(None),
+            status: RwSignal::new(None),
+            custom: RwSignal::new(None),
+            query: RwSignal::new(String::new()),
+            search: RwSignal::new(String::new()),
+            sort: RwSignal::new(Sort::Updated),
+        }
     }
 
+    /// Clears the filters. The sort order stays until the app closes.
     fn reset(&self) {
         self.kind.set(None);
         self.status.set(None);
         self.custom.set(None);
+        self.query.set(String::new());
+        self.search.set(String::new());
     }
 }
 
@@ -35,7 +96,7 @@ pub fn Library() -> impl IntoView {
     if !expect_context::<Nav>().returning("/library") {
         filters.reset();
     }
-    let LibraryFilters { kind, status, custom } = filters;
+    let LibraryFilters { kind, status, custom, query, search, sort } = filters;
     let data = LocalResource::new(move || {
         version.track();
         ipc::get_library(kind.get())
@@ -59,6 +120,27 @@ pub fn Library() -> impl IntoView {
                     <crate::components::icons::Icon name="chart" class="h-4 w-4"/>{t("stats.title")}
                 </leptos_router::components::A>
             </PageHeader>
+            <div class="mb-4 flex flex-wrap items-center gap-3 px-10">
+                <div class="relative w-72">
+                    <Icon name="search" class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-faint"/>
+                    <input
+                        class=format!("{INPUT} pl-9")
+                        placeholder=t("library.search")
+                        aria-label=t("library.search")
+                        prop:value=move || query.get()
+                        on:input=move |e| {
+                            let v = event_target_value(&e);
+                            query.set(v.clone());
+                            set_timeout(move || if query.get_untracked() == v { search.set(v) }, Duration::from_millis(150));
+                        }
+                    />
+                </div>
+                <select class=SELECT aria-label=t("library.sort") title=t("library.sort") on:change=move |e| sort.set(Sort::parse(&event_target_value(&e)))>
+                    {Sort::ALL.into_iter().map(|(s, id, label)| view! {
+                        <option value=id selected=move || sort.get() == s>{t(label)}</option>
+                    }).collect_view()}
+                </select>
+            </div>
             <div class="px-10">
                 {move || match data.get() {
                     None => view! { <SkeletonGrid/> }.into_any(),
@@ -92,6 +174,8 @@ pub fn Library() -> impl IntoView {
                             .filter(|e| status.get().is_none_or(|s| s == e.status))
                             .filter(|e| in_list.as_ref().is_none_or(|ids| ids.contains(&e.media.id)))
                             .collect();
+                        let searched = search.get();
+                        let shown = arrange(shown, &searched, sort.get());
                         view! {
                             <div class="mb-6 flex flex-wrap gap-2">
                                 <Chip label=format!("{} · {total}", t("library.all")) active=Signal::derive(move || status.get().is_none()) on_click=Callback::new(move |_| status.set(None))/>
@@ -112,7 +196,11 @@ pub fn Library() -> impl IntoView {
                                 </div>
                             })}
                             {if shown.is_empty() {
-                                view! { <Empty message=t("library.nothing_here")/> }.into_any()
+                                let message = match searched.trim() {
+                                    "" => t("library.nothing_here").to_string(),
+                                    q => tf("library.no_match", &[q]),
+                                };
+                                view! { <Empty message=message/> }.into_any()
                             } else {
                                 view! { <EntryGrid items=shown/> }.into_any()
                             }}
@@ -136,5 +224,61 @@ fn Chip(label: String, active: Signal<bool>, on_click: Callback<()>) -> impl Int
             }
             on:click=move |_| on_click.run(())
         >{label}</button>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yomimi_core::{MediaSummary, Title};
+
+    fn entry(id: i64, english: Option<&str>, romaji: &str, score: Option<f64>, year: Option<i64>) -> LibraryEntry {
+        LibraryEntry {
+            media: MediaSummary {
+                id,
+                kind: MediaKind::Anime,
+                title: Title { romaji: Some(romaji.into()), english: english.map(Into::into), native: None },
+                cover: None,
+                banner: None,
+                color: None,
+                episodes: None,
+                chapters: None,
+                status: None,
+                format: None,
+                score: None,
+                year,
+            },
+            status: ListStatus::Current,
+            progress: 0.0,
+            position: None,
+            score,
+            synced: true,
+            updated_at: -id,
+        }
+    }
+
+    fn ids(query: &str, sort: Sort) -> Vec<i64> {
+        let all = vec![
+            entry(1, Some("Frieren: Beyond Journey's End"), "Sousou no Frieren", None, Some(2023)),
+            entry(2, None, "bocchi the rock!", Some(8.0), Some(2022)),
+            entry(3, Some("Attack on Titan"), "Shingeki no Kyojin", Some(9.5), None),
+            entry(4, Some("Cowboy Bebop"), "Cowboy Bebop", Some(8.0), Some(1998)),
+        ];
+        arrange(all, query, sort).iter().map(|e| e.media.id).collect()
+    }
+
+    #[test]
+    fn searches_every_title_language() {
+        assert_eq!(ids("  ", Sort::Updated), [1, 2, 3, 4]);
+        assert_eq!(ids("KYOJIN", Sort::Updated), [3]);
+        assert_eq!(ids("end frieren", Sort::Updated), [1]);
+        assert!(ids("frieren bebop", Sort::Updated).is_empty());
+    }
+
+    #[test]
+    fn sorts_with_missing_values_last() {
+        assert_eq!(ids("", Sort::Title), [3, 2, 4, 1]);
+        assert_eq!(ids("", Sort::Score), [3, 2, 4, 1]);
+        assert_eq!(ids("", Sort::Year), [1, 2, 4, 3]);
     }
 }
