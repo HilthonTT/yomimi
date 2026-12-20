@@ -64,5 +64,16 @@ lto = "thin"
 codegen-units = 4
 strip = true
 
+# The interface (wasm) is downloaded and compiled by the webview at every start, so it's
+# built for size: `trunk build --release --cargo-profile ui-release`. `strip` stays off
+# because stripping removes the section wasm-bindgen reads to detect wasm features;
+# wasm-opt removes debug info instead.
+[profile.ui-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = false
+
 [profile.dev.package."*"]
 opt-level = 2

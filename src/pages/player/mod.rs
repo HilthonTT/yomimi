@@ -38,57 +38,15 @@ extern "C" {
     fn gamepad_buttons() -> u32;
 }
 
-const SPEEDS: &[f64] = &[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+mod external;
+mod format;
+mod menu;
+mod sleep;
 
-fn fmt_speed(s: f64) -> String {
-    format!("{}×", (s * 100.0).round() / 100.0)
-}
-
-/// When the sleep timer pauses playback.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Sleep {
-    EndOfEpisode,
-    /// At a `Date.now()` time, set for a number of minutes.
-    At { deadline: f64, minutes: u32 },
-}
-
-const SLEEP_MINUTES: &[u32] = &[15, 30, 45, 60, 90];
-
-/// How the sleep timer stopped playback.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Slept {
-    Paused,
-    Ended,
-}
-
-/// Kept by [`Player`], so the timer carries on into the next episode.
-#[derive(Clone, Copy)]
-struct SleepTimer(RwSignal<Option<Sleep>>);
-
-fn sleep_choices() -> Vec<Option<Sleep>> {
-    let mut v = vec![None, Some(Sleep::EndOfEpisode)];
-    v.extend(SLEEP_MINUTES.iter().map(|m| Some(Sleep::At { deadline: 0.0, minutes: *m })));
-    v
-}
-
-fn same_choice(a: Option<Sleep>, b: Option<Sleep>) -> bool {
-    match (a, b) {
-        (Some(Sleep::At { minutes: x, .. }), Some(Sleep::At { minutes: y, .. })) => x == y,
-        (a, b) => a == b,
-    }
-}
-
-fn sleep_label(s: Option<Sleep>) -> String {
-    match s {
-        None => t("player.sleep_off").to_string(),
-        Some(Sleep::EndOfEpisode) => t("player.sleep_end").to_string(),
-        Some(Sleep::At { minutes, .. }) => tf("player.sleep_minutes", &[&minutes.to_string()]),
-    }
-}
-
-fn fmt_delay(d: f64) -> String {
-    if d.abs() < 0.05 { "0.0s".into() } else { format!("{d:+.1}s") }
-}
+use external::ExternalView;
+use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content};
+use menu::MenuItem;
+use sleep::{Sleep, SleepTimer, Slept, same_choice, sleep_choices, sleep_label};
 
 #[component]
 pub fn Player() -> impl IntoView {
@@ -123,97 +81,6 @@ pub fn Player() -> impl IntoView {
             }}
         </div>
     }
-}
-
-#[component]
-fn ExternalView(session: PlaybackSession) -> impl IntoView {
-    let toast = toasts();
-    let navigate = use_navigate();
-    let ended = expect_context::<ExternalEnded>().0;
-    let playback = expect_context::<Playback>().0;
-    let id = session.id.clone();
-    let finished = move || ended.get().as_deref() == Some(id.as_str());
-    let player = session.external.clone().unwrap_or_default();
-    let back = {
-        let navigate = navigate.clone();
-        move || {
-            if let Some(m) = playback.get_untracked().and_then(|s| s.media_id) {
-                navigate(&format!("/media/{m}"), Default::default());
-            } else {
-                navigate("/", Default::default());
-            }
-        }
-    };
-    let stop = move |_| {
-        leptos::task::spawn_local(async move {
-            if let Err(e) = ipc::stop_external().await {
-                toast.error(e);
-            }
-        });
-    };
-    let last_in_playlist = t("player.last_in_playlist");
-    let next = move |_| {
-        leptos::task::spawn_local(async move {
-            match ipc::playlist_next().await {
-                Ok(Some(s)) => playback.set(Some(s)),
-                Ok(None) => toast.info(last_in_playlist),
-                Err(e) => toast.error(e),
-            }
-        });
-    };
-    let playlist = session.playlist.clone();
-    view! {
-        <div class="grid h-full place-items-center bg-bg p-8 text-center">
-            <div class="max-w-md">
-                <div class="mx-auto mb-6 grid h-16 w-16 place-items-center rounded-full bg-accent-bg text-accent-fg">
-                    <Icon name="play" class="h-7 w-7"/>
-                </div>
-                <h1 class="text-xl font-semibold tracking-tight">{session.title.clone()}</h1>
-                <p class="mt-2 text-sm text-muted">
-                    {
-                        let player = player.clone();
-                        let finished = finished.clone();
-                        move || if finished() { tf("player.ext_closed", &[&player]) } else { tf("player.ext_playing", &[&player]) }
-                    }
-                </p>
-                {playlist.clone().map(|p| view! {
-                    <p class="mt-1 text-xs text-faint">{tf("player.playlist_pos", &[&p.name, &(p.index + 1).to_string(), &p.total.to_string()])}</p>
-                })}
-                <div class="mt-8 flex flex-wrap justify-center gap-3">
-                    {
-                        let finished = finished.clone();
-                        move || (!finished()).then(|| view! {
-                            <button class=BTN on:click=stop><Icon name="x" class="h-4 w-4"/>{tf("player.close_ext", &[&session.external.clone().unwrap_or_default()])}</button>
-                        })
-                    }
-                    {playlist.filter(|p| p.index + 1 < p.total).map(|_| view! {
-                        <button class=BTN on:click=next><Icon name="next" class="h-4 w-4"/>{t("player.next_in_playlist")}</button>
-                    })}
-                    <button class=BTN_PRIMARY on:click=move |_| back()><Icon name="back" class="h-4 w-4"/>{t("novel.back")}</button>
-                </div>
-            </div>
-        </div>
-    }
-}
-
-fn subs_content(header: &str, events: &[String]) -> String {
-    let mut s = String::with_capacity(header.len() + events.len() * 80);
-    s.push_str(header);
-    for e in events {
-        s.push_str(e);
-        s.push('\n');
-    }
-    s
-}
-
-fn pick_default_track(tracks: &[SubtitleTrack]) -> Option<u64> {
-    let eng = |t: &&SubtitleTrack| t.language.as_deref().is_some_and(|l| l.starts_with("en"));
-    tracks
-        .iter()
-        .find(|t| t.default && !t.forced)
-        .or_else(|| tracks.iter().find(|t| eng(t) && !t.forced))
-        .or(tracks.first())
-        .map(|t| t.id)
 }
 
 #[component]
@@ -1272,18 +1139,5 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 </div>
             </div>
         </div>
-    }
-}
-
-#[component]
-fn MenuItem(label: String, active: Signal<bool>, on_click: Callback<()>) -> impl IntoView {
-    view! {
-        <button
-            class=move || if active.get() { "flex w-full items-center justify-between gap-3 rounded-lg bg-white/10 px-3 py-2 text-left text-sm text-white" } else { "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-white/80 hover:bg-white/5" }
-            on:click=move |_| on_click.run(())
-        >
-            <span class="truncate">{label}</span>
-            <Show when=move || active.get()><Icon name="check" class="h-4 w-4 shrink-0"/></Show>
-        </button>
     }
 }

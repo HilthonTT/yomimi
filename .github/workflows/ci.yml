@@ -60,4 +60,4 @@ jobs:
           tool: trunk
 
       - name: Frontend build
-        run: trunk build --release
+        run: trunk build --release --cargo-profile ui-release

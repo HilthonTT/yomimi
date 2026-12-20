@@ -46,7 +46,7 @@ cargo clippy --workspace --exclude yomimi-ui --all-targets -- -D warnings
 cargo clippy -p yomimi-ui --target wasm32-unknown-unknown -- -D warnings
 cargo deny check   # cargo install cargo-deny
 cargo test -p yomimi-ui
-trunk build --release
+trunk build --release --cargo-profile ui-release
 ```
 
 Also check that:
