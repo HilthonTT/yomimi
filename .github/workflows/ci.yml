@@ -38,3 +38,14 @@ jobs:
 
       - name: Frontend
         run: cargo clippy -p yomimi-ui --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Frontend tests
+        run: cargo test -p yomimi-ui
+
+      - name: Install Trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Frontend build
+        run: trunk build --release
