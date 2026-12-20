@@ -46,6 +46,7 @@ fn manga_names() {
     assert_eq!(manga("/m/Blue Lock/Blue Lock - 012.cbz"), (t("Blue Lock"), None, Some(12.0)));
     assert_eq!(manga("/m/Dandadan/Vol. 3.cbz"), (t("Dandadan"), Some(3.0), None));
     assert_eq!(manga("/m/[Group] Oshi no Ko Ch. 140 [EN].zip"), (t("Oshi no Ko"), None, Some(140.0)));
+    assert_eq!(manga("/m/Akira/Akira 1988.cbz").2, None);
 }
 
 #[test]

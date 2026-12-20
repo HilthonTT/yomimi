@@ -244,19 +244,19 @@ impl Ctx<'_> {
             return format!(" data-external=\"{}\"", escape(href));
         }
         if let Some(anchor) = href.strip_prefix('#') {
-            return format!(" data-anchor=\"{}\"", escape(anchor));
+            return format!(" data-anchor=\"{}\"", escape(&percent_decode(anchor)));
         }
         if href.contains("://") || href.starts_with("javascript:") || href.starts_with("mailto:") {
             return String::new();
         }
         let target = resolve(self.doc_dir, href);
-        let anchor = href.split_once('#').map(|(_, a)| a).unwrap_or_default();
+        let anchor = href.split_once('#').map(|(_, a)| percent_decode(a)).unwrap_or_default();
         if target == self.doc_path {
-            return if anchor.is_empty() { String::new() } else { format!(" data-anchor=\"{}\"", escape(anchor)) };
+            return if anchor.is_empty() { String::new() } else { format!(" data-anchor=\"{}\"", escape(&anchor)) };
         }
         match self.index_of.get(target.as_str()) {
             Some(i) if anchor.is_empty() => format!(" data-chapter=\"{i}\""),
-            Some(i) => format!(" data-chapter=\"{i}\" data-anchor=\"{}\"", escape(anchor)),
+            Some(i) => format!(" data-chapter=\"{i}\" data-anchor=\"{}\"", escape(&anchor)),
             None => String::new(),
         }
     }

@@ -153,8 +153,10 @@ pub async fn set_password(app: &AppHandle, password: &str) -> anyhow::Result<()>
 /// (OPDS) keep working until the password changes.
 pub fn sign_out_all(app: &AppHandle) {
     let state = app.state::<AppState>();
+    // Held until the count goes up, so a password check can't cache a password between the two.
+    let mut verified = state.remote.verified.lock().unwrap();
+    *verified = None;
     state.remote.sessions.lock().unwrap().clear();
-    *state.remote.verified.lock().unwrap() = None;
     state.remote.sign_outs.send_modify(|n| *n += 1);
 }
 
@@ -350,13 +352,28 @@ async fn check_password(app: &AppHandle, ip: IpAddr, password: &str) -> Result<(
         return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
     }
     let given = digest(password);
-    let cached = state.remote.verified.lock().unwrap().is_some_and(|d| same_digest(&d, &given));
-    if !cached {
+    loop {
+        if state.remote.verified.lock().unwrap().is_some_and(|d| same_digest(&d, &given)) {
+            break;
+        }
+        // Counted before the slow check, so many guesses sent at once can't all get past the
+        // lockout. A success clears it.
+        {
+            let mut failures = state.remote.failures.lock().unwrap();
+            if failures.locked(ip) {
+                return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
+            }
+            failures.failed(ip);
+        }
+        let generation = *state.remote.sign_outs.borrow();
         let stored = crate::token::load_secret(&state.paths.data, SECRET).await.unwrap_or_default();
         let (ok, upgrade) = verify_password(stored, password.to_string()).await;
         if !ok {
-            state.remote.failures.lock().unwrap().failed(ip);
             return Err((StatusCode::UNAUTHORIZED, "Wrong password.").into_response());
+        }
+        if *state.remote.sign_outs.borrow() != generation {
+            // The password may have changed while it was checked: check against the new one.
+            continue;
         }
         if upgrade {
             match hash_password(password.to_string()).await {
@@ -368,7 +385,12 @@ async fn check_password(app: &AppHandle, ip: IpAddr, password: &str) -> Result<(
                 Err(e) => tracing::warn!("{e:#}"),
             }
         }
-        *state.remote.verified.lock().unwrap() = Some(given);
+        let mut verified = state.remote.verified.lock().unwrap();
+        if *state.remote.sign_outs.borrow() != generation {
+            continue;
+        }
+        *verified = Some(given);
+        break;
     }
     state.remote.failures.lock().unwrap().succeeded(ip);
     Ok(())

@@ -16,11 +16,34 @@ pub enum Client {
     Transmission(Transmission),
 }
 
+/// The info hash of a magnet link as 40 lowercase hex characters, the form torrent clients
+/// report. Magnets may also carry it as 32 base32 characters.
 pub fn magnet_hash(url: &str) -> Option<String> {
     let lower = url.to_ascii_lowercase();
     let start = lower.find("xt=urn:btih:")? + "xt=urn:btih:".len();
     let hash: String = lower[start..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-    (hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit())).then_some(hash)
+    match hash.len() {
+        40 if hash.chars().all(|c| c.is_ascii_hexdigit()) => Some(hash),
+        32 => {
+            let (mut bits, mut count) = (0u64, 0);
+            let mut out = String::with_capacity(40);
+            for c in hash.chars() {
+                let v = match c {
+                    'a'..='z' => c as u64 - 'a' as u64,
+                    '2'..='7' => c as u64 - '2' as u64 + 26,
+                    _ => return None,
+                };
+                bits = (bits << 5) | v;
+                count += 5;
+                while count >= 4 {
+                    count -= 4;
+                    out.push(char::from_digit(((bits >> count) & 0xf) as u32, 16)?);
+                }
+            }
+            Some(out)
+        }
+        _ => None,
+    }
 }
 
 fn base(url: &str, kind: &str) -> String {

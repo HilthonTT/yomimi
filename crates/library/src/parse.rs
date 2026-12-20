@@ -175,7 +175,8 @@ pub fn parse_manga(path: &Path) -> Option<ParsedManga> {
     let mut chapter = chapter;
     if chapter.is_none()
         && volume.is_none()
-        && let Some(c) = MANGA_DASH_NUM.captures(&name).or_else(|| ONLY_NUM.captures(&name)).or_else(|| TRAILING_NUM.captures(&name))
+        && let Some(c) = MANGA_DASH_NUM.captures(&name).or_else(|| ONLY_NUM.captures(&name))
+            .or_else(|| TRAILING_NUM.captures(&name).filter(|c| !YEAR.is_match(&c[1])))
     {
         chapter = c[1].parse().ok();
         cut = Some(c.get(0).unwrap().start());

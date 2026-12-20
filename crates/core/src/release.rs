@@ -235,6 +235,16 @@ pub fn parse_release(title: &str) -> Release {
         matches!(prev, Some(Tok::Word(p)) if matches!(p.as_str(), "season" | "s" | "part" | "cour" | "vol" | "volume"))
     };
     let mut batch = None;
+    // "Season 1-2", "Vol.1-3", "S1-2": several seasons or volumes, so every episode. Kept apart
+    // from "Season 2 - 04", episode 4 of season 2, by the numbers having the same length.
+    let season_range = toks.windows(3).enumerate().any(|(i, w)| match w {
+        [Tok::Num(a), Tok::Range, Tok::Num(b)] => after_season(i) && a.len() == b.len() && a < b,
+        [Tok::Word(s), Tok::Range, Tok::Num(b)] => s
+            .strip_prefix('s')
+            .filter(|a| !a.is_empty() && a.chars().all(|c| c.is_ascii_digit()))
+            .is_some_and(|a| a.len() == b.len() && a < b.as_str()),
+        _ => false,
+    });
     for (i, w) in toks.windows(3).enumerate() {
         if let [Tok::Num(a), Tok::Range, Tok::Num(b)] = w
             && !after_season(i)
@@ -245,6 +255,9 @@ pub fn parse_release(title: &str) -> Release {
         {
             batch = Some((x, y));
         }
+    }
+    if batch.is_none() && season_range {
+        batch = Some((0.0, f64::INFINITY));
     }
     let mut episode = None;
     if batch.is_none() {
@@ -349,6 +362,10 @@ mod tests {
         assert_eq!(parse_release("[Grp] Show - 07v2 [720p]").episode, Some(7.0));
         assert_eq!(parse_release("[Grp] Show - 13.5 [1080p]").episode, Some(13.5));
         assert_eq!(parse_release("Show S02E11 1080p WEB H264").episode, Some(11.0));
+        for pack in ["[G] Show Season 1-2 Batch", "[G] Show Season 1-2 [1080p]", "[G] Show S1-2 [1080p]", "[G] Show Vol.1-3 [BD 1080p]"] {
+            let r = parse_release(pack);
+            assert_eq!((r.episode, r.batch), (None, Some((0.0, f64::INFINITY))), "{pack}");
+        }
         let season = parse_release("[Grp] Oshi no Ko 2 - 05 (BD 1080p).mkv");
         assert_eq!((season.batch, season.episode), (None, Some(5.0)));
         assert_eq!(parse_release("[Grp] Show 1-12 (BD 1080p)").batch, Some((1.0, 12.0)));

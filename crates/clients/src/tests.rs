@@ -145,6 +145,8 @@ async fn transmission_flow() {
 #[test]
 fn magnet_hashes() {
     assert_eq!(magnet_hash(MAGNET).as_deref(), Some("0123456789abcdef0123456789abcdef01234567"));
+    let base32 = "magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=Show";
+    assert_eq!(magnet_hash(base32).as_deref(), Some("0123456789abcdef0123456789abcdef01234567"));
     assert_eq!(magnet_hash("magnet:?xt=urn:btih:SHORT"), None);
     assert_eq!(magnet_hash("https://example.com/a.torrent"), None);
 }

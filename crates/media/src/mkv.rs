@@ -189,6 +189,9 @@ impl<R: Read + Seek> Reader<R> {
         if id != id::EBML {
             bail!("not a Matroska file");
         }
+        if size == UNKNOWN {
+            bail!("unknown-size EBML header");
+        }
         self.skip(size)?;
         let (id, seg_size) = self.header()?;
         if id != id::SEGMENT {
@@ -308,7 +311,8 @@ impl<R: Read + Seek> Reader<R> {
                 return m.skip(size);
             }
             let e = m.pos()? + size;
-            let mut t = RawTrack::default();
+            // FlagDefault is 1 when absent, and muxers usually leave it out for default tracks.
+            let mut t = RawTrack { default: true, ..RawTrack::default() };
             m.children(e, |m, id, size| {
                 match id {
                     id::TRACK_NUMBER => t.number = m.uint(size)?,
