@@ -33,7 +33,7 @@ jobs:
       # Optional: a default Simkl client ID (AUTH V2 app) for Simkl sync.
       YOMIMI_SIMKL_CLIENT_ID: ${{ vars.YOMIMI_SIMKL_CLIENT_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Linux deps
         if: runner.os == 'Linux'
@@ -126,7 +126,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       WINDOWS_SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && '1' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The release notes are made from the commits since the previous tag.
           fetch-depth: 0
