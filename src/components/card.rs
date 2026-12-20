@@ -4,6 +4,7 @@ use yomimi_core::{LibraryEntry, MediaSummary};
 
 use crate::components::icons::Icon;
 use crate::i18n::{t, tf};
+use crate::nav::Nav;
 use crate::util::fmt_num;
 
 /// Cover-first 2:3 poster with the title below the art.
@@ -100,6 +101,9 @@ const SHELF_ARROW: &str = "grid h-7 w-7 place-items-center rounded-full bg-raise
 #[component]
 pub fn Shelf(title: String, children: Children) -> impl IntoView {
     let row = NodeRef::<leptos::html::Div>::new();
+    let nav = expect_context::<Nav>();
+    let path = leptos_router::hooks::use_location().pathname.get_untracked();
+    let key = StoredValue::new((path, title.clone()));
     let can_left = RwSignal::new(false);
     let can_right = RwSignal::new(false);
     let measure = move || {
@@ -112,7 +116,14 @@ pub fn Shelf(title: String, children: Children) -> impl IntoView {
     };
     Effect::new(move |_| {
         if row.get().is_some() {
-            request_animation_frame(measure);
+            request_animation_frame(move || {
+                if let Some(el) = row.try_get_untracked().flatten()
+                    && let Some(left) = key.try_get_value().and_then(|k| nav.row(&k))
+                {
+                    el.set_scroll_left(left);
+                }
+                measure();
+            });
         }
     });
     let resize = window_event_listener(leptos::ev::resize, move |_| measure());
@@ -141,7 +152,12 @@ pub fn Shelf(title: String, children: Children) -> impl IntoView {
                     </div>
                 </Show>
             </div>
-            <div node_ref=row on:scroll=move |_| measure() class="no-scrollbar flex gap-5 overflow-x-auto px-10 pb-2 [&>*]:w-[150px] [&>*]:shrink-0">
+            <div node_ref=row on:scroll=move |_| {
+                measure();
+                if let Some(el) = row.get_untracked() {
+                    nav.remember_row(key.get_value(), el.scroll_left());
+                }
+            } class="no-scrollbar flex gap-5 overflow-x-auto px-10 pb-2 [&>*]:w-[150px] [&>*]:shrink-0">
                 {children()}
             </div>
         </section>

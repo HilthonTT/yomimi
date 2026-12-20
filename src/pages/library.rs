@@ -6,13 +6,36 @@ use crate::components::card::EntryGrid;
 use crate::components::ui::{Empty, ErrorBox, PageHeader, SkeletonGrid, Tabs};
 use crate::i18n::{status_key, t, tf};
 use crate::ipc;
+use crate::nav::Nav;
+
+/// What the Library page shows. Lives as long as the app, so going back finds it as it was.
+#[derive(Clone, Copy)]
+pub struct LibraryFilters {
+    kind: RwSignal<Option<MediaKind>>,
+    status: RwSignal<Option<ListStatus>>,
+    custom: RwSignal<Option<String>>,
+}
+
+impl LibraryFilters {
+    pub fn new() -> Self {
+        Self { kind: RwSignal::new(None), status: RwSignal::new(None), custom: RwSignal::new(None) }
+    }
+
+    fn reset(&self) {
+        self.kind.set(None);
+        self.status.set(None);
+        self.custom.set(None);
+    }
+}
 
 #[component]
 pub fn Library() -> impl IntoView {
     let version = expect_context::<LibraryVersion>().0;
-    let kind = RwSignal::new(None::<MediaKind>);
-    let status = RwSignal::new(None);
-    let custom = RwSignal::new(None::<String>);
+    let filters = expect_context::<LibraryFilters>();
+    if !expect_context::<Nav>().returning("/library") {
+        filters.reset();
+    }
+    let LibraryFilters { kind, status, custom } = filters;
     let data = LocalResource::new(move || {
         version.track();
         ipc::get_library(kind.get())
@@ -52,13 +75,15 @@ pub fn Library() -> impl IntoView {
                             status.set(None);
                         }
                         let mut named: Vec<(String, Vec<i64>)> = Vec::new();
-                        for l in lists.get().and_then(|r| r.ok()).unwrap_or_default() {
+                        let loaded = lists.get().and_then(|r| r.ok());
+                        let lists_known = loaded.is_some();
+                        for l in loaded.unwrap_or_default() {
                             match named.iter_mut().find(|(n, _)| *n == l.name) {
                                 Some((_, ids)) => ids.extend(l.media_ids),
                                 None => named.push((l.name, l.media_ids)),
                             }
                         }
-                        if custom.get_untracked().is_some_and(|c| !named.iter().any(|(n, _)| *n == c)) {
+                        if lists_known && custom.get_untracked().is_some_and(|c| !named.iter().any(|(n, _)| *n == c)) {
                             custom.set(None);
                         }
                         let in_list = custom.get().and_then(|c| named.iter().find(|(n, _)| *n == c).map(|(_, ids)| ids.clone()));

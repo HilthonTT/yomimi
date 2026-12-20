@@ -8,14 +8,66 @@ use crate::components::icons::Icon;
 use crate::components::ui::{BTN, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs};
 use crate::i18n::{t, tf};
 use crate::ipc;
+use crate::nav::Nav;
+
+/// What a browse page shows. Lives as long as the app, so going back finds it as it was.
+#[derive(Clone, Copy)]
+struct BrowseState {
+    mode: RwSignal<BrowseKind>,
+    query: RwSignal<String>,
+    debounced: RwSignal<String>,
+    items: RwSignal<Vec<MediaSummary>>,
+    page: RwSignal<u32>,
+}
+
+impl BrowseState {
+    fn new() -> Self {
+        Self {
+            mode: RwSignal::new(BrowseKind::Trending),
+            query: RwSignal::new(String::new()),
+            debounced: RwSignal::new(String::new()),
+            items: RwSignal::new(vec![]),
+            page: RwSignal::new(1),
+        }
+    }
+
+    fn reset(&self) {
+        self.mode.set(BrowseKind::Trending);
+        self.query.set(String::new());
+        self.debounced.set(String::new());
+        self.items.set(vec![]);
+        self.page.set(1);
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct BrowseStates {
+    anime: BrowseState,
+    manga: BrowseState,
+}
+
+impl BrowseStates {
+    pub fn new() -> Self {
+        Self { anime: BrowseState::new(), manga: BrowseState::new() }
+    }
+}
 
 #[component]
 pub fn Browse(kind: MediaKind) -> impl IntoView {
-    let mode = RwSignal::new(BrowseKind::Trending);
-    let query = RwSignal::new(String::new());
-    let debounced = RwSignal::new(String::new());
-    let items = RwSignal::new(Vec::<MediaSummary>::new());
-    let page = RwSignal::new(1u32);
+    let states = expect_context::<BrowseStates>();
+    let (state, path) = match kind {
+        MediaKind::Anime => (states.anime, "/anime"),
+        MediaKind::Manga => (states.manga, "/manga"),
+    };
+    let BrowseState { mode, query, debounced, items, page } = state;
+    let mut restored = false;
+    if expect_context::<Nav>().returning(path) {
+        let typed = query.get_untracked();
+        restored = typed == debounced.get_untracked() && !items.with_untracked(|i| i.is_empty());
+        debounced.set(typed);
+    } else {
+        state.reset();
+    }
     let loading = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let seq = StoredValue::new(0u32);
@@ -25,11 +77,10 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         seq.set_value(n);
         let q = debounced.get_untracked();
         let m = mode.get_untracked();
+        let p = if reset { 1 } else { page.get_untracked() + 1 };
         if reset {
-            page.set(1);
             items.set(vec![]);
         }
-        let p = page.get_untracked();
         loading.set(true);
         error.set(None);
         leptos::task::spawn_local(async move {
@@ -39,27 +90,27 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
             }
             loading.set(false);
             match r {
-                Ok(v) => items.update(|all| {
-                    for item in v {
-                        if !all.iter().any(|x| x.id == item.id) {
-                            all.push(item);
+                Ok(v) => {
+                    page.set(p);
+                    items.update(|all| {
+                        for item in v {
+                            if !all.iter().any(|x| x.id == item.id) {
+                                all.push(item);
+                            }
                         }
-                    }
-                }),
-                Err(e) => {
-                    if p > 1 {
-                        page.set(p - 1);
-                    }
-                    error.set(Some(e));
+                    });
                 }
+                Err(e) => error.set(Some(e)),
             }
         });
     };
 
-    Effect::new(move |_| {
+    Effect::new(move |previous: Option<()>| {
         mode.track();
         debounced.track();
-        load(true);
+        if previous.is_some() || !restored {
+            load(true);
+        }
     });
 
     let title = if kind == MediaKind::Anime { t("nav.anime") } else { t("nav.manga") };
@@ -108,10 +159,7 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
                 <Show when=move || debounced.get().trim().is_empty() && !items.get().is_empty()>
                     {move || error.get().map(|e| view! { <p class="mt-8 text-center text-sm text-danger">{tf("browse.more_failed", &[&e])}</p> })}
                     <div class="mt-10 flex justify-center">
-                        <button class=BTN disabled=move || loading.get() on:click=move |_| {
-                            page.update(|p| *p += 1);
-                            load(false);
-                        }>
+                        <button class=BTN disabled=move || loading.get() on:click=move |_| load(false)>
                             <Show when=move || loading.get() fallback=|| t("browse.more")><Spinner class="h-4 w-4"/></Show>
                         </button>
                     </div>

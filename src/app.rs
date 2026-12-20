@@ -8,7 +8,8 @@ use crate::components::palette::Palette;
 use crate::components::rail::Rail;
 use crate::components::toasts::{Toasts, ToastHost};
 use crate::components::updates::{UpdateNotice, Updates, WhatsNew};
-use crate::pages::{browse::Browse, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::Library, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History, stats::Stats};
+use crate::pages::{browse::{Browse, BrowseStates}, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::{Library, LibraryFilters}, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History, stats::Stats};
+use crate::nav::{Nav, ScrollMemory};
 use crate::{i18n, ipc};
 
 /// Bumped whenever the backend says the library changed, so views refetch.
@@ -152,6 +153,9 @@ pub fn refresh_auth() {
 #[component]
 pub fn App() -> impl IntoView {
     let lang = i18n::provide();
+    let nav = Nav::provide();
+    provide_context(BrowseStates::new());
+    provide_context(LibraryFilters::new());
     let toasts = Toasts::provide();
     let updates = Updates::provide();
     let library = LibraryVersion(RwSignal::new(0));
@@ -265,7 +269,7 @@ pub fn App() -> impl IntoView {
                 <Show when=move || !immersive.0.get()>
                     <Rail/>
                 </Show>
-                <main class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden" id="main">
+                <main class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden" id="main" on:scroll=move |_| nav.remember()>
                     <Show when=move || ready.get() fallback=|| view! { <div class="h-full"></div> }>
                         <Routes fallback=|| view! { <p class="p-10 text-muted">{i18n::t("app.not_found")}</p> }>
                             <Route path=path!("/") view=Home/>
@@ -285,7 +289,7 @@ pub fn App() -> impl IntoView {
                         </Routes>
                     </Show>
                 </main>
-                <ScrollReset/>
+                <ScrollMemory/>
                 <Palette/>
                 <PartyJoin/>
                 <UpdateNotice/>
@@ -294,18 +298,4 @@ pub fn App() -> impl IntoView {
             </div>
         </Router>
     }
-}
-
-#[component]
-fn ScrollReset() -> impl IntoView {
-    let location = leptos_router::hooks::use_location();
-    Effect::new(move |previous: Option<String>| {
-        let path = location.pathname.get();
-        if previous.is_some_and(|p| p != path)
-            && let Some(main) = document().get_element_by_id("main")
-        {
-            main.set_scroll_top(0);
-        }
-        path
-    });
 }
