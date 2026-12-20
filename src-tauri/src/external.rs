@@ -193,6 +193,7 @@ pub async fn start(
         s.playlist = playlist;
         return Ok(s);
     };
+    input.check()?;
     stop(&state);
     let (url, headers) = target(&state, &input);
     let cfg = &settings.external_player;

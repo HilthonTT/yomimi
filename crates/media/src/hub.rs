@@ -28,6 +28,30 @@ pub enum Input {
     File(PathBuf),
 }
 
+impl Input {
+    /// Refuses inputs that ffmpeg or an external player would read as something other than
+    /// a video: links that aren't http or https (`file:`, `concat:`…), and relative paths or
+    /// anything starting with `-`, which a player could take as one of its options.
+    pub fn check(&self) -> anyhow::Result<()> {
+        match self {
+            Input::Torrent { .. } => Ok(()),
+            Input::Url { url, .. } => {
+                let parsed = url::Url::parse(url).map_err(|e| anyhow::anyhow!("This isn't a valid video link ({e})."))?;
+                anyhow::ensure!(
+                    matches!(parsed.scheme(), "http" | "https") && !url.starts_with('-'),
+                    "yomimi only plays http and https video links, not {}: links.",
+                    parsed.scheme()
+                );
+                Ok(())
+            }
+            Input::File(p) => {
+                anyhow::ensure!(p.is_absolute(), "yomimi can't play {}: the path isn't absolute.", p.display());
+                Ok(())
+            }
+        }
+    }
+}
+
 pub struct PlaySession {
     pub info: PlaybackSession,
     input: Input,
@@ -112,6 +136,7 @@ impl MediaHub {
         episode: Option<f64>,
         resume_at: Option<f64>,
     ) -> anyhow::Result<PlaybackSession> {
+        input.check()?;
         let (url, headers) = self.input_url(&input);
         let probe: ProbeInfo = transcode::probe(&self.tools.ffprobe, &url, &headers).await?;
         if probe.video_codec.is_none() {
@@ -294,5 +319,28 @@ impl MediaHub {
             s.subs.push_event(track_id, i.to_string(), line);
         }
         Ok(info)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Input;
+
+    fn url(u: &str) -> Input {
+        Input::Url { url: u.into(), headers: Default::default() }
+    }
+
+    #[test]
+    fn only_plays_safe_inputs() {
+        assert!(url("https://cdn.example.com/a.mkv").check().is_ok());
+        assert!(url("http://127.0.0.1:1234/raw/0/1").check().is_ok());
+        for bad in ["file:///etc/passwd", "concat:a.mkv|b.mkv", "--sout=#file{dst=x}", "/play", "javascript:x", "subfile:,start,0,end,1,:/x"] {
+            assert!(url(bad).check().is_err(), "{bad}");
+        }
+        let abs = std::env::temp_dir().join("a.mkv");
+        assert!(Input::File(abs).check().is_ok());
+        assert!(Input::File("-x.mkv".into()).check().is_err());
+        assert!(Input::File("relative/a.mkv".into()).check().is_err());
+        assert!(Input::Torrent { id: 0, file: 0 }.check().is_ok());
     }
 }

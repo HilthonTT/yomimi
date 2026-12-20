@@ -112,7 +112,7 @@ python3 scripts/demo-source/serve.py
 
 Keep it running, then install `demo-manga.lua` and/or `demo-anime.lua` from Settings → Extensions → From file.
 
-Extensions can only reach public internet addresses, not this computer or other devices on your network. To let them reach the test server, start yomimi with `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1` set, for example `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev`.
+Extensions can only reach public internet addresses, not this computer or other devices on your network. The same goes for the page and stream links they return: they must be `http` or `https` links to public addresses (or `magnet` links for `kind = "magnet"`). Pages with other links make the chapter fail, and other streams are left out. To let them reach the test server, start yomimi with `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1` set, for example `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev`.
 
 - **Manga:** any manga lists four test chapters. Chapter 2 has a two-page spread; chapter 4 uses tall pages for long-strip mode.
 - **Anime:** any episode offers one direct stream. Each episode has two silent audio tracks and two subtitle tracks (English and Signs), and takes a few seconds to generate the first time.

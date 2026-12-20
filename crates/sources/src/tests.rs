@@ -239,3 +239,35 @@ async fn guarded_extensions_cannot_reach_this_computer() {
         assert!(err.contains("can't connect to this computer"), "{target}: {err}");
     }
 }
+
+#[tokio::test]
+async fn links_from_extensions_are_checked() {
+    let src = r#"return { id = "links", kind = "anime", version = "1",
+      episode = function(q) return {
+        { title = "ok", url = "https://1.1.1.1/a.mkv", kind = "direct" },
+        { title = "magnet", url = "magnet:?xt=urn:btih:abc", kind = "magnet" },
+        { title = "local", url = "http://127.0.0.1:8080/api", kind = "direct" },
+        { title = "localhost", url = "http://localhost/x", kind = "torrent" },
+        { title = "file", url = "file:///etc/passwd", kind = "direct" },
+        { title = "fake magnet", url = "magnet:?xt=urn:btih:abc", kind = "direct" },
+        { title = "option", url = "--sout=x", kind = "direct" },
+      } end }"#;
+    let q = EpisodeQuery { anilist_id: 1, titles: vec!["x".into()], episode: 1.0, ..Default::default() };
+
+    let guarded = Http::guarded(reqwest::Client::builder(), None).unwrap();
+    let e = LuaExtension::from_source(src, "t.lua".into(), guarded.clone()).unwrap();
+    let titles: Vec<String> = AnimeSource::episode(&e, &q).await.unwrap().into_iter().map(|c| c.title).collect();
+    assert_eq!(titles, ["ok", "magnet"]);
+
+    // Unguarded (local development) still allows local addresses, but never other schemes.
+    let e = ext(src).unwrap();
+    let titles: Vec<String> = AnimeSource::episode(&e, &q).await.unwrap().into_iter().map(|c| c.title).collect();
+    assert_eq!(titles, ["ok", "magnet", "local", "localhost"]);
+
+    let pages = r#"return { id = "pages", kind = "manga", version = "1",
+      search = function() return {} end, chapters = function() return {} end,
+      pages = function() return { "https://1.1.1.1/1.jpg", "http://192.168.1.1/2.jpg" } end }"#;
+    let e = LuaExtension::from_source(pages, "t.lua".into(), guarded).unwrap();
+    let err = e.pages("c").await.unwrap_err().to_string();
+    assert!(err.contains("won't open"), "{err}");
+}

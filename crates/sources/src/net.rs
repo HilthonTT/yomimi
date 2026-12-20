@@ -5,6 +5,7 @@
 //! address a host name resolves to is checked, so a public name that points at a private address
 //! is refused too, and every redirect is checked again.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -15,6 +16,7 @@ use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 pub struct Http {
     pub(crate) client: reqwest::Client,
     pub(crate) allow_private: bool,
+    resolver: Option<Arc<dyn Resolve>>,
 }
 
 impl Http {
@@ -22,7 +24,7 @@ impl Http {
     /// `resolver` is the resolver to check, or `None` for the system one.
     pub fn guarded(builder: reqwest::ClientBuilder, resolver: Option<Arc<dyn Resolve>>) -> reqwest::Result<Self> {
         let client = builder
-            .dns_resolver(Arc::new(PublicOnly { inner: resolver }))
+            .dns_resolver(Arc::new(PublicOnly { inner: resolver.clone() }))
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 10 {
                     attempt.error("too many redirects")
@@ -33,16 +35,41 @@ impl Http {
                 }
             }))
             .build()?;
-        Ok(Self { client, allow_private: false })
+        Ok(Self { client, allow_private: false, resolver })
     }
 
     /// A client that can reach any address. Only for tests and local extension development.
     pub fn unguarded(client: reqwest::Client) -> Self {
-        Self { client, allow_private: true }
+        Self { client, allow_private: true, resolver: None }
     }
 
     pub(crate) fn check(&self, url: &url::Url) -> Result<(), String> {
         if self.allow_private { Ok(()) } else { check_url(url) }
+    }
+
+    /// Checks a link an extension hands back (a page image, a stream), which yomimi or a
+    /// player fetches later with other clients. Only http and https are allowed (and magnet
+    /// links when `magnet` is set), and, unless private addresses are allowed, the host must
+    /// resolve to public addresses. `seen` caches answers per host for one batch of links.
+    pub(crate) async fn check_link(&self, link: &str, magnet: bool, seen: &mut HashMap<String, Result<(), String>>) -> Result<(), String> {
+        let url = url::Url::parse(link).map_err(|e| format!("not a valid link ({e})"))?;
+        match url.scheme() {
+            "http" | "https" => {}
+            "magnet" if magnet => return Ok(()),
+            other => return Err(format!("links starting with {other}: aren't allowed")),
+        }
+        if self.allow_private {
+            return Ok(());
+        }
+        check_url(&url)?;
+        let Some(url::Host::Domain(host)) = url.host() else { return Ok(()) };
+        if let Some(known) = seen.get(host) {
+            return known.clone();
+        }
+        let name: Name = host.parse().map_err(|_| format!("not a valid host name ({host})"))?;
+        let res = PublicOnly { inner: self.resolver.clone() }.resolve(name).await.map(|_| ()).map_err(|e| e.to_string());
+        seen.insert(host.to_string(), res.clone());
+        res
     }
 }
 

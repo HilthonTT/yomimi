@@ -4,7 +4,7 @@ mod helpers;
 pub mod net;
 mod registry;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,7 +14,7 @@ use anyhow::{Context, anyhow, bail};
 use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value, ffi};
 use serde::de::DeserializeOwned;
 use yomimi_core::{
-    AnimeSource, Chapter, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate,
+    AnimeSource, Chapter, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate, StreamKind,
 };
 
 pub use net::Http;
@@ -60,6 +60,7 @@ pub struct LuaExtension {
     module: Table,
     lock: tokio::sync::Mutex<()>,
     deadline: Box<AtomicU64>,
+    http: Http,
 }
 
 impl LuaExtension {
@@ -87,7 +88,7 @@ impl LuaExtension {
         for name in ["dofile", "loadfile", "load", "require", "collectgarbage"] {
             globals.raw_set(name, Value::Nil)?;
         }
-        helpers::install(&lua, http)?;
+        helpers::install(&lua, http.clone())?;
 
         let chunk_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let module: Table = lua
@@ -141,6 +142,7 @@ impl LuaExtension {
             module,
             lock: tokio::sync::Mutex::new(()),
             deadline,
+            http,
         })
     }
 
@@ -234,19 +236,22 @@ impl MangaSource for LuaExtension {
 
     async fn pages(&self, chapter_id: &str) -> anyhow::Result<Vec<PageUrl>> {
         let raw: Vec<RawPage> = self.call("pages", chapter_id.to_string()).await?;
-        Ok(raw
-            .into_iter()
-            .map(|p| {
-                let mut page = match p {
-                    RawPage::Url(url) => PageUrl { url, headers: BTreeMap::new() },
-                    RawPage::Full(p) => p,
-                };
-                for (k, v) in &self.headers {
-                    page.headers.entry(k.clone()).or_insert_with(|| v.clone());
-                }
-                page
-            })
-            .collect())
+        let mut seen = HashMap::new();
+        let mut pages = Vec::with_capacity(raw.len());
+        for p in raw {
+            let mut page = match p {
+                RawPage::Url(url) => PageUrl { url, headers: BTreeMap::new() },
+                RawPage::Full(p) => p,
+            };
+            if let Err(e) = self.http.check_link(&page.url, false, &mut seen).await {
+                bail!("The \"{}\" extension gave a page link yomimi won't open: {e}.", self.name);
+            }
+            for (k, v) in &self.headers {
+                page.headers.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+            pages.push(page);
+        }
+        Ok(pages)
     }
 }
 
@@ -258,7 +263,15 @@ impl AnimeSource for LuaExtension {
 
     async fn episode(&self, query: &EpisodeQuery) -> anyhow::Result<Vec<StreamCandidate>> {
         let arg = self.lua.to_value(query)?;
-        let mut out: Vec<StreamCandidate> = self.call("episode", arg).await?;
+        let found: Vec<StreamCandidate> = self.call("episode", arg).await?;
+        let mut seen = HashMap::new();
+        let mut out = Vec::with_capacity(found.len());
+        for c in found {
+            match self.http.check_link(&c.url, c.kind == StreamKind::Magnet, &mut seen).await {
+                Ok(()) => out.push(c),
+                Err(e) => tracing::warn!("{}: skipping stream {:?}: {e}", self.id, c.title),
+            }
+        }
         for c in &mut out {
             for (k, v) in &self.headers {
                 c.headers.entry(k.clone()).or_insert_with(|| v.clone());
