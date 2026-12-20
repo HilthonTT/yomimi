@@ -2,7 +2,8 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use yomimi_core::{LibraryEntry, MediaSummary};
 
-use crate::i18n::tf;
+use crate::components::icons::Icon;
+use crate::i18n::{t, tf};
 use crate::util::fmt_num;
 
 /// Cover-first 2:3 poster with the title below the art.
@@ -93,13 +94,54 @@ pub fn EntryGrid(items: Vec<LibraryEntry>) -> impl IntoView {
     }
 }
 
-/// A horizontally scrolling row of cards.
+const SHELF_ARROW: &str = "grid h-7 w-7 place-items-center rounded-full bg-raised text-muted transition-colors duration-150 hover:bg-hover hover:text-text disabled:pointer-events-none disabled:opacity-40";
+
+/// A horizontally scrolling row of cards, with arrows for people without a horizontal wheel.
 #[component]
 pub fn Shelf(title: String, children: Children) -> impl IntoView {
+    let row = NodeRef::<leptos::html::Div>::new();
+    let can_left = RwSignal::new(false);
+    let can_right = RwSignal::new(false);
+    let measure = move || {
+        let Some(el) = row.try_get_untracked().flatten() else { return };
+        let left = el.scroll_left();
+        // Fractional display scaling can leave the end a pixel short.
+        let room = el.scroll_width() - el.client_width() - left;
+        can_left.maybe_update(|v| std::mem::replace(v, left > 1) != (left > 1));
+        can_right.maybe_update(|v| std::mem::replace(v, room > 1) != (room > 1));
+    };
+    Effect::new(move |_| {
+        if row.get().is_some() {
+            request_animation_frame(measure);
+        }
+    });
+    let resize = window_event_listener(leptos::ev::resize, move |_| measure());
+    on_cleanup(move || resize.remove());
+
+    let scroll = move |direction: f64| {
+        let Some(el) = row.get_untracked() else { return };
+        let opts = web_sys::ScrollToOptions::new();
+        opts.set_left(direction * f64::from(el.client_width()) * 0.8);
+        opts.set_behavior(web_sys::ScrollBehavior::Smooth);
+        el.scroll_by_with_scroll_to_options(&opts);
+    };
+
     view! {
         <section class="mb-10">
-            <h2 class="mb-4 px-10 text-lg font-semibold tracking-tight">{title}</h2>
-            <div class="no-scrollbar flex gap-5 overflow-x-auto px-10 pb-2 [&>*]:w-[150px] [&>*]:shrink-0">
+            <div class="mb-4 flex items-center justify-between gap-4 px-10">
+                <h2 class="text-lg font-semibold tracking-tight">{title}</h2>
+                <Show when=move || can_left.get() || can_right.get()>
+                    <div class="flex shrink-0 gap-2">
+                        <button class=SHELF_ARROW title=t("shelf.left") aria-label=t("shelf.left") disabled=move || !can_left.get() on:click=move |_| scroll(-1.0)>
+                            <Icon name="left" class="h-4 w-4"/>
+                        </button>
+                        <button class=SHELF_ARROW title=t("shelf.right") aria-label=t("shelf.right") disabled=move || !can_right.get() on:click=move |_| scroll(1.0)>
+                            <Icon name="right" class="h-4 w-4"/>
+                        </button>
+                    </div>
+                </Show>
+            </div>
+            <div node_ref=row on:scroll=move |_| measure() class="no-scrollbar flex gap-5 overflow-x-auto px-10 pb-2 [&>*]:w-[150px] [&>*]:shrink-0">
                 {children()}
             </div>
         </section>
