@@ -168,6 +168,9 @@ pub struct Viewer {
     pub avatar: Option<String>,
 }
 
+/// Titles per page of a browse list or search. A shorter page is the last one.
+pub const MEDIA_PAGE_SIZE: usize = 30;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Browse {

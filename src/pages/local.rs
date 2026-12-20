@@ -331,7 +331,7 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
         search_seq.update_value(|n| *n += 1);
         let n = search_seq.get_value();
         leptos::task::spawn_local(async move {
-            let found = ipc::search_media(kind, &q).await;
+            let found = ipc::search_media(kind, &q, 1).await;
             if search_seq.get_value() == n {
                 results.set(Some(found));
             }

@@ -23,9 +23,9 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "search_media" => {
             #[derive(Deserialize)]
-            struct A { kind: MediaKind, query: String }
-            let A { kind, query } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::anime::search_media(app.state(), kind, query).await)
+            struct A { kind: MediaKind, query: String, page: Option<u32> }
+            let A { kind, query, page } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::anime::search_media(app.state(), kind, query, page).await)
         }
         "media_details" => {
             #[derive(Deserialize)]

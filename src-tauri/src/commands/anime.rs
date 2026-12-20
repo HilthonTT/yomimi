@@ -65,10 +65,10 @@ pub async fn browse(state: State<'_, AppState>, kind: MediaKind, browse: Browse,
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn search_media(state: State<'_, AppState>, kind: MediaKind, query: String) -> Result<Vec<MediaSummary>> {
+pub async fn search_media(state: State<'_, AppState>, kind: MediaKind, query: String, page: Option<u32>) -> Result<Vec<MediaSummary>> {
     ensure_online(&state).await?;
     let adult = state.settings().await.show_adult;
-    Ok(state.anilist.search(&query, kind, adult).await?)
+    Ok(state.anilist.search(&query, kind, adult, page.unwrap_or(1)).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

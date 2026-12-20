@@ -466,7 +466,7 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
         }
         searching.set(true);
         leptos::task::spawn_local(async move {
-            match ipc::search_media(MediaKind::Anime, &q).await {
+            match ipc::search_media(MediaKind::Anime, &q, 1).await {
                 Ok(r) => results.set(Some(r)),
                 Err(e) => toast.error(e),
             }

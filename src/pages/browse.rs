@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use leptos::prelude::*;
-use yomimi_core::{Browse as BrowseKind, MediaKind, MediaSummary};
+use yomimi_core::{Browse as BrowseKind, MEDIA_PAGE_SIZE, MediaKind, MediaSummary};
 
 use crate::components::card::MediaGrid;
 use crate::components::icons::Icon;
@@ -18,6 +18,8 @@ struct BrowseState {
     debounced: RwSignal<String>,
     items: RwSignal<Vec<MediaSummary>>,
     page: RwSignal<u32>,
+    /// Whether there may be another page.
+    more: RwSignal<bool>,
 }
 
 impl BrowseState {
@@ -28,6 +30,7 @@ impl BrowseState {
             debounced: RwSignal::new(String::new()),
             items: RwSignal::new(vec![]),
             page: RwSignal::new(1),
+            more: RwSignal::new(false),
         }
     }
 
@@ -37,6 +40,7 @@ impl BrowseState {
         self.debounced.set(String::new());
         self.items.set(vec![]);
         self.page.set(1);
+        self.more.set(false);
     }
 }
 
@@ -59,7 +63,7 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         MediaKind::Anime => (states.anime, "/anime"),
         MediaKind::Manga => (states.manga, "/manga"),
     };
-    let BrowseState { mode, query, debounced, items, page } = state;
+    let BrowseState { mode, query, debounced, items, page, more } = state;
     let mut restored = false;
     if expect_context::<Nav>().returning(path) {
         let typed = query.get_untracked();
@@ -84,7 +88,7 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         loading.set(true);
         error.set(None);
         leptos::task::spawn_local(async move {
-            let r = if q.trim().is_empty() { ipc::browse(kind, m, p).await } else { ipc::search_media(kind, &q).await };
+            let r = if q.trim().is_empty() { ipc::browse(kind, m, p).await } else { ipc::search_media(kind, &q, p).await };
             if seq.try_get_value() != Some(n) {
                 return;
             }
@@ -92,6 +96,7 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
             match r {
                 Ok(v) => {
                     page.set(p);
+                    more.set(v.len() >= MEDIA_PAGE_SIZE);
                     items.update(|all| {
                         for item in v {
                             if !all.iter().any(|x| x.id == item.id) {
@@ -156,7 +161,7 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
                     }
                     view! { <MediaGrid items=items.get()/> }.into_any()
                 }}
-                <Show when=move || debounced.get().trim().is_empty() && !items.get().is_empty()>
+                <Show when=move || more.get() && !items.get().is_empty()>
                     {move || error.get().map(|e| view! { <p class="mt-8 text-center text-sm text-danger">{tf("browse.more_failed", &[&e])}</p> })}
                     <div class="mt-10 flex justify-center">
                         <button class=BTN disabled=move || loading.get() on:click=move |_| load(false)>

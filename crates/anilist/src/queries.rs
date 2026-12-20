@@ -12,8 +12,8 @@ fn with_fields(q: &str) -> String {
 
 pub static SEARCH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     with_fields(
-        "query ($q: String, $type: MediaType, $adult: Boolean) {
-          Page(perPage: 30) {
+        "query ($q: String, $type: MediaType, $adult: Boolean, $page: Int, $perPage: Int) {
+          Page(page: $page, perPage: $perPage) {
             media(search: $q, type: $type, sort: SEARCH_MATCH, isAdult: $adult) { {FIELDS} }
           }
         }"
@@ -22,8 +22,8 @@ pub static SEARCH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
 
 pub static BROWSE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     with_fields(
-        "query ($type: MediaType, $sort: [MediaSort], $page: Int, $season: MediaSeason, $year: Int) {
-          Page(page: $page, perPage: 30) {
+        "query ($type: MediaType, $sort: [MediaSort], $page: Int, $perPage: Int, $season: MediaSeason, $year: Int) {
+          Page(page: $page, perPage: $perPage) {
             media(type: $type, sort: $sort, season: $season, seasonYear: $year, isAdult: false) { {FIELDS} }
           }
         }"

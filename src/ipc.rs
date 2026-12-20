@@ -133,8 +133,8 @@ pub async fn browse(kind: MediaKind, browse: Browse, page: u32) -> Result<Vec<Me
     call("browse", &json!({ "kind": kind, "browse": browse, "page": page })).await
 }
 
-pub async fn search_media(kind: MediaKind, query: &str) -> Result<Vec<MediaSummary>, String> {
-    call("search_media", &json!({ "kind": kind, "query": query })).await
+pub async fn search_media(kind: MediaKind, query: &str, page: u32) -> Result<Vec<MediaSummary>, String> {
+    call("search_media", &json!({ "kind": kind, "query": query, "page": page })).await
 }
 
 pub async fn media_details(id: i64) -> Result<MediaDetails, String> {

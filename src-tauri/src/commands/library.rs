@@ -72,8 +72,8 @@ pub async fn palette_search(state: State<'_, AppState>, query: String) -> Result
     }
     let adult = state.settings().await.show_adult;
     let (a, m) = tokio::join!(
-        state.anilist.search(&query, MediaKind::Anime, adult),
-        state.anilist.search(&query, MediaKind::Manga, adult)
+        state.anilist.search(&query, MediaKind::Anime, adult, 1),
+        state.anilist.search(&query, MediaKind::Manga, adult, 1)
     );
     let error = a.as_ref().err().or(m.as_ref().err()).map(|e| format!("{e:#}"));
     Ok(PaletteResults {

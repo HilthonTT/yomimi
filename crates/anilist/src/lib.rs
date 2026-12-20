@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
-use yomimi_core::{AiringEpisode, AiringStatus, Browse, CustomList, LibraryEntry, ListStatus, MediaDetails, MediaKind, MediaSummary, Viewer};
+use yomimi_core::{AiringEpisode, AiringStatus, Browse, CustomList, LibraryEntry, ListStatus, MEDIA_PAGE_SIZE, MediaDetails, MediaKind, MediaSummary, Viewer};
 
 pub use model::{RawMedia, to_details, to_summary};
 
@@ -91,8 +91,8 @@ impl AniList {
         }
     }
 
-    pub async fn search(&self, q: &str, kind: MediaKind, adult: bool) -> anyhow::Result<Vec<MediaSummary>> {
-        let vars = json!({ "q": q, "type": kind.anilist_type(), "adult": if adult { Value::Null } else { Value::Bool(false) } });
+    pub async fn search(&self, q: &str, kind: MediaKind, adult: bool, page: u32) -> anyhow::Result<Vec<MediaSummary>> {
+        let vars = json!({ "q": q, "type": kind.anilist_type(), "adult": if adult { Value::Null } else { Value::Bool(false) }, "page": page.max(1), "perPage": MEDIA_PAGE_SIZE });
         let data = self.gql(&queries::SEARCH, vars, None).await?;
         model::media_list(&data["Page"]["media"])
     }
@@ -104,7 +104,7 @@ impl AniList {
             Browse::TopRated => ("SCORE_DESC", None),
             Browse::Season => ("POPULARITY_DESC", Some(current_season())),
         };
-        let mut vars = json!({ "type": kind.anilist_type(), "sort": [sort], "page": page.max(1) });
+        let mut vars = json!({ "type": kind.anilist_type(), "sort": [sort], "page": page.max(1), "perPage": MEDIA_PAGE_SIZE });
         if let (Some((season, year)), MediaKind::Anime) = (season, kind) {
             vars["season"] = json!(season);
             vars["year"] = json!(year);
@@ -317,7 +317,7 @@ mod live {
     #[ignore]
     async fn search_browse_details() {
         let a = AniList::new(reqwest::Client::new());
-        let r = a.search("frieren", MediaKind::Anime, false).await.unwrap();
+        let r = a.search("frieren", MediaKind::Anime, false, 1).await.unwrap();
         assert!(!r.is_empty());
         let b = a.browse(MediaKind::Manga, Browse::Trending, 1).await.unwrap();
         assert!(!b.is_empty());

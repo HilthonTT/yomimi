@@ -90,7 +90,7 @@ async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSum
                 Some(n) if *n > 1 => format!("{title} season {n}"),
                 _ => title.clone(),
             };
-            let mut results = match state.anilist.search(&query, kind, settings.show_adult).await {
+            let mut results = match state.anilist.search(&query, kind, settings.show_adult, 1).await {
                 Ok(r) => r,
                 Err(e) => {
                     tracing::warn!("matching {title} failed: {e:#}");
@@ -101,7 +101,7 @@ async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSum
             };
             failures = 0;
             if results.is_empty() && query != *title {
-                results = state.anilist.search(title, kind, settings.show_adult).await.unwrap_or_default();
+                results = state.anilist.search(title, kind, settings.show_adult, 1).await.unwrap_or_default();
             }
             if let Some((id, _)) = best_match(title, *season, &results, &[])
                 && let Some(m) = results.iter().find(|m| m.id == id)
