@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde::Deserialize;
 use tauri::{AppHandle, State};
@@ -19,10 +20,48 @@ async fn ensure_online(state: &AppState) -> Result<()> {
     Ok(())
 }
 
+/// How long a browse list is shown without asking AniList again.
+const BROWSE_FRESH_SECS: i64 = 15 * 60;
+const BROWSE_REFRESH_WAIT: Duration = Duration::from_secs(8);
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn browse(state: State<'_, AppState>, kind: MediaKind, browse: Browse, page: Option<u32>) -> Result<Vec<MediaSummary>> {
-    ensure_online(&state).await?;
-    Ok(state.anilist.browse(kind, browse, page.unwrap_or(1)).await?)
+    let page = page.unwrap_or(1).max(1);
+    let mut key = format!("{}/{browse:?}/{page}", kind.as_str());
+    if browse == Browse::Season {
+        let (season, year) = yomimi_anilist::current_season();
+        key = format!("{key}/{season}{year}");
+    }
+    let cached = state.store.cached_browse(&key).await?;
+    if let Some((items, fetched_at)) = &cached
+        && (0..BROWSE_FRESH_SECS).contains(&(yomimi_store::now() - fetched_at))
+    {
+        return Ok(items.clone());
+    }
+    let Some((old, _)) = cached else {
+        ensure_online(&state).await?;
+        let items = state.anilist.browse(kind, browse, page).await?;
+        state.store.cache_browse(&key, &items).await?;
+        return Ok(items);
+    };
+    if state.settings().await.offline_mode {
+        return Ok(old);
+    }
+    // With an older list at hand, a slow or failing AniList isn't worth waiting for.
+    match tokio::time::timeout(BROWSE_REFRESH_WAIT, state.anilist.browse(kind, browse, page)).await {
+        Ok(Ok(items)) => {
+            state.store.cache_browse(&key, &items).await?;
+            Ok(items)
+        }
+        Ok(Err(e)) => {
+            tracing::warn!("browse {key}, showing the saved list: {e:#}");
+            Ok(old)
+        }
+        Err(_) => {
+            tracing::warn!("browse {key}, showing the saved list: AniList took too long");
+            Ok(old)
+        }
+    }
 }
 
 #[tauri::command(rename_all = "snake_case")]

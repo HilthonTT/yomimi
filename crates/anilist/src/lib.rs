@@ -258,7 +258,8 @@ impl AniList {
     }
 }
 
-fn current_season() -> (&'static str, i64) {
+/// AniList season and year for today.
+pub fn current_season() -> (&'static str, i64) {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

@@ -570,3 +570,21 @@ async fn damaged_or_newer_backups_change_nothing() {
     assert!(s.import_json(&serde_json::json!({ "version": 3, "settings": settings })).await.is_err());
     assert_eq!(s.settings().await.unwrap().language, "en");
 }
+
+#[tokio::test]
+async fn browse_lists_are_replaced_and_expire() {
+    let s = Store::in_memory().await.unwrap();
+    assert!(s.cached_browse("a").await.unwrap().is_none());
+    s.cache_browse("a", &[manga(1, None), manga(2, None)]).await.unwrap();
+    s.cache_browse("a", &[manga(3, None)]).await.unwrap();
+    let (items, at) = s.cached_browse("a").await.unwrap().unwrap();
+    assert_eq!(items, [manga(3, None)]);
+    assert!(now() - at < 5);
+
+    sqlx::query("UPDATE browse_cache SET fetched_at = 0").execute(&s.pool).await.unwrap();
+    s.cache_browse("b", &[]).await.unwrap();
+    assert!(s.cached_browse("a").await.unwrap().is_none());
+
+    sqlx::query("UPDATE browse_cache SET items = 'old format'").execute(&s.pool).await.unwrap();
+    assert!(s.cached_browse("b").await.unwrap().is_none());
+}

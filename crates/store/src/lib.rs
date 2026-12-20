@@ -159,6 +159,30 @@ impl Store {
         })
     }
 
+    /// Saves a browse list, and drops lists nobody has opened for a month.
+    pub async fn cache_browse(&self, key: &str, items: &[MediaSummary]) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO browse_cache (key, items, fetched_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET items = excluded.items, fetched_at = excluded.fetched_at",
+        )
+        .bind(key)
+        .bind(serde_json::to_string(items)?)
+        .bind(now())
+        .execute(&self.pool)
+        .await?;
+        sqlx::query("DELETE FROM browse_cache WHERE fetched_at < ?").bind(now() - 30 * 86_400).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// A saved browse list and when it was fetched. One that can't be read counts as missing.
+    pub async fn cached_browse(&self, key: &str) -> anyhow::Result<Option<(Vec<MediaSummary>, i64)>> {
+        let row: Option<(String, i64)> = sqlx::query_as("SELECT items, fetched_at FROM browse_cache WHERE key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.and_then(|(json, at)| Some((serde_json::from_str(&json).ok()?, at))))
+    }
+
     // ---- library -----------------------------------------------------------
 
     const LIBRARY_SELECT: &'static str = "SELECT m.summary, l.status, l.progress, l.position_s, l.score, l.synced, l.updated_at

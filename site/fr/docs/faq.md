@@ -71,7 +71,7 @@ Dans le trousseau de votre système. Sur les sessions Linux sans service de secr
 
 ### Est-ce que ça fonctionne hors ligne ? {#does-it-work-offline}
 
-Oui. Votre bibliothèque, votre historique, vos chapitres téléchargés et vos fichiers locaux sont sur votre ordinateur, et les changements sont synchronisés avec AniList quand vous êtes de nouveau en ligne. **Paramètres → Données → Mode hors ligne** bloque toutes les requêtes réseau.
+Oui. Votre bibliothèque, votre historique, vos chapitres téléchargés et vos fichiers locaux sont sur votre ordinateur, et les changements sont synchronisés avec AniList quand vous êtes de nouveau en ligne. L'accueil et les pages Anime et Manga affichent les dernières listes chargées. **Paramètres → Données → Mode hors ligne** bloque toutes les requêtes réseau.
 
 ### Puis-je sauvegarder ma bibliothèque ? {#can-i-back-up-my-library}
 
