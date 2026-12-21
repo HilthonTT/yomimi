@@ -182,6 +182,8 @@ pub async fn download_chapters(
 ) -> Result<usize> {
     let media = super::anime::summary(&state, media_id).await?;
     let options = state.settings().await.downloads;
+    // The library tracks downloads by chapter number, so one version of each chapter is enough.
+    let chapters = yomimi_core::dedupe_chapters(&chapters, None);
     let n = super::downloader::queue_chapters(&state, Some(media_id), &source_id, &media.title.display(), &chapters, options).await?;
     Ok(n)
 }

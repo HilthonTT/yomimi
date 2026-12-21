@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, State};
 use yomimi_builtin::UrlTarget;
 use yomimi_core::{
     BatchRequest, Chapter, DownloadPreview, DownloadSettings, ResolvedUrl, SourceEntry, TemplateVars, output_name, parse_ranges,
-    plan_jobs, safe_name, select_chapters,
+    plan_jobs, safe_name, select_chapters, unique_name,
 };
 use yomimi_store::NewJob;
 
@@ -96,9 +96,12 @@ pub(crate) async fn queue_chapters(
         .map(|d| d.path)
         .collect();
     let mut n = 0;
+    // Chapters with the same number, or a template without one, would all save to one file.
+    let mut used = HashSet::new();
     for job in jobs {
         let vars = TemplateVars::for_job(series, job.kind, job.volume.as_deref(), &job.items);
-        let path = dir.join(output_name(&options, job.kind, &vars)).to_string_lossy().into_owned();
+        let name = unique_name(&mut used, output_name(&options, job.kind, &vars), options.format);
+        let path = dir.join(name).to_string_lossy().into_owned();
         if waiting.contains(&path) {
             continue;
         }

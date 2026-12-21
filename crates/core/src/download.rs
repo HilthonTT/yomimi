@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -354,6 +354,20 @@ pub fn output_name(options: &DownloadSettings, kind: Grouping, vars: &TemplateVa
     }
 }
 
+/// `name` for a file of a batch, numbered like "Name (2).cbz" when `used` already has it, and
+/// added to `used`. Names that only differ in case are the same file on Windows and macOS.
+pub fn unique_name(used: &mut HashSet<String>, name: String, format: OutputFormat) -> String {
+    let ext = format.extension().map(|e| format!(".{e}")).unwrap_or_default();
+    let stem = name.strip_suffix(&ext).unwrap_or(&name).to_string();
+    let mut unique = name;
+    let mut n = 2;
+    while !used.insert(unique.to_lowercase()) {
+        unique = format!("{stem} ({n}){ext}");
+        n += 1;
+    }
+    unique
+}
+
 pub fn dedupe_chapters(chapters: &[Chapter], group: Option<&str>) -> Vec<Chapter> {
     let mut by_number: BTreeMap<String, Chapter> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
@@ -496,6 +510,17 @@ mod tests {
         assert_eq!(output_name(&o, Grouping::Chapter, &v), "What__Why - Ch 0001.cbz");
         let o = DownloadSettings { format: OutputFormat::Raw, ..Default::default() };
         assert_eq!(output_name(&o, Grouping::Chapter, &v), "What__Why - Ch 0001");
+    }
+
+    #[test]
+    fn names_in_a_batch_are_unique() {
+        let mut used = HashSet::new();
+        let mut name = |n: &str, f| unique_name(&mut used, n.to_string(), f);
+        assert_eq!(name("A - Ch 0000.cbz", OutputFormat::Cbz), "A - Ch 0000.cbz");
+        assert_eq!(name("A - Ch 0000.cbz", OutputFormat::Cbz), "A - Ch 0000 (2).cbz");
+        assert_eq!(name("a - ch 0000.cbz", OutputFormat::Cbz), "a - ch 0000 (3).cbz");
+        assert_eq!(name("A - Ch 0010.5", OutputFormat::Raw), "A - Ch 0010.5");
+        assert_eq!(name("A - Ch 0010.5", OutputFormat::Raw), "A - Ch 0010.5 (2)");
     }
 
     #[test]
