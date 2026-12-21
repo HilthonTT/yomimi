@@ -183,12 +183,63 @@ fn episode_num(n: &str) -> Option<f64> {
     n.parse::<f64>().ok().filter(|v| v.is_finite() && *v < 3000.0)
 }
 
-fn sxxexx(word: &str) -> Option<f64> {
-    let rest = word.strip_prefix('s')?;
-    let (season, ep) = rest.split_once('e')?;
-    season.parse::<u32>().ok()?;
+/// Whether the number at `i` belongs to a codec or audio format: "H.264", "AAC2.0", "10 bit".
+fn format_number(toks: &[Tok], i: usize) -> bool {
+    let Some(Tok::Num(n)) = toks.get(i) else { return false };
+    let is_bit = |t: Option<&Tok>| matches!(t, Some(Tok::Word(w)) if w == "bit" || w == "bits");
+    if is_bit(toks.get(i + 1)) || (toks.get(i + 1) == Some(&Tok::Range) && is_bit(toks.get(i + 2))) {
+        return true;
+    }
+    let prev = i.checked_sub(1).and_then(|p| toks.get(p));
+    let codec = if prev == Some(&Tok::Range) { i.checked_sub(2).and_then(|p| toks.get(p)) } else { prev };
+    if matches!(n.as_str(), "264" | "265" | "266") && matches!(codec, Some(Tok::Word(w)) if w == "h" || w == "x") {
+        return true;
+    }
+    // "AAC2.0" is read as "aac2" and "0", "AAC 2.0" as "aac" and "2.0".
+    let Some(Tok::Word(w)) = prev else { return false };
+    let name = w.trim_end_matches(|c: char| c.is_ascii_digit());
+    let audio = |w: &str| matches!(w, "aac" | "ac3" | "eac3" | "dd" | "ddp" | "dts" | "flac" | "opus" | "truehd" | "atmos" | "mp3");
+    (audio(w) && matches!(n.as_str(), "1.0" | "2.0" | "2.1" | "5.1" | "6.1" | "7.1"))
+        || (audio(name) && name.len() < w.len() && matches!(n.as_str(), "0" | "1"))
+}
+
+fn season_episode(word: &str) -> Option<(u32, f64)> {
+    let (season, ep) = word.strip_prefix('s')?.split_once('e')?;
     let ep = ep.split('v').next()?;
-    ep.parse::<f64>().ok()
+    if ep.is_empty() || !ep.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some((season.parse().ok()?, ep.parse().ok()?))
+}
+
+fn sxxexx(word: &str) -> Option<f64> {
+    season_episode(word).map(|(_, e)| e)
+}
+
+/// The episodes of a pack named "S01E01-E12", "S01E01-S01E12" or "S01E01-12". A bare number
+/// only counts right after the dash and with as many digits, since "S01E05 - 10 Things" is an
+/// episode with a title.
+fn episode_span(name: &str, toks: &[Tok]) -> Option<(f64, f64)> {
+    let digits = |s: &str| s.parse::<f64>().ok().filter(|_| s.chars().all(|c| c.is_ascii_digit()));
+    let named = toks.windows(3).find_map(|w| {
+        let [Tok::Word(a), Tok::Range, Tok::Word(b)] = w else { return None };
+        let from = season_episode(a)?;
+        let to = season_episode(b).or_else(|| Some((from.0, digits(b.strip_prefix("ep").or_else(|| b.strip_prefix('e'))?)?)))?;
+        Some((from, to))
+    });
+    let (from, to) = named.or_else(|| {
+        let lower = name.to_lowercase();
+        lower.split(|c: char| c.is_whitespace() || matches!(c, '.' | '_' | '(' | ')')).find_map(|part| {
+            let (a, b) = part.split_once(['-', '~', '–'])?;
+            let from = season_episode(a)?;
+            let same_width = a.rsplit_once('e').is_some_and(|(_, ep)| ep.len() == b.len());
+            Some((from, (from.0, digits(b).filter(|_| same_width)?)))
+        })
+    })?;
+    if from.0 < to.0 {
+        return Some((0.0, f64::INFINITY));
+    }
+    (from.0 == to.0 && from.1 < to.1).then_some((from.1, to.1))
 }
 
 fn ep_word(word: &str) -> Option<f64> {
@@ -226,7 +277,8 @@ pub fn parse_release(title: &str) -> Release {
         })
         .unwrap_or(t)
         .to_string();
-    let toks = tokens(&strip_brackets(&stem));
+    let name = strip_brackets(&stem);
+    let toks = tokens(&name);
 
     let batch_words = ["batch", "complete", "bd", "bdrip", "bluray"];
     let batch_word = tokens(t).iter().any(|tok| matches!(tok, Tok::Word(w) if batch_words.contains(&w.as_str())));
@@ -234,7 +286,8 @@ pub fn parse_release(title: &str) -> Release {
         let prev = i.checked_sub(1).and_then(|p| toks.get(p));
         matches!(prev, Some(Tok::Word(p)) if matches!(p.as_str(), "season" | "s" | "part" | "cour" | "vol" | "volume"))
     };
-    let mut batch = None;
+    let span = episode_span(&name, &toks);
+    let mut batch = span;
     // "Season 1-2", "Vol.1-3", "S1-2": several seasons or volumes, so every episode. Kept apart
     // from "Season 2 - 04", episode 4 of season 2, by the numbers having the same length.
     let season_range = toks.windows(3).enumerate().any(|(i, w)| match w {
@@ -247,6 +300,7 @@ pub fn parse_release(title: &str) -> Release {
     });
     for (i, w) in toks.windows(3).enumerate() {
         if let [Tok::Num(a), Tok::Range, Tok::Num(b)] = w
+            && span.is_none()
             && !after_season(i)
             && ((batch_word && !(a.len() == 1 && b.len() > 1 && b.starts_with('0')))
                 || (a.len() >= 2 && (a.starts_with('0') || a.len() == b.len())))
@@ -266,8 +320,8 @@ pub fn parse_release(title: &str) -> Release {
             _ => None,
         });
         if episode.is_none() {
-            episode = toks.windows(2).rev().find_map(|w| match w {
-                [Tok::Range, Tok::Num(n)] => episode_num(n),
+            episode = toks.windows(2).enumerate().rev().find_map(|(i, w)| match w {
+                [Tok::Range, Tok::Num(n)] if !format_number(&toks, i + 1) => episode_num(n),
                 [Tok::Range, Tok::Word(word)] if resolution_of(word).is_none() => ep_word(word),
                 _ => None,
             });
@@ -275,7 +329,7 @@ pub fn parse_release(title: &str) -> Release {
         if episode.is_none() {
             episode = toks.iter().enumerate().rev().find_map(|(i, tok)| {
                 match tok {
-                    Tok::Num(n) if !after_season(i) => episode_num(n),
+                    Tok::Num(n) if !after_season(i) && !format_number(&toks, i) => episode_num(n),
                     Tok::Word(w) if resolution_of(w).is_none() => ep_word(w),
                     _ => None,
                 }
@@ -389,6 +443,35 @@ mod tests {
         assert_eq!(parse_release("[Grp] Show 2 - 05 [1080p]").episode, Some(5.0));
         assert_eq!(parse_release("[Grp] Show [4K]").resolution, Some(2160));
         assert_eq!(parse_release("[Grp] Show - 02 [1920x1080]").resolution, Some(1080));
+    }
+
+    #[test]
+    fn codec_and_audio_numbers_are_not_episodes() {
+        for (title, episode) in [
+            ("[Grp] Show 05 1080p H.264", Some(5.0)),
+            ("[Grp] Show 05 (1080p H.265 10 bit)", Some(5.0)),
+            ("[Grp] Show 05 1080p WEB-DL AAC2.0 H.264", Some(5.0)),
+            ("[Grp] Show 05 1080p DDP5.1 H-264", Some(5.0)),
+            ("[Grp] Show 05 1080p DDP 5.1", Some(5.0)),
+            ("[Grp] Show 05 FLAC 2.0", Some(5.0)),
+            ("[Grp] Show - 264 [1080p]", Some(264.0)),
+            ("[Grp] Show Movie 1080p H.264", None),
+        ] {
+            assert_eq!(parse_release(title).episode, episode, "{title}");
+        }
+    }
+
+    #[test]
+    fn season_episode_ranges_are_batches() {
+        for title in ["Show S01E01-E12 1080p", "Show.S01E01-12.1080p.WEB", "Show S01E01-S01E12 [1080p]", "Show S01E01 ~ E12"] {
+            let r = parse_release(title);
+            assert_eq!((r.episode, r.batch), (None, Some((1.0, 12.0))), "{title}");
+        }
+        assert_eq!(parse_release("Show S01E01-S02E12 1080p").batch, Some((0.0, f64::INFINITY)));
+        for title in ["Show S01E05 - 10 Things 1080p", "Show S01E05-1080p", "Show S01E05-720 WEB"] {
+            let r = parse_release(title);
+            assert_eq!((r.episode, r.batch), (Some(5.0), None), "{title}");
+        }
     }
 
     #[test]

@@ -597,6 +597,10 @@ pub fn episode_in_name(name: &str) -> Option<f64> {
         if i > 0 && AUDIO_WORDS.contains(&tokens[i - 1]) {
             return None;
         }
+        // "H.264" is split into "h" and "264".
+        if i > 0 && matches!(tokens[i - 1], "h" | "x") && matches!(tokens[i], "264" | "265" | "266") {
+            return None;
+        }
         if tokens.get(i + 1).is_some_and(|n| n.starts_with("bit")) {
             return None;
         }
@@ -661,6 +665,8 @@ mod tests {
         assert_eq!(episode_in_name("[Grp] Show - 05 AAC 5.1.mkv"), Some(5.0));
         assert_eq!(episode_in_name("[Grp] Show - 05 WEB DDP5.1.mkv"), Some(5.0));
         assert_eq!(episode_in_name("Show.05.1080p.WEB.mkv"), Some(5.0));
+        assert_eq!(episode_in_name("Show.05.1080p.WEB.H.264.mkv"), Some(5.0));
+        assert_eq!(episode_in_name("[Grp] Show - 05 AAC2.0 H 265.mkv"), Some(5.0));
         assert_eq!(episode_in_name("Show.13.5.1080p.mkv"), Some(13.5));
         assert_eq!(episode_in_name("Show 1x05 1920x1080.mkv"), Some(5.0));
         assert_eq!(episode_in_name("Show - E05 END.mkv"), Some(5.0));
