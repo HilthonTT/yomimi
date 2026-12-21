@@ -179,9 +179,10 @@ pub async fn apply(app: &AppHandle) {
     if want == current {
         return;
     }
-    if let Some(r) = state.remote.running.lock().unwrap().take() {
+    let stopped_port = state.remote.running.lock().unwrap().take().map(|r| {
         let _ = r.stop.send(true);
-    }
+        r.port
+    });
     *state.remote.error.lock().unwrap() = None;
     *state.remote.fingerprint.lock().unwrap() = None;
     let Some((port, https)) = want else { return };
@@ -202,7 +203,9 @@ pub async fn apply(app: &AppHandle) {
     } else {
         None
     };
-    let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let wait = if stopped_port == Some(port) { Duration::from_secs(3) } else { Duration::ZERO };
+    let listener = match bind(addr, wait).await {
         Ok(l) => l,
         Err(e) => {
             let text = match e.kind() {
@@ -234,6 +237,20 @@ pub async fn apply(app: &AppHandle) {
         }
     });
     tracing::info!("remote access on port {port}{}", if https { " (HTTPS)" } else { "" });
+}
+
+/// Listens on `addr`. A server that was just told to stop frees its port a moment later, so
+/// this keeps trying a port in use for up to `wait`.
+async fn bind(addr: SocketAddr, wait: Duration) -> std::io::Result<tokio::net::TcpListener> {
+    let started = Instant::now();
+    loop {
+        match tokio::net::TcpListener::bind(addr).await {
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && started.elapsed() < wait => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            res => return res,
+        }
+    }
 }
 
 fn router(app: AppHandle) -> Router {

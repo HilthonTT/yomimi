@@ -1,6 +1,20 @@
+use std::time::Duration;
+
 use axum::http::{HeaderMap, HeaderValue, header};
 
-use super::{Failures, hash_password, same, session_cookie, verify_password};
+use super::{Failures, bind, hash_password, same, session_cookie, verify_password};
+
+#[tokio::test]
+async fn waits_for_the_old_server_to_free_its_port() {
+    let old = bind("127.0.0.1:0".parse().unwrap(), Duration::ZERO).await.unwrap();
+    let addr = old.local_addr().unwrap();
+    assert_eq!(bind(addr, Duration::ZERO).await.unwrap_err().kind(), std::io::ErrorKind::AddrInUse);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        drop(old);
+    });
+    assert_eq!(bind(addr, Duration::from_secs(5)).await.unwrap().local_addr().unwrap(), addr);
+}
 
 #[test]
 fn compares_passwords() {
