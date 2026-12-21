@@ -9106,7 +9106,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -9154,7 +9154,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-anilist"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "reqwest 0.12.28",
@@ -9167,7 +9167,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-builtin"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -9183,7 +9183,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-clients"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9196,7 +9196,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -9206,7 +9206,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-debrid"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9218,7 +9218,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-kitsu"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9231,7 +9231,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-library"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "regex",
  "yomimi-core",
@@ -9239,7 +9239,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-mal"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9253,7 +9253,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-media"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9281,7 +9281,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-simkl"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -9294,7 +9294,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-sources"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -9311,7 +9311,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-store"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -9324,7 +9324,7 @@ dependencies = [
 
 [[package]]
 name = "yomimi-ui"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "console_error_panic_hook",
  "gloo-timers",
