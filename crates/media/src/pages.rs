@@ -31,6 +31,18 @@ pub fn chapter_key(source: &str, chapter: &str) -> String {
     format!("{:016x}", h.finish())
 }
 
+/// Sites that block a request often answer with a web page and a success status. Cached, it
+/// would show as a broken image until it was evicted.
+fn check_image(bytes: &[u8]) -> anyhow::Result<()> {
+    if bytes.is_empty() {
+        bail!("the site sent an empty page. Try again later");
+    }
+    if crate::cbz::looks_like_text(bytes) {
+        bail!("the site sent a web page instead of the image. It may be blocking requests; try again later");
+    }
+    Ok(())
+}
+
 impl PageCache {
     pub(crate) fn http(&self) -> &reqwest::Client {
         &self.http
@@ -71,11 +83,14 @@ impl PageCache {
             PageSource::Remote(pages) => {
                 let page = pages.get(index).context("page out of range")?.clone();
                 let path = self.cache_path(key, index);
-                if let Ok(bytes) = tokio::fs::read(&path).await {
+                if let Ok(bytes) = tokio::fs::read(&path).await
+                    && check_image(&bytes).is_ok()
+                {
                     let _ = std::fs::File::options().write(true).open(&path).and_then(|f| f.set_modified(SystemTime::now()));
                     return Ok(bytes);
                 }
                 let bytes = self.fetch(&page).await?;
+                check_image(&bytes)?;
                 if let Some(dir) = path.parent() {
                     tokio::fs::create_dir_all(dir).await?;
                 }
@@ -176,6 +191,41 @@ impl PageCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn block_pages_are_not_cached_as_images() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        let app = axum::Router::new().route(
+            "/{page}",
+            axum::routing::get(move || async move {
+                match counter.fetch_add(1, Ordering::SeqCst) {
+                    0 => b"<!doctype html><title>Checking your browser</title>".to_vec(),
+                    1 => vec![],
+                    _ => b"\xFF\xD8\xFFimage".to_vec(),
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let dir = std::env::temp_dir().join(format!("yomimi-pages-block-{}", std::process::id()));
+        let cache = PageCache::new(dir, 1 << 20, reqwest::Client::new());
+        let page = |n: usize| PageUrl { url: format!("http://{addr}/{n}"), headers: Default::default() };
+        cache.register("k", PageSource::Remote(Arc::new(vec![page(0), page(1)])), 2);
+        assert!(cache.get("k", 0).await.is_err(), "a web page isn't an image");
+        assert!(cache.get("k", 0).await.is_err(), "neither is an empty reply");
+        assert_eq!(cache.get("k", 0).await.unwrap(), b"\xFF\xD8\xFFimage");
+        assert_eq!(cache.get("k", 0).await.unwrap(), b"\xFF\xD8\xFFimage");
+        assert_eq!(hits.load(Ordering::SeqCst), 3, "the good page is served from the cache");
+
+        // Saved by a version that didn't check: fetched again.
+        std::fs::write(cache.cache_path("k", 1), "<html>blocked</html>").unwrap();
+        assert_eq!(cache.get("k", 1).await.unwrap(), b"\xFF\xD8\xFFimage");
+        cache.clear().unwrap();
+    }
 
     #[test]
     fn eviction_respects_limit() {
