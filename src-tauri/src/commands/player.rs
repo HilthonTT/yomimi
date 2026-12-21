@@ -55,7 +55,7 @@ pub async fn load_subtitle_file(app: AppHandle, state: State<'_, AppState>, sess
         return Ok(None);
     };
     let bytes = tokio::fs::read(&path).await?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = super::jimaku::decode(&bytes);
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     Ok(Some(state.hub.add_external_subs(&session, &name, &text)?))
 }
