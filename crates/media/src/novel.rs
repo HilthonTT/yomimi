@@ -155,8 +155,51 @@ pub fn open_book(path: &Path) -> anyhow::Result<BookIndex> {
     Ok(BookIndex { title, author, language, spine, toc, cover })
 }
 
+/// Writes `<title/>` as `<title></title>`. EPUB chapters are XHTML, where any empty element can
+/// close itself, but the HTML parser ignores the slash: an empty title or script would swallow
+/// the rest of the chapter.
+fn expand_self_closing(xhtml: &str) -> String {
+    const HTML_VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
+    let mut out = String::with_capacity(xhtml.len() + 64);
+    let mut rest = xhtml;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let end = if rest.starts_with("<!--") {
+            rest.find("-->").map(|i| i + 3)
+        } else if rest.starts_with("<![CDATA[") {
+            rest.find("]]>").map(|i| i + 3)
+        } else if rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+            let mut quote = None;
+            rest.char_indices().find_map(|(i, c)| {
+                match (quote, c) {
+                    (None, '"' | '\'') => quote = Some(c),
+                    (None, '>') => return Some(i + 1),
+                    (Some(q), c) if c == q => quote = None,
+                    _ => {}
+                }
+                None
+            })
+        } else {
+            Some(1)
+        };
+        let Some(end) = end else { break };
+        let tag = &rest[..end];
+        let name = tag[1..].split(|c: char| c.is_whitespace() || matches!(c, '/' | '>')).next().unwrap_or_default();
+        match tag.strip_suffix("/>") {
+            Some(open) if !name.is_empty() && !tag.starts_with("<!") && !HTML_VOID.contains(&name.to_ascii_lowercase().as_str()) => {
+                out.push_str(&format!("{open}></{name}>"));
+            }
+            _ => out.push_str(tag),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn nav_toc(html: &str, base: &str, index_of: &HashMap<&str, usize>) -> Vec<TocEntry> {
-    let doc = Html::parse_document(html);
+    let doc = Html::parse_document(&expand_self_closing(html));
     let nav_sel = scraper::Selector::parse("nav").expect("static selector");
     let navs: Vec<ElementRef> = doc.select(&nav_sel).collect();
     let toc_nav = navs
@@ -337,7 +380,7 @@ pub fn chapter_html(path: &Path, book: &BookIndex, index: usize, resources: &str
 }
 
 pub fn sanitize(raw: &str, doc_path: &str, spine: &[String], resources: &str) -> String {
-    let doc = Html::parse_document(raw);
+    let doc = Html::parse_document(&expand_self_closing(raw));
     let ctx = Ctx {
         doc_dir: dir_of(doc_path),
         doc_path,
@@ -483,6 +526,24 @@ mod tests {
         assert_eq!(titles, vec![("First", 0, 0, None), ("Inner", 0, 1, Some("x")), ("Second", 1, 0, None)]);
         assert_eq!(chapter_html(&path, &book, 1, "/r/").unwrap(), "<p>B</p>");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn self_closing_tags_do_not_swallow_the_chapter() {
+        let page = |head: &str, body: &str| {
+            let raw = format!(r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head>{head}</head><body>{body}</body></html>"#);
+            sanitize(&raw, "a.xhtml", &["a.xhtml".to_string()], "/r/")
+        };
+        assert_eq!(page("<title/>", "<p>Text</p>"), "<p>Text</p>");
+        assert_eq!(page(r#"<script src="x.js" />"#, "<p>Text</p>"), "<p>Text</p>");
+        assert_eq!(page("<style/>", "<p>Text</p>"), "<p>Text</p>");
+        assert_eq!(page("", r#"<h1><a id="c1"/>One</h1><p>Two</p>"#), r#"<h1><span id="c1"></span>One</h1><p>Two</p>"#);
+        assert_eq!(page("", r#"<div/><p title="a/>b">x<br/>y</p><hr/>"#), r#"<div></div><p title="a/&gt;b">x<br>y</p><hr>"#);
+        assert_eq!(page("<!-- <title/> -->", "<p>Text</p>"), "<p>Text</p>");
+
+        let index = HashMap::from([("a.xhtml", 0)]);
+        let nav = r#"<html><head><title/></head><body><nav><ol><li><a href="a.xhtml">One</a></li></ol></nav></body></html>"#;
+        assert_eq!(nav_toc(nav, "", &index).len(), 1);
     }
 
     #[test]
