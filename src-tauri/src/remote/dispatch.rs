@@ -73,9 +73,9 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "close_session" => {
             #[derive(Deserialize)]
-            struct A { id: String }
-            let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::player::close_session(app.state(), id).await)
+            struct A { id: String, position: f64 }
+            let A { id, position } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::player::close_session(app.state(), id, position).await)
         }
         "save_position" => {
             #[derive(Deserialize)]

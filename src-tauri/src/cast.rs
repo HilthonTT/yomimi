@@ -73,7 +73,7 @@ pub async fn start(app: &AppHandle, r: CastRequest) -> anyhow::Result<()> {
         let active = state.cast.active.lock().unwrap();
         active.as_ref().filter(|a| a.device == r.device.id).map(|a| a.commands.clone())
     };
-    let old = state.cast.now.lock().unwrap().as_ref().map(|n| n.session.id.clone()).filter(|id| *id != session.id);
+    let old = state.cast.now.lock().unwrap().as_ref().map(|n| (n.session.id.clone(), n.status.position)).filter(|(id, _)| *id != session.id);
     if let Some(commands) = same {
         // Known before the TV answers, so its updates are matched to the right episode.
         if let Some(now) = state.cast.now.lock().unwrap().as_mut() {
@@ -120,9 +120,9 @@ pub async fn start(app: &AppHandle, r: CastRequest) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn close_old(state: &AppState, old: Option<String>) {
-    if let Some(id) = old {
-        crate::commands::player::close(state, &id).await;
+async fn close_old(state: &AppState, old: Option<(String, f64)>) {
+    if let Some((id, position)) = old {
+        crate::commands::player::close(state, &id, position).await;
     }
 }
 

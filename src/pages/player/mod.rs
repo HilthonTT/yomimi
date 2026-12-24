@@ -706,13 +706,14 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             reset_subs();
             let was_hosting = hosting.get_untracked();
             let to_tv = cast_setup.with_untracked(|s| s.is_some());
+            let at = offset.get_untracked() + current.get_untracked();
             leptos::task::spawn_local(async move {
                 if was_hosting {
                     let _ = ipc::party_stop(&client_id()).await;
                 }
                 // The TV goes on with the same session.
                 if !guest && !to_tv {
-                    let _ = ipc::close_session(&id).await;
+                    let _ = ipc::close_session(&id, at).await;
                     let _ = ipc::presence_clear().await;
                 }
             });

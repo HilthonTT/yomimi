@@ -197,8 +197,8 @@ pub async fn skip_times(mal_id: i64, episode: f64, duration: f64) -> Result<Skip
     call("skip_times", &json!({ "mal_id": mal_id, "episode": episode, "duration": duration })).await
 }
 
-pub async fn close_session(id: &str) -> Result<(), String> {
-    call("close_session", &json!({ "id": id })).await
+pub async fn close_session(id: &str, position: f64) -> Result<(), String> {
+    call("close_session", &json!({ "id": id, "position": position })).await
 }
 
 pub async fn save_position(media_id: i64, episode: f64, position: f64, duration: f64) -> Result<Option<LibraryEntry>, String> {

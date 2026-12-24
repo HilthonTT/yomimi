@@ -5,19 +5,29 @@ use crate::AppState;
 use crate::error::Result;
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn close_session(state: State<'_, AppState>, id: String) -> Result<()> {
-    close(&state, &id).await;
+pub async fn close_session(state: State<'_, AppState>, id: String, position: f64) -> Result<()> {
+    close(&state, &id, position).await;
     Ok(())
 }
 
-pub async fn close(state: &AppState, id: &str) {
-    let torrent = state.hub.session(id).ok().and_then(|s| s.info.torrent_id);
+/// Ends a playback session that got to `position`.
+pub async fn close(state: &AppState, id: &str, position: f64) {
+    let session = state.hub.session(id).ok();
     state.hub.close(id);
-    if let Some(t) = torrent
-        && !state.torrent_in_use(t)
-        && !state.settings().await.keep_torrents_after_watch
+    if let Some(s) = session
+        && yomimi_core::is_watched(position, s.info.probe.duration.unwrap_or(0.0))
     {
-        let _ = state.hub.torrents.remove(t, true).await;
+        watched(state, &s.input).await;
+    }
+}
+
+/// Deletes the files of an episode that was watched to the end, unless they're to be kept.
+pub async fn watched(state: &AppState, input: &yomimi_media::Input) {
+    if let yomimi_media::Input::Torrent { id, file } = *input
+        && !state.settings().await.keep_torrents_after_watch
+        && let Err(e) = state.hub.torrents.finish(id, file, state.torrent_in_use(id)).await
+    {
+        tracing::warn!("couldn't delete a watched episode: {e:#}");
     }
 }
 
@@ -35,7 +45,7 @@ pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, posit
     super::history::record(&state, media_id, episode, Some(position), (duration > 0.0).then_some(duration)).await;
     let entry = state.store.entry(media_id).await?;
     let progress = entry.as_ref().map(|e| e.progress).unwrap_or(0.0);
-    if duration > 0.0 && position / duration >= 0.85 {
+    if yomimi_core::is_watched(position, duration) {
         if episode > progress {
             let media = super::anime::summary(&state, media_id).await.map_err(|e| anyhow::anyhow!(e.0))?;
             let e = state.store.set_progress(&media, episode, None).await?;

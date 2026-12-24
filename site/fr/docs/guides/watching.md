@@ -63,7 +63,7 @@ Modifiez ce comportement dans **Paramètres → Lecture vidéo → Torrents** :
 
 - **Partager après le téléchargement :** désactivez-le pour arrêter l'envoi une fois un téléchargement terminé.
 - **Limite d'envoi** et **Limite de téléchargement :** en Ko/s. Laissez vide pour ne pas limiter.
-- **Garder les fichiers après visionnage :** activé par défaut. Désactivez-le pour supprimer les fichiers d'un torrent une fois l'épisode terminé.
+- **Garder les fichiers après visionnage :** activé par défaut. Désactivez-le pour supprimer les fichiers d'un torrent une fois que vous avez regardé au moins 85 % de l'épisode. Un torrent de plusieurs épisodes est supprimé quand vous avez regardé tous ceux que vous y avez choisis.
 - **Dossier de téléchargement :** l'endroit où les torrents sont enregistrés. Le nouveau dossier est utilisé après un redémarrage.
 
 Les règles sur le droit d'auteur et le partage de fichiers varient selon les pays. Lisez l'[avertissement](../disclaimer).

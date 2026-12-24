@@ -48,6 +48,8 @@ pub struct TorrentEngine {
     pub dir: PathBuf,
     http: reqwest::Client,
     resolved: Arc<Mutex<HashMap<String, Bytes>>>,
+    /// Files that were watched to the end, by info hash.
+    watched: Arc<Mutex<HashMap<String, HashSet<usize>>>>,
 }
 
 pub struct Added {
@@ -105,7 +107,7 @@ impl TorrentEngine {
         )
         .await
         .context("starting torrent session")?;
-        Ok(Self { session, dir, http, resolved: Default::default() })
+        Ok(Self { session, dir, http, resolved: Default::default(), watched: Default::default() })
     }
 
     pub fn set_limits(&self, upload_kbps: Option<u32>, download_kbps: Option<u32>) {
@@ -368,7 +370,33 @@ impl TorrentEngine {
         self.session.unpause(&handle).await
     }
 
+    /// Notes that `file` was watched to the end, and deletes the torrent with its files once that's
+    /// true for every video chosen from it. Episodes that are still to be watched keep it.
+    pub async fn finish(&self, id: usize, file: usize, in_use: bool) -> anyhow::Result<()> {
+        let handle = self.get(id)?;
+        let only = handle.only_files();
+        let chosen: Vec<usize> = managed_files(&handle)?
+            .iter()
+            .enumerate()
+            .filter(|(i, f)| f.is_playable() && only.as_ref().is_none_or(|o| o.contains(i)))
+            .map(|(i, _)| i)
+            .collect();
+        let done = {
+            let mut all = self.watched.lock().unwrap();
+            let watched = all.entry(handle.info_hash().as_string()).or_default();
+            watched.insert(file);
+            chosen.iter().all(|i| watched.contains(i))
+        };
+        if done && !in_use {
+            self.remove(id, true).await?;
+        }
+        Ok(())
+    }
+
     pub async fn remove(&self, id: usize, delete_files: bool) -> anyhow::Result<()> {
+        if let Ok(handle) = self.get(id) {
+            self.watched.lock().unwrap().remove(&handle.info_hash().as_string());
+        }
         self.session.delete(TorrentIdOrHash::Id(id), delete_files).await
     }
 
@@ -820,17 +848,45 @@ mod tests {
     async fn offline_engine(dir: &std::path::Path) -> TorrentEngine {
         let options = SessionOptions { disable_dht: true, ..Default::default() };
         let session = Session::new_with_opts(dir.to_path_buf(), options).await.unwrap();
-        TorrentEngine { session, dir: dir.to_path_buf(), http: reqwest::Client::new(), resolved: Default::default() }
+        TorrentEngine { session, dir: dir.to_path_buf(), http: reqwest::Client::new(), resolved: Default::default(), watched: Default::default() }
     }
 
     async fn add(engine: &TorrentEngine, name: &str, body: &[u8], paused: bool) -> Handle {
-        let path = engine.dir.join(name);
-        std::fs::write(&path, body).unwrap();
-        let bytes = librqbit::create_torrent(&path, Default::default()).await.unwrap().as_bytes().unwrap();
-        let options = AddTorrentOptions { overwrite: true, paused, ..Default::default() };
+        std::fs::write(engine.dir.join(name), body).unwrap();
+        add_existing(engine, name, AddTorrentOptions { paused, ..Default::default() }).await
+    }
+
+    async fn add_existing(engine: &TorrentEngine, name: &str, options: AddTorrentOptions) -> Handle {
+        let bytes = librqbit::create_torrent(&engine.dir.join(name), Default::default()).await.unwrap().as_bytes().unwrap();
+        let options = AddTorrentOptions { overwrite: true, ..options };
         let handle = engine.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.unwrap().into_handle().unwrap();
         handle.wait_until_initialized().await.unwrap();
         handle
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn deletes_only_after_every_chosen_episode_was_watched() {
+        let dir = std::env::temp_dir().join(format!("yomimi-torrents-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("Show")).unwrap();
+        for n in 1..=3 {
+            std::fs::write(dir.join(format!("Show/Show - 0{n}.mkv")), format!("episode {n}")).unwrap();
+        }
+        let engine = offline_engine(&dir).await;
+        let all = add_existing(&engine, "Show", Default::default()).await;
+        let names: Vec<String> = managed_files(&all).unwrap().into_iter().map(|f| f.name).collect();
+        let index = |n: usize| names.iter().position(|x| x.ends_with(&format!("0{n}.mkv"))).unwrap();
+        let on_disk = |n: usize| dir.join(format!("Show/Show - 0{n}.mkv")).exists();
+        engine.session.update_only_files(&all, &HashSet::from([index(1), index(2)])).await.unwrap();
+
+        engine.finish(all.id(), index(1), false).await.unwrap();
+        assert!(engine.get(all.id()).is_ok() && on_disk(1) && on_disk(2), "episode 2 is still to be watched");
+        engine.finish(all.id(), index(2), true).await.unwrap();
+        assert!(on_disk(2), "something still plays from it");
+        engine.finish(all.id(), index(2), false).await.unwrap();
+        assert!(engine.get(all.id()).is_err() && !on_disk(1) && !on_disk(2));
+
+        engine.session.stop().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]

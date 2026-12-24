@@ -63,7 +63,7 @@ Change this in **Settings → Playback → Torrents**:
 
 - **Seed after downloading:** turn it off to stop uploading once a download finishes.
 - **Upload limit** and **Download limit:** in KB/s. Leave empty for no limit.
-- **Keep files after watching:** on by default. Turn it off to remove a torrent's files once you finish the episode.
+- **Keep files after watching:** on by default. Turn it off to remove a torrent's files once you've watched at least 85% of the episode. A torrent with several episodes is removed when you've watched all the ones you chose from it.
 - **Download folder:** where torrents are saved. The new folder is used after a restart.
 
 Copyright and file-sharing rules differ between countries. Read the [disclaimer](../disclaimer).

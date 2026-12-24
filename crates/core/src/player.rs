@@ -284,6 +284,11 @@ pub struct DebridAccount {
     pub expires: Option<String>,
 }
 
+/// Whether an episode counts as watched. The rest is usually the ending and the preview.
+pub fn is_watched(position: f64, duration: f64) -> bool {
+    duration > 0.0 && position / duration >= 0.85
+}
+
 pub const VIDEO_EXT: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv"];
 
 pub fn is_video_name(name: &str) -> bool {

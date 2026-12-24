@@ -54,7 +54,7 @@ impl Input {
 
 pub struct PlaySession {
     pub info: PlaybackSession,
-    input: Input,
+    pub input: Input,
     pub subs: Arc<SubtitleStore>,
     cancel_subs: Arc<AtomicBool>,
     current: Mutex<Option<CancellationToken>>,

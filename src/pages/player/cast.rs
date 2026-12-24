@@ -70,7 +70,7 @@ impl CastCtx {
         }
         leptos::task::spawn_local(async move {
             let _ = ipc::cast_stop().await;
-            let _ = ipc::close_session(&status.session).await;
+            let _ = ipc::close_session(&status.session, status.position).await;
         });
     }
 }
@@ -336,13 +336,14 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
         }
         if !handed_over.get_value() && !matches!(state.get_untracked(), CastState::Loading | CastState::Playing | CastState::Paused) {
             let id = id.get_value();
+            let at = position.get_untracked();
             ctx.setup.set(None);
             if playback.with_untracked(|p| p.as_ref().is_some_and(|p| p.id == id)) {
                 playback.set(None);
             }
             leptos::task::spawn_local(async move {
                 let _ = ipc::cast_stop().await;
-                let _ = ipc::close_session(&id).await;
+                let _ = ipc::close_session(&id, at).await;
             });
         }
     });

@@ -287,17 +287,17 @@ pub async fn start(
     };
     let app = app.clone();
     let s = session.clone();
-    tauri::async_runtime::spawn(watch(app, s, child, tracker, stop_signal));
+    tauri::async_runtime::spawn(watch(app, s, input, child, tracker, stop_signal));
     Ok(session)
 }
 
 type Task = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
-fn watch(app: AppHandle, session: PlaybackSession, child: tokio::process::Child, tracker: Tracker, stop: Arc<tokio::sync::Notify>) -> Task {
-    Box::pin(watch_inner(app, session, child, tracker, stop))
+fn watch(app: AppHandle, session: PlaybackSession, input: Input, child: tokio::process::Child, tracker: Tracker, stop: Arc<tokio::sync::Notify>) -> Task {
+    Box::pin(watch_inner(app, session, input, child, tracker, stop))
 }
 
-async fn watch_inner(app: AppHandle, session: PlaybackSession, mut child: tokio::process::Child, tracker: Tracker, stop: Arc<tokio::sync::Notify>) {
+async fn watch_inner(app: AppHandle, session: PlaybackSession, input: Input, mut child: tokio::process::Child, tracker: Tracker, stop: Arc<tokio::sync::Notify>) {
     let state = app.state::<AppState>();
     let media = match session.media_id {
         Some(id) => state.store.cached_media(id).await.ok().flatten(),
@@ -357,13 +357,10 @@ async fn watch_inner(app: AppHandle, session: PlaybackSession, mut child: tokio:
             *running = None;
         }
     }
-    if let Some(t) = session.torrent_id
-        && !state.torrent_in_use(t)
-        && !state.settings().await.keep_torrents_after_watch
-    {
-        let _ = state.hub.torrents.remove(t, true).await;
+    let completed = last.is_some_and(|s| yomimi_core::is_watched(s.position, s.duration));
+    if completed {
+        crate::commands::player::watched(&state, &input).await;
     }
-    let completed = last.is_some_and(|s| s.duration > 0.0 && s.position / s.duration >= 0.85);
     let _ = app.emit("external-ended", &session.id);
     if stopped || !completed {
         return;
