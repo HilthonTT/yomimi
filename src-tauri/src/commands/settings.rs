@@ -50,6 +50,7 @@ fn keep_host_settings(new: &mut Settings, current: Settings) {
     new.anilist_client_id = current.anilist_client_id;
     new.mal_client_id = current.mal_client_id;
     new.simkl_client_id = current.simkl_client_id;
+    new.shikimori_client_id = current.shikimori_client_id;
 }
 
 fn without_secrets(mut settings: Settings) -> Settings {

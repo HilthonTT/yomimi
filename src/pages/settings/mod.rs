@@ -15,6 +15,7 @@ use crate::util::{ago, fmt_bytes};
 
 mod accounts;
 mod mangaupdates;
+mod shikimori;
 mod playback;
 mod remote;
 mod reader;

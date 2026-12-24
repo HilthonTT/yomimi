@@ -15,6 +15,7 @@ mod mal;
 mod mangaupdates;
 mod presence;
 mod remote;
+mod shikimori;
 mod simkl;
 mod spool;
 mod state;
@@ -68,6 +69,10 @@ pub fn run() {
                         if url.as_str().starts_with("yomimi://mal") {
                             if let Err(e) = commands::mal::handle_redirect(&h, url.as_str()).await {
                                 let _ = h.emit("toast", format!("MyAnimeList login failed: {e:#}"));
+                            }
+                        } else if url.as_str().starts_with("yomimi://shikimori") {
+                            if let Err(e) = commands::shikimori::handle_redirect(&h, url.as_str()).await {
+                                let _ = h.emit("toast", format!("Shikimori login failed: {e:#}"));
                             }
                         } else if let Err(e) = commands::auth::handle_redirect(&h, url.as_str()).await {
                             let _ = h.emit("toast", format!("AniList login failed: {e:#}"));
@@ -228,6 +233,13 @@ pub fn run() {
             commands::mangaupdates::mangaupdates_sync_now,
             commands::mangaupdates::mangaupdates_copy_library,
             commands::mangaupdates::mangaupdates_link,
+            commands::shikimori::shikimori_state,
+            commands::shikimori::shikimori_set_secret,
+            commands::shikimori::shikimori_login,
+            commands::shikimori::shikimori_finish_login,
+            commands::shikimori::shikimori_logout,
+            commands::shikimori::shikimori_sync_now,
+            commands::shikimori::shikimori_copy_library,
             commands::simkl::simkl_state,
             commands::simkl::simkl_login,
             commands::simkl::simkl_cancel_login,

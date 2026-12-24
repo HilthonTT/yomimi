@@ -49,6 +49,7 @@ yomimi-mal = { path = "crates/mal" }
 yomimi-kitsu = { path = "crates/kitsu" }
 yomimi-simkl = { path = "crates/simkl" }
 yomimi-mangaupdates = { path = "crates/mangaupdates" }
+yomimi-shikimori = { path = "crates/shikimori" }
 anyhow = "1"
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }

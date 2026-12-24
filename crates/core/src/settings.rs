@@ -308,6 +308,7 @@ pub struct Settings {
     pub mal_client_id: String,
     /// Client ID of a Simkl app registered for AUTH V2.
     pub simkl_client_id: String,
+    pub shikimori_client_id: String,
     pub language: String,
     pub download_dir: Option<String>,
     pub seeding_enabled: bool,
@@ -359,6 +360,7 @@ impl Default for Settings {
             anilist_client_id: String::new(),
             mal_client_id: String::new(),
             simkl_client_id: String::new(),
+            shikimori_client_id: String::new(),
             language: "en".into(),
             download_dir: None,
             seeding_enabled: true,
@@ -440,6 +442,17 @@ pub struct MangaUpdatesState {
     pub sync: SyncStatus,
     /// Manga that weren't found on MangaUpdates: AniList id and title.
     pub missing: Vec<(i64, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ShikimoriState {
+    pub name: Option<String>,
+    pub avatar: Option<String>,
+    /// Whether a client secret is saved. The secret itself never leaves the backend.
+    pub secret_set: bool,
+    pub pending: i64,
+    #[serde(default)]
+    pub sync: SyncStatus,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

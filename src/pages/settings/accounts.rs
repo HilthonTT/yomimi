@@ -122,6 +122,7 @@ pub(super) fn AccountSection() -> impl IntoView {
         <KitsuCard/>
         <SimklCard/>
         <super::mangaupdates::MangaUpdatesCard/>
+        <super::shikimori::ShikimoriCard/>
     }
 }
 

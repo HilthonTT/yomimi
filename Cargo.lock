@@ -9148,6 +9148,7 @@ dependencies = [
  "yomimi-mal",
  "yomimi-mangaupdates",
  "yomimi-media",
+ "yomimi-shikimori",
  "yomimi-simkl",
  "yomimi-sources",
  "yomimi-store",
@@ -9292,6 +9293,22 @@ dependencies = [
  "uuid 1.29.3",
  "yomimi-core",
  "zip 2.6.1",
+]
+
+[[package]]
+name = "yomimi-shikimori"
+version = "0.6.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+ "yomimi-core",
 ]
 
 [[package]]

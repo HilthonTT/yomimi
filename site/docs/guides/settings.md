@@ -48,6 +48,17 @@ When you're logged out, the card has **Log in with Simkl**. While a login waits 
 
 Sends the changes you make to manga in yomimi to MangaUpdates. Log in with your MangaUpdates username and password. When you're logged in, the card shows your name, how many manga are waiting, **Sync now**, **Log out**, **Copy your manga to MangaUpdates** and the manga that weren't found. See [MangaUpdates sync](./mangaupdates).
 
+### Shikimori
+
+Sends the changes you make in yomimi to Shikimori. See [Shikimori sync](./shikimori).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Client ID | Empty | The ID of your Shikimori app, with the redirect URL `yomimi://shikimori`. **Open Shikimori** opens the page where you create it. |
+| Client secret | Empty | The app's secret, if it has one. It's kept in your system keychain. |
+
+When you're logged out, the card has **Log in with Shikimori** and a field for pasting the `yomimi://shikimori?code=…` address if the browser doesn't hand the login back. When you're logged in, it shows your name, how many changes are waiting, **Sync now**, **Log out** and **Copy your library to Shikimori**.
+
 ## Appearance
 
 | Option | Default | Description |

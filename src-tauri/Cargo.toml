@@ -26,6 +26,7 @@ yomimi-mal = { workspace = true }
 yomimi-kitsu = { workspace = true }
 yomimi-simkl = { workspace = true }
 yomimi-mangaupdates = { workspace = true }
+yomimi-shikimori = { workspace = true }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"

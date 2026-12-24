@@ -428,6 +428,34 @@ pub async fn set_book_position(path: &str, chapter: usize, offset: f64) -> Resul
     call("set_book_position", &json!({ "path": path, "chapter": chapter, "offset": offset })).await
 }
 
+pub async fn shikimori_state() -> Result<ShikimoriState, String> {
+    call0("shikimori_state").await
+}
+
+pub async fn shikimori_set_secret(secret: &str) -> Result<ShikimoriState, String> {
+    call("shikimori_set_secret", &json!({ "secret": secret })).await
+}
+
+pub async fn shikimori_login() -> Result<(), String> {
+    call0("shikimori_login").await
+}
+
+pub async fn shikimori_finish_login(input: &str) -> Result<(), String> {
+    call("shikimori_finish_login", &json!({ "input": input })).await
+}
+
+pub async fn shikimori_logout() -> Result<(), String> {
+    call0("shikimori_logout").await
+}
+
+pub async fn shikimori_sync_now() -> Result<ShikimoriState, String> {
+    call0("shikimori_sync_now").await
+}
+
+pub async fn shikimori_copy_library() -> Result<ShikimoriState, String> {
+    call0("shikimori_copy_library").await
+}
+
 pub async fn mangaupdates_state() -> Result<MangaUpdatesState, String> {
     call0("mangaupdates_state").await
 }

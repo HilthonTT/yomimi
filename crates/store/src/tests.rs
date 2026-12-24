@@ -422,6 +422,22 @@ async fn kitsu_tracks_what_was_sent_separately_from_mal() {
 }
 
 #[tokio::test]
+async fn shikimori_tracks_anime_and_manga() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_progress(&manga(1, None), 3.0, None).await.unwrap();
+    s.set_progress(&MediaSummary { kind: MediaKind::Anime, ..manga(2, None) }, 1.0, None).await.unwrap();
+    assert_eq!(s.shikimori_pending_count().await.unwrap(), 2);
+    s.shikimori_mark_all_pushed().await.unwrap();
+    s.set_progress(&manga(1, None), 4.0, None).await.unwrap();
+    let pending = s.shikimori_pending().await.unwrap();
+    assert_eq!(pending.iter().map(|e| e.media.id).collect::<Vec<_>>(), [1]);
+    s.shikimori_mark_pushed(&LibraryEntry { score: Some(8.0), ..pending[0].clone() }).await.unwrap();
+    assert_eq!(s.shikimori_sent_scores(&[1, 2, 9]).await.unwrap(), [(1, Some(8.0)), (2, None)].into());
+    s.shikimori_reset().await.unwrap();
+    assert_eq!(s.shikimori_pending_count().await.unwrap(), 2);
+}
+
+#[tokio::test]
 async fn mangaupdates_tracks_manga_and_what_was_not_found() {
     let s = Store::in_memory().await.unwrap();
     s.set_progress(&manga(1, None), 3.0, None).await.unwrap();

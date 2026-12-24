@@ -10,6 +10,7 @@ pub mod extensions;
 pub mod history;
 pub mod jimaku;
 pub mod kitsu;
+pub mod shikimori;
 pub mod simkl;
 pub mod library;
 pub mod local;

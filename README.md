@@ -49,6 +49,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 - **Kitsu:** log in with your Kitsu email and password, and changes are sent to Kitsu as well.
 - **Simkl:** log in with a code, and anime statuses, watched episodes and scores are sent to Simkl as well.
 - **MangaUpdates:** log in with your username and password, and manga statuses, chapters and scores are sent to MangaUpdates as well.
+- **Shikimori:** log in with your own Shikimori app, and changes to anime and manga are sent to Shikimori as well.
 - **Anime**
   - Plays torrents while they download, or direct links and local files.
   - Debrid services (Real-Debrid, TorBox, AllDebrid, Premiumize and Debrid-Link) stream and download torrents from their servers. Finished torrents play straight from Downloads, and with TorBox or Premiumize, releases that are already cached are marked.
@@ -161,6 +162,7 @@ The release workflow writes each release's notes from the `feat` and `fix` commi
 | `crates/kitsu`   | Kitsu client for sending list updates                                                                    |
 | `crates/simkl`   | Simkl client: device login and batched list updates                                                      |
 | `crates/mangaupdates` | MangaUpdates client: finding series and list updates                                               |
+| `crates/shikimori` | Shikimori client: OAuth login and list updates                                                          |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

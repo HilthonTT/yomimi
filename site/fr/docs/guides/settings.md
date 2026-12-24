@@ -48,6 +48,17 @@ Quand vous êtes déconnecté, la carte propose **Se connecter avec Simkl**. Pen
 
 Envoie les modifications faites sur vos manga dans yomimi vers MangaUpdates. Connectez-vous avec votre nom d'utilisateur et votre mot de passe MangaUpdates. Quand vous êtes connecté, la carte affiche votre nom, le nombre de manga en attente, **Synchroniser**, **Se déconnecter**, **Copier vos manga vers MangaUpdates** et les manga introuvables. Voir [Synchronisation MangaUpdates](./mangaupdates).
 
+### Shikimori {#shikimori}
+
+Envoie les modifications faites dans yomimi vers Shikimori. Voir [Synchronisation Shikimori](./shikimori).
+
+| Option | Par défaut | Description |
+| --- | --- | --- |
+| ID client | Vide | L'ID de votre application Shikimori, avec l'URL de redirection `yomimi://shikimori`. **Ouvrir Shikimori** ouvre la page où la créer. |
+| Secret client | Vide | Le secret de l'application, si elle en a un. Il est gardé dans le trousseau de votre système. |
+
+Quand vous êtes déconnecté, la carte propose **Se connecter avec Shikimori** et un champ pour coller l'adresse `yomimi://shikimori?code=…` si le navigateur ne renvoie pas la connexion. Quand vous êtes connecté, elle affiche votre nom, le nombre de modifications en attente, **Synchroniser**, **Se déconnecter** et **Copier votre bibliothèque vers Shikimori**.
+
 ## Apparence {#appearance}
 
 | Option | Par défaut | Description |

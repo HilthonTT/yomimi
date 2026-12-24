@@ -17,10 +17,11 @@ pub enum Service {
     Kitsu,
     Simkl,
     MangaUpdates,
+    Shikimori,
 }
 
 impl Service {
-    const ALL: [Service; 5] = [Service::AniList, Service::MyAnimeList, Service::Kitsu, Service::Simkl, Service::MangaUpdates];
+    const ALL: [Service; 6] = [Service::AniList, Service::MyAnimeList, Service::Kitsu, Service::Simkl, Service::MangaUpdates, Service::Shikimori];
 
     fn name(self) -> &'static str {
         match self {
@@ -29,6 +30,7 @@ impl Service {
             Service::Kitsu => "Kitsu",
             Service::Simkl => "Simkl",
             Service::MangaUpdates => "MangaUpdates",
+            Service::Shikimori => "Shikimori",
         }
     }
 }
@@ -112,6 +114,9 @@ pub fn spawn(app: AppHandle) {
             if let Err(e) = crate::mangaupdates::push(&state).await {
                 tracing::warn!("MangaUpdates push failed: {e:#}");
             }
+            if let Err(e) = crate::shikimori::push(&state).await {
+                tracing::warn!("Shikimori push failed: {e:#}");
+            }
             for service in Service::ALL {
                 if let Some(error) = state.sync.notice(service) {
                     let _ = app.emit("toast", format!("Syncing with {} isn't working. {error}", service.name()));
@@ -132,14 +137,15 @@ pub fn spawn(app: AppHandle) {
 /// The last chance to send changes before the app closes. The services run side by side, so a
 /// slow one doesn't use up the others' time.
 pub async fn push_all(state: &AppState) {
-    let (anilist, mal, kitsu, simkl, mangaupdates) = tokio::join!(
+    let (anilist, mal, kitsu, simkl, mangaupdates, shikimori) = tokio::join!(
         push(state),
         crate::mal::push(state),
         crate::kitsu::push(state),
         crate::simkl::push(state),
         crate::mangaupdates::push(state),
+        crate::shikimori::push(state),
     );
-    for (service, result) in Service::ALL.into_iter().zip([anilist, mal, kitsu, simkl, mangaupdates]) {
+    for (service, result) in Service::ALL.into_iter().zip([anilist, mal, kitsu, simkl, mangaupdates, shikimori]) {
         if let Err(e) = result {
             tracing::warn!("{} push on exit failed: {e:#}", service.name());
         }

@@ -11,6 +11,7 @@ mod mangaupdates;
 mod moving;
 mod notes;
 mod playlists;
+mod shikimori;
 mod simkl;
 
 use std::path::Path;
