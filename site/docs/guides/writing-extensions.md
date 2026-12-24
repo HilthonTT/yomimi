@@ -8,6 +8,7 @@ description: The yomimi extension format, the Lua API, repositories and how to t
 An extension is a Lua 5.4 file that returns a table. The fastest way to start is to copy one of the templates in the repository and change it:
 
 - [`template-manga.lua`](https://github.com/HilthonTT/yomimi/blob/main/extensions/template-manga.lua): search, chapter list and page images.
+- [`template-novel.lua`](https://github.com/HilthonTT/yomimi/blob/main/extensions/template-novel.lua): search, chapter list and chapter text.
 - [`template-anime.lua`](https://github.com/HilthonTT/yomimi/blob/main/extensions/template-anime.lua): stream candidates for an episode.
 
 Then install your file from **Settings → Extensions → From file**. After editing it, click the reload button in the same section.
@@ -103,6 +104,25 @@ return {
 }
 ```
 
+## Novel extensions {#novel-extensions}
+
+A novel source is a manga extension (`kind = "manga"`) with a `text(chapter_id)` function instead of `pages`. Its chapters open in the [novel reader](./novels).
+
+| `text` returns | Description |
+| --- | --- |
+| A string | The chapter's HTML. Plain text works too, with a paragraph per line. |
+| `{ html, url }` | The same, with the address of the page it comes from, so relative links and images work |
+
+```lua
+  text = function(chapter_id)
+    local page = url.join(BASE, chapter_id)
+    local body = http.get(page):select_one(".chapter-text")
+    return { html = body and body:inner_html() or "", url = page }
+  end,
+```
+
+yomimi removes scripts, styles and everything else that isn't text or an image, so there's no need to clean the HTML. Set `language` on the chapters, for example `"en"`, so [reading aloud](./novels#reading-aloud) picks the right voice. Links pasted in **Download manga** aren't sent to novel sources.
+
 ## Anime extensions
 
 An anime extension provides one function, `episode(q)`. The `q` table describes the episode yomimi wants:
@@ -190,17 +210,18 @@ Any static host works, for example GitHub Pages or a raw file URL. Users add the
 
 ## Testing without a real source {#testing-without-a-real-source}
 
-The repository includes a local test server and two extensions for it in [`scripts/demo-source/`](https://github.com/HilthonTT/yomimi/tree/main/scripts/demo-source). It generates numbered manga pages and 2-minute test episodes with ffmpeg, so no real manga or anime is involved.
+The repository includes a local test server and three extensions for it in [`scripts/demo-source/`](https://github.com/HilthonTT/yomimi/tree/main/scripts/demo-source). It generates numbered manga pages and 2-minute test episodes with ffmpeg, so no real manga or anime is involved.
 
 ```sh
 python3 scripts/demo-source/serve.py
 ```
 
-Keep it running, then install `demo-manga.lua` and/or `demo-anime.lua` from **Settings → Extensions → From file**.
+Keep it running, then install `demo-manga.lua`, `demo-novel.lua` and/or `demo-anime.lua` from **Settings → Extensions → From file**.
 
 Extensions can only reach public internet addresses, not this computer or other devices on your network. The same goes for the page and stream links they return: they must be `http` or `https` links to public addresses (or `magnet` links for `kind = "magnet"`). Pages with other links make the chapter fail, and other streams are left out. To let them reach the test server, start yomimi with `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1` set, for example `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev`.
 
 - **Manga:** any manga lists four test chapters. Chapter 2 has a two-page spread, and chapter 4 uses tall pages for long-strip mode.
+- **Novel:** any manga or novel lists five test chapters, each with an image.
 - **Anime:** any episode offers one direct stream. Each episode has two silent audio tracks and two subtitle tracks (English and Signs), and takes a few seconds to generate the first time.
 
 ## Debugging

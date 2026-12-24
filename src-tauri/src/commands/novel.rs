@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::State;
-use yomimi_core::{BookInfo, BookPosition, BookTocEntry};
+use yomimi_core::{BookInfo, BookPosition, BookTocEntry, PageUrl};
 use yomimi_media::novel::{self, BookIndex};
+use yomimi_media::pages::{PageSource, chapter_key};
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -67,6 +68,26 @@ pub async fn book_chapter(state: State<'_, AppState>, key: String, index: usize)
     let (path, book) = book(&state, &key).await?;
     let resources = format!("{}/book/{key}/", state.hub.base());
     Ok(tokio::task::spawn_blocking(move || novel::chapter_html(&path, &book, index, &resources)).await??)
+}
+
+/// The text of a chapter from a novel source.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn chapter_text(state: State<'_, AppState>, source_id: String, chapter_id: String) -> Result<String> {
+    if state.settings().await.offline_mode {
+        return err("Offline mode is on. Turn it off in Settings → Data to read this chapter.");
+    }
+    let source = state.manga_source(&source_id)?;
+    let text = source.text(&chapter_id).await?;
+    let mark = "yomimi-image:";
+    let (html, images) = tokio::task::spawn_blocking(move || novel::sanitize_web(&text.html, text.url.as_deref(), mark)).await?;
+    // The addresses are part of the key, so images changed on the site aren't served from the cache.
+    let key = chapter_key(&source_id, &format!("{chapter_id}\n{}", images.join("\n")));
+    let count = images.len();
+    let pages = source.text_images(images).await.into_iter().map(|p| p.unwrap_or_else(|| PageUrl { url: String::new(), headers: Default::default() })).collect();
+    if count > 0 {
+        state.hub.pages.register(&key, PageSource::Remote(Arc::new(pages)), count);
+    }
+    Ok(html.replace(&format!("src=\"{mark}"), &format!("src=\"{}/page/{key}/", state.hub.base())))
 }
 
 #[tauri::command(rename_all = "snake_case")]

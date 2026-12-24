@@ -316,6 +316,7 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
                             index: 0,
                             start_page: None,
                             autoscroll: false,
+                            novel: false,
                         }));
                         navigate("/read", Default::default());
                     }

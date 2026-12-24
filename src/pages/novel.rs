@@ -4,7 +4,7 @@ use leptos::html;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
-use yomimi_core::{BookInfo, NovelPrefs, NovelTheme};
+use yomimi_core::{BookInfo, BookTocEntry, NovelPrefs, NovelTheme};
 
 use crate::app::{AppSettings, ReaderCtx, ReaderState};
 use crate::components::icons::Icon;
@@ -65,6 +65,9 @@ enum Restore {
     Anchor(String),
 }
 
+/// An online chapter's position is saved as a page out of this many, the last one meaning read.
+const PARTS: f64 = 100.0;
+
 type PrefsChange = Box<dyn FnOnce(&mut NovelPrefs)>;
 
 #[component]
@@ -80,13 +83,14 @@ pub fn BookGate(state: ReaderState, fallback: Callback<ReaderState, AnyView>) ->
             None => view! { <div class="grid h-full place-items-center"><Spinner class="h-8 w-8"/></div> }.into_any(),
             Some(Err(e)) => view! { <div class="grid h-full place-items-center"><ErrorBox message=e retry=Callback::new(move |_| info.refetch())/></div> }.into_any(),
             Some(Ok(b)) if b.fixed_layout => fallback.run(state.get_value()),
-            Some(Ok(b)) => view! { <NovelView state=state.get_value() book=b/> }.into_any(),
+            Some(Ok(b)) => view! { <NovelView state=state.get_value() book=Some(b)/> }.into_any(),
         }}
     }
 }
 
+/// Shows a book, or the chapters of an online novel when there's no book.
 #[component]
-fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
+pub fn NovelView(state: ReaderState, book: Option<BookInfo>) -> impl IntoView {
     let ctx = expect_context::<ReaderCtx>().0;
     let settings = expect_context::<AppSettings>().0;
     let prefs = Signal::derive(move || settings.with(|s| s.as_ref().map(|s| s.novel.clone()).unwrap_or_default()));
@@ -95,19 +99,48 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
     let media_id = state.media_id;
     let file = state.chapters[state.index].clone();
     let path = StoredValue::new(file.id.clone());
-    let number = file.number;
-    let next_file = state.chapters.get(state.index + 1).map(|_| state.index + 1);
-    let total = book.chapters.max(1);
-    let key = StoredValue::new(book.key.clone());
-    let toc = StoredValue::new(book.toc.clone());
     let series = state.title.clone();
-    let book_title = book.title.clone().unwrap_or_else(|| file.title.clone().unwrap_or_default());
+    let online = book.is_none();
+    let source = StoredValue::new(state.source_id.clone());
+    let online_chapters = StoredValue::new(if online { state.chapters.clone() } else { vec![] });
+    // The next volume. An online novel is one long list of chapters instead.
+    let next_file = (!online).then_some(state.index + 1).filter(|&i| i < state.chapters.len());
+    let total = book.as_ref().map_or(state.chapters.len(), |b| b.chapters).max(1);
+    let key = StoredValue::new(book.as_ref().map(|b| b.key.clone()).unwrap_or_default());
+    let toc = StoredValue::new(match &book {
+        Some(b) => b.toc.clone(),
+        None => state
+            .chapters
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let n = tf("details.ch_n", &[&fmt_num(c.number)]);
+                let title = c.title.as_ref().filter(|t| !t.is_empty()).map_or(n.clone(), |t| format!("{n} · {t}"));
+                BookTocEntry { title, chapter: i, depth: 0, anchor: None }
+            })
+            .collect(),
+    });
+    let book_title = match &book {
+        Some(b) => b.title.clone().or_else(|| file.title.clone()).unwrap_or_default(),
+        None => series.clone(),
+    };
+    let language = match &book {
+        Some(b) => b.language.clone(),
+        None => file.language.clone(),
+    }
+    .unwrap_or_default();
+    let number_of = move |ch: usize| online_chapters.with_value(|c| c.get(ch).map_or(file.number, |c| c.number));
 
-    let start = book.position.unwrap_or_default();
-    let chapter = RwSignal::new(start.chapter.min(total - 1));
-    let restore = StoredValue::new(if start.offset > 0.0 { Restore::Offset(start.offset) } else { Restore::Top });
-    let offset = RwSignal::new(start.offset);
-    let finished = StoredValue::new(false);
+    let (first, from) = match &book {
+        Some(b) => b.position.map_or((0, 0.0), |p| (p.chapter, p.offset)),
+        None => (state.index, (state.start_page.unwrap_or(0.0) / (PARTS - 1.0)).clamp(0.0, 1.0)),
+    };
+    let chapter = RwSignal::new(first.min(total - 1));
+    let restore = StoredValue::new(if from > 0.0 { Restore::Offset(from) } else { Restore::Top });
+    let offset = RwSignal::new(from);
+    // The chapter whose text is on screen, in place. Until then, scrolling comes from the page changing.
+    let shown = StoredValue::new(None::<usize>);
+    let finished = StoredValue::new(None::<usize>);
     let bar = RwSignal::new(true);
     let bar_timer = StoredValue::new(0u32);
     let save_timer = StoredValue::new(0u32);
@@ -120,7 +153,12 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
 
     let html = LocalResource::new(move || {
         let ch = chapter.get();
-        async move { ipc::book_chapter(&key.get_value(), ch).await }
+        async move {
+            match online_chapters.with_value(|c| c.get(ch).map(|c| c.id.clone())) {
+                Some(id) => ipc::chapter_text(&source.get_value(), &id).await,
+                None => ipc::book_chapter(&key.get_value(), ch).await,
+            }
+        }
     });
 
     let toc_pos = RwSignal::new(None::<usize>);
@@ -157,11 +195,25 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
 
     let report = move |ch: usize, end: bool| {
         let Some(m) = media_id else { return };
-        let page = if end { total } else { ch };
+        let number = number_of(ch);
+        let (page, pages) = match (online, end) {
+            (true, true) => (PARTS - 1.0, PARTS as usize),
+            (true, false) => ((offset.get_untracked() * (PARTS - 1.0)).min(PARTS - 2.0), PARTS as usize),
+            (false, true) => (total as f64, total + 1),
+            (false, false) => (ch as f64, total + 1),
+        };
         leptos::task::spawn_local(async move {
-            let _ = ipc::reader_progress(m, number, page as f64, total + 1).await;
-            let _ = ipc::presence_reading(m, number, ch + 1, total).await;
+            let _ = ipc::reader_progress(m, number, page, pages).await;
+            let _ = if online { ipc::presence_reading(m, number, page as usize + 1, pages).await } else { ipc::presence_reading(m, number, ch + 1, total).await };
         });
+    };
+    // Reaching the end marks an online chapter read, and a book when it's the last chapter.
+    let reached_end = move |ch: usize| {
+        // A chapter that didn't load wasn't read.
+        if shown.get_value() == Some(ch) && (online || ch + 1 == total) && finished.get_value() != Some(ch) {
+            finished.set_value(Some(ch));
+            report(ch, true);
+        }
     };
 
     let poke_bar = move || {
@@ -182,7 +234,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
     let aloud = RwSignal::new(Aloud::Off);
     // Set when the voice reaches the end of a chapter.
     let chapter_read = RwSignal::new(0u32);
-    let lang = StoredValue::new(book.language.clone().unwrap_or_default());
+    let lang = StoredValue::new(language.clone());
     // Browsers only start loading their voices when asked for them.
     read_aloud::has_voices();
     let on_speech = StoredValue::new_local(Closure::<dyn Fn(String)>::new(move |event: String| match event.as_str() {
@@ -252,6 +304,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
             follow_jump();
         } else {
             read_aloud::stop();
+            shown.set_value(None);
             offset.set(0.0);
             chapter.set(ch);
         }
@@ -262,27 +315,26 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
             return;
         }
         let ch = chapter.get_untracked();
+        reached_end(ch);
         if ch + 1 < total {
             go_to(ch + 1, Restore::Top);
-            return;
-        }
-        stop_aloud();
-        if !finished.get_value() {
-            finished.set_value(true);
-            report(ch, true);
+        } else {
+            stop_aloud();
         }
     });
 
     Effect::new(move |_| {
         if let Some(Ok(_)) = html.get() {
             let how = restore.get_value();
+            let ch = chapter.get_untracked();
             request_animation_frame(move || {
                 apply_restore(scroller, how);
                 locate();
                 follow_jump();
+                shown.set_value(Some(ch));
             });
             restore.set_value(Restore::Top);
-            report(chapter.get_untracked(), false);
+            report(ch, false);
             if let Some(el) = scroller.get_untracked() {
                 let _ = el.focus();
             }
@@ -305,20 +357,28 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
 
     let on_scroll = move |_| {
         let Some(el) = scroller.get_untracked() else { return };
+        let ch = chapter.get_untracked();
+        if shown.get_value() != Some(ch) {
+            return;
+        }
         let room = (el.scroll_height() - el.client_height()).max(1) as f64;
         let o = (el.scroll_top() as f64 / room).clamp(0.0, 1.0);
         offset.set(o);
         locate();
-        let ch = chapter.get_untracked();
-        if ch + 1 == total && o > 0.98 && !finished.get_value() {
-            finished.set_value(true);
-            report(ch, true);
+        if o > 0.98 {
+            reached_end(ch);
         }
         let n = save_timer.get_value() + 1;
         save_timer.set_value(n);
         set_timeout(
             move || {
                 if save_timer.try_get_value() == Some(n) {
+                    if online {
+                        if finished.get_value() != Some(ch) && chapter.get_untracked() == ch {
+                            report(ch, false);
+                        }
+                        return;
+                    }
                     leptos::task::spawn_local(async move {
                         let _ = ipc::set_book_position(&path.get_value(), ch, o).await;
                     });
@@ -335,6 +395,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
         let max = el.scroll_height() - el.client_height();
         if down {
             if top >= max - 2 {
+                reached_end(chapter.get_untracked());
                 go_to(chapter.get_untracked() + 1, Restore::Top);
             } else {
                 let opts = web_sys::ScrollToOptions::new();
@@ -435,7 +496,8 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
     };
     let button_style = move || format!("background:{};", colors().button);
     let muted_style = move || format!("color:{};", colors().muted);
-    let progress = move || ((chapter.get() as f64 + offset.get()) / total as f64 * 100.0).clamp(0.0, 100.0);
+    // An online novel can still be growing, so its bar follows the chapter.
+    let progress = move || if online { offset.get() * 100.0 } else { (chapter.get() as f64 + offset.get()) / total as f64 * 100.0 }.clamp(0.0, 100.0);
 
     let same_title = series.trim().eq_ignore_ascii_case(book_title.trim());
     let series_label = series.clone();
@@ -519,7 +581,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
                     {move || match html.get() {
                         None => view! { <div class="grid h-[60vh] place-items-center"><Spinner class="h-8 w-8"/></div> }.into_any(),
                         Some(Err(e)) => view! { <div class="grid h-[60vh] place-items-center"><ErrorBox message=e retry=Callback::new(move |_| html.refetch())/></div> }.into_any(),
-                        Some(Ok(body)) => view! { <article class="novel-body" lang=book.language.clone().unwrap_or_default() inner_html=body></article> }.into_any(),
+                        Some(Ok(body)) => view! { <article class="novel-body" lang=language.clone() inner_html=body></article> }.into_any(),
                     }}
                     <div class="mt-12 flex items-center justify-between gap-3 border-t pt-6 pb-16" style=move || format!("border-color:{};", colors().rule)>
                         <button
@@ -533,7 +595,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
                         <span class="text-xs tabular-nums" style=muted_style>{move || tf("novel.chapter_of", &[&(chapter.get() + 1).to_string(), &total.to_string()])}</span>
                         {move || if chapter.get() + 1 < total {
                             view! {
-                                <button class="flex items-center gap-2 rounded-full px-4 py-2 text-sm" style=button_style on:click=move |e| { e.stop_propagation(); go_to(chapter.get_untracked() + 1, Restore::Top) }>
+                                <button class="flex items-center gap-2 rounded-full px-4 py-2 text-sm" style=button_style on:click=move |e| { e.stop_propagation(); reached_end(chapter.get_untracked()); go_to(chapter.get_untracked() + 1, Restore::Top) }>
                                     {t("novel.next")}<Icon name="chevron-right" class="h-4 w-4"/>
                                 </button>
                             }.into_any()

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
@@ -266,12 +267,42 @@ struct Ctx<'a> {
     doc_path: &'a str,
     resources: &'a str,
     index_of: HashMap<&'a str, usize>,
+    /// Set for a chapter from a website instead of a book.
+    web: Option<Web>,
 }
+
+struct Web {
+    page: Option<url::Url>,
+    images: RefCell<Vec<String>>,
+}
+
+impl Web {
+    fn link(&self, href: &str) -> Option<url::Url> {
+        let href = href.trim();
+        let url = match &self.page {
+            Some(p) => p.join(href),
+            None => url::Url::parse(href),
+        };
+        url.ok().filter(|u| matches!(u.scheme(), "http" | "https"))
+    }
+}
+
+/// Sites put the real address of an image that loads late in one of these.
+const LAZY_IMAGE: &[&str] = &["data-src", "data-lazy-src", "data-original"];
 
 impl Ctx<'_> {
     fn image_url(&self, href: &str) -> Option<String> {
         if href.starts_with("data:image/") {
             return Some(href.to_string());
+        }
+        if let Some(web) = &self.web {
+            let url = web.link(href)?.to_string();
+            let mut images = web.images.borrow_mut();
+            let i = images.iter().position(|u| *u == url).unwrap_or_else(|| {
+                images.push(url);
+                images.len() - 1
+            });
+            return Some(format!("{}{i}", self.resources));
         }
         if href.contains("://") || href.starts_with("javascript:") {
             return None;
@@ -288,6 +319,9 @@ impl Ctx<'_> {
         }
         if let Some(anchor) = href.strip_prefix('#') {
             return format!(" data-anchor=\"{}\"", escape(&percent_decode(anchor)));
+        }
+        if let Some(web) = &self.web {
+            return web.link(href).map(|u| format!(" data-external=\"{}\"", escape(u.as_str()))).unwrap_or_default();
         }
         if href.contains("://") || href.starts_with("javascript:") || href.starts_with("mailto:") {
             return String::new();
@@ -339,7 +373,8 @@ impl Ctx<'_> {
                     }
                 }
                 if name == "img" {
-                    match e.attr("src").and_then(|s| self.image_url(s)) {
+                    let lazy = LAZY_IMAGE.iter().filter(|_| self.web.is_some()).filter_map(|k| e.attr(k));
+                    match lazy.chain(e.attr("src")).find_map(|s| self.image_url(s)) {
                         Some(src) => attrs.push_str(&format!(" src=\"{}\" loading=\"lazy\"", escape(&src))),
                         None => return,
                     }
@@ -380,13 +415,32 @@ pub fn chapter_html(path: &Path, book: &BookIndex, index: usize, resources: &str
 }
 
 pub fn sanitize(raw: &str, doc_path: &str, spine: &[String], resources: &str) -> String {
-    let doc = Html::parse_document(&expand_self_closing(raw));
     let ctx = Ctx {
         doc_dir: dir_of(doc_path),
         doc_path,
         resources,
         index_of: spine.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect(),
+        web: None,
     };
+    clean(raw, &ctx)
+}
+
+/// A chapter from a website made safe to show, and the images it uses. Image `i` is expected at
+/// `resources` followed by `i`.
+pub fn sanitize_web(raw: &str, page: Option<&str>, resources: &str) -> (String, Vec<String>) {
+    let web = Web { page: page.and_then(|p| url::Url::parse(p).ok()), images: RefCell::default() };
+    let ctx = Ctx { doc_dir: "", doc_path: "", resources, index_of: HashMap::new(), web: Some(web) };
+    let html = if raw.contains('<') {
+        clean(raw, &ctx)
+    } else {
+        let lines = raw.lines().map(str::trim).filter(|l| !l.is_empty());
+        clean(&lines.map(|l| format!("<p>{l}</p>")).collect::<String>(), &ctx)
+    };
+    (html, ctx.web.map(|w| w.images.into_inner()).unwrap_or_default())
+}
+
+fn clean(raw: &str, ctx: &Ctx) -> String {
+    let doc = Html::parse_document(&expand_self_closing(raw));
     let body_sel = scraper::Selector::parse("body").expect("static selector");
     let mut out = String::new();
     match doc.select(&body_sel).next() {
@@ -453,6 +507,20 @@ mod tests {
         let d = std::env::temp_dir().join(format!("yomimi-novel-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn cleans_chapters_from_websites() {
+        let raw = r##"<div class="c" onclick="x()"><script>bad()</script><p>One</p><img src="data:image/gif;base64,R0" data-src="/img/a.png"><img src="//cdn.example.com/b.png"><img src="/img/a.png"><img src="javascript:x"><a href="/c/2">next</a><a href="#n1">1</a><a href="javascript:x()">js</a></div>"##;
+        let (html, images) = sanitize_web(raw, Some("https://example.com/c/1"), "http://h/page/k/");
+        assert_eq!(images, ["https://example.com/img/a.png", "https://cdn.example.com/b.png"]);
+        assert_eq!(html.matches("http://h/page/k/0").count(), 2);
+        assert_eq!(html.matches("<img").count(), 3);
+        assert!(html.contains("data-external=\"https://example.com/c/2\"") && html.contains("data-anchor=\"n1\""));
+        assert!(!html.contains("script") && !html.contains("onclick") && !html.contains("bad"), "{html}");
+        // Without the page's address, relative links lead nowhere.
+        assert!(sanitize_web(raw, None, "/").1.is_empty());
+        assert_eq!(sanitize_web("One\n\n Two &amp; three", None, "/").0, "<p>One</p><p>Two &amp; three</p>");
     }
 
     #[test]

@@ -83,6 +83,7 @@ impl Registry {
                 enabled: !inner.disabled.contains(&e.id),
                 error: None,
                 builtin: false,
+                novel: e.novel,
             })
             .collect();
         out.extend(inner.failed.iter().map(|(p, err)| {
@@ -95,6 +96,7 @@ impl Registry {
                 enabled: false,
                 error: Some(err.clone()),
                 builtin: false,
+                novel: false,
             }
         }));
         out.sort_by_key(|e| e.name.to_lowercase());
@@ -123,7 +125,7 @@ impl Registry {
 
     pub async fn resolve_url(&self, link: &str) -> Option<(Arc<LuaExtension>, LinkMatch)> {
         let parsed = url::Url::parse(link.trim()).ok()?;
-        for ext in self.enabled(MediaKind::Manga).into_iter().filter(|e| e.handles(&parsed)) {
+        for ext in self.enabled(MediaKind::Manga).into_iter().filter(|e| !e.novel && e.handles(&parsed)) {
             match ext.resolve_url(link.trim()).await {
                 Ok(Some(found)) => return Some((ext, found)),
                 Ok(None) => {}

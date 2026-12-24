@@ -5,6 +5,7 @@ comes through extensions: small Lua 5.4 scripts that you write or install yourse
 **Settings → Extensions**. Start from one of the templates:
 
 - [`template-manga.lua`](template-manga.lua): search, chapter list and page images
+- [`template-novel.lua`](template-novel.lua): search, chapter list and chapter text
 - [`template-anime.lua`](template-anime.lua): stream candidates for an episode
 
 Only use sites you are allowed to use, and follow their terms and your local laws.
@@ -34,6 +35,14 @@ A manga extension that defines `resolve_url` must also list its sites in `hosts`
 `hosts = { "example.com" }` (subdomains match too). Links to those sites pasted in **Download manga**
 are passed to `resolve_url`. Return the series `id` and `title` as `chapters` expects them, and a
 `chapter` id when the link points to a single chapter, so yomimi selects it.
+
+### Novels
+
+A novel source is a manga extension with `text(chapter_id)` instead of `pages`. It returns the
+chapter's HTML, or `{ html, url }` where `url` is the page it comes from, so relative links and
+images work. yomimi removes scripts, styles and everything else that isn't text or an image. Plain
+text works too, with a paragraph per line. Set `language` on chapters (like `"en"`) to pick the
+voice for reading aloud. Links pasted in **Download manga** aren't sent to novel sources.
 
 ### Anime
 
@@ -104,15 +113,16 @@ A repository is any URL serving an `index.json` like [`index.example.json`](inde
 
 ## Testing without a real source
 
-`scripts/demo-source/` has a local test server and two extensions for it. It generates numbered manga pages and 2-minute test episodes (with ffmpeg), so no real manga or anime is involved:
+`scripts/demo-source/` has a local test server and three extensions for it. It generates numbered manga pages and 2-minute test episodes (with ffmpeg), so no real manga or anime is involved:
 
 ```bash
 python3 scripts/demo-source/serve.py
 ```
 
-Keep it running, then install `demo-manga.lua` and/or `demo-anime.lua` from Settings → Extensions → From file.
+Keep it running, then install `demo-manga.lua`, `demo-novel.lua` and/or `demo-anime.lua` from Settings → Extensions → From file.
 
 Extensions can only reach public internet addresses, not this computer or other devices on your network. The same goes for the page and stream links they return: they must be `http` or `https` links to public addresses (or `magnet` links for `kind = "magnet"`). Pages with other links make the chapter fail, and other streams are left out. To let them reach the test server, start yomimi with `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1` set, for example `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev`.
 
 - **Manga:** any manga lists four test chapters. Chapter 2 has a two-page spread; chapter 4 uses tall pages for long-strip mode.
+- **Novel:** any manga or novel lists five test chapters, each with an image.
 - **Anime:** any episode offers one direct stream. Each episode has two silent audio tracks and two subtitle tracks (English and Signs), and takes a few seconds to generate the first time.

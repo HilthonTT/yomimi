@@ -185,6 +185,7 @@ fn BatchRow(batch: Batch) -> impl IntoView {
                     Some(_) => ipc::source_chapters(&source_id, &entry_id).await,
                     None => ipc::download_preview(&source_id, &entry_id).await.map(|p| p.chapters),
                 };
+                let novel = ipc::list_extensions().await.is_ok_and(|v| v.iter().any(|e| e.id == source_id && e.novel));
                 // The person may have gone elsewhere while it loaded.
                 if opening.try_set(false).is_some() {
                     return;
@@ -192,7 +193,7 @@ fn BatchRow(batch: Batch) -> impl IntoView {
                 match chapters {
                     Ok(chapters) => match chapters.iter().position(|c| c.number == start) {
                         Some(index) => {
-                            reader.set(Some(ReaderState { media_id, title, source_id, chapters, index, start_page: None, autoscroll: false }));
+                            reader.set(Some(ReaderState { media_id, title, source_id, chapters, index, start_page: None, autoscroll: false, novel }));
                             navigate("/read", Default::default());
                         }
                         None => toast.error(t("chapters.gone")),

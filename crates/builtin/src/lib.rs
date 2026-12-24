@@ -78,6 +78,7 @@ impl Builtins {
                 enabled: self.is_enabled(s.id()),
                 error: None,
                 builtin: true,
+                novel: false,
             })
             .collect()
     }

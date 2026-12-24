@@ -448,6 +448,12 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { key, index } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::novel::book_chapter(app.state(), key, index).await)
         }
+        "chapter_text" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, chapter_id: String }
+            let A { source_id, chapter_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::novel::chapter_text(app.state(), source_id, chapter_id).await)
+        }
         "set_book_position" => {
             #[derive(Deserialize)]
             struct A { path: String, chapter: usize, offset: f64 }

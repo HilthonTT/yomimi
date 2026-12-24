@@ -126,6 +126,8 @@ pub struct ReaderState {
     pub index: usize,
     pub start_page: Option<f64>,
     pub autoscroll: bool,
+    /// The chapters are text from an online source.
+    pub novel: bool,
 }
 
 #[derive(Clone, Copy)]

@@ -7,6 +7,13 @@
     "file": "template-manga.lua"
   },
   {
+    "id": "template-novel",
+    "name": "Template (novel)",
+    "kind": "manga",
+    "version": "1.0.0",
+    "file": "template-novel.lua"
+  },
+  {
     "id": "template-anime",
     "name": "Template (anime)",
     "kind": "anime",

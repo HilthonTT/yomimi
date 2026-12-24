@@ -32,7 +32,7 @@ pub fn Downloader() -> impl IntoView {
     let sources = LocalResource::new(|| async {
         ipc::list_extensions()
             .await
-            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect::<Vec<_>>())
+            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && !e.novel && e.enabled && e.error.is_none()).collect::<Vec<_>>())
     });
     let url = RwSignal::new(String::new());
     let resolving = RwSignal::new(false);

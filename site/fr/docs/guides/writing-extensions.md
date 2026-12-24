@@ -8,6 +8,7 @@ description: Le format des extensions yomimi, l'API Lua, les dépôts et comment
 Une extension est un fichier Lua 5.4 qui renvoie une table. Le plus rapide pour commencer est de copier l'un des modèles du dépôt et de le modifier :
 
 - [`template-manga.lua`](https://github.com/HilthonTT/yomimi/blob/main/extensions/template-manga.lua) : recherche, liste des chapitres et images des pages.
+- [`template-novel.lua`](https://github.com/HilthonTT/yomimi/blob/main/extensions/template-novel.lua) : recherche, liste des chapitres et texte des chapitres.
 - [`template-anime.lua`](https://github.com/HilthonTT/yomimi/blob/main/extensions/template-anime.lua) : flux candidats pour un épisode.
 
 Installez ensuite votre fichier depuis **Paramètres → Extensions → Depuis un fichier**. Après l'avoir modifié, cliquez sur le bouton de rechargement dans la même section.
@@ -103,6 +104,25 @@ return {
 }
 ```
 
+## Extensions de romans {#novel-extensions}
+
+Une source de romans est une extension manga (`kind = "manga"`) avec une fonction `text(chapter_id)` à la place de `pages`. Ses chapitres s'ouvrent dans la [liseuse de romans](./novels).
+
+| `text` renvoie | Description |
+| --- | --- |
+| Une chaîne | Le HTML du chapitre. Du texte brut convient aussi, avec un paragraphe par ligne. |
+| `{ html, url }` | La même chose, avec l'adresse de la page d'origine, pour que les liens et images relatifs fonctionnent |
+
+```lua
+  text = function(chapter_id)
+    local page = url.join(BASE, chapter_id)
+    local body = http.get(page):select_one(".chapter-text")
+    return { html = body and body:inner_html() or "", url = page }
+  end,
+```
+
+yomimi retire les scripts, les styles et tout ce qui n'est ni du texte ni une image : inutile de nettoyer le HTML. Indiquez `language` sur les chapitres, par exemple `"en"`, pour que la [lecture à voix haute](./novels#reading-aloud) choisisse la bonne voix. Les liens collés dans **Télécharger des manga** ne sont pas transmis aux sources de romans.
+
 ## Extensions anime {#anime-extensions}
 
 Une extension anime fournit une seule fonction, `episode(q)`. La table `q` décrit l'épisode que yomimi veut :
@@ -190,17 +210,18 @@ N'importe quel hébergement statique convient, par exemple GitHub Pages ou l'URL
 
 ## Tester sans vraie source {#testing-without-a-real-source}
 
-Le dépôt inclut un serveur de test local et deux extensions pour celui-ci dans [`scripts/demo-source/`](https://github.com/HilthonTT/yomimi/tree/main/scripts/demo-source). Il génère des pages de manga numérotées et des épisodes de test de 2 minutes avec ffmpeg, si bien qu'aucun vrai manga ni anime n'est utilisé.
+Le dépôt inclut un serveur de test local et trois extensions pour celui-ci dans [`scripts/demo-source/`](https://github.com/HilthonTT/yomimi/tree/main/scripts/demo-source). Il génère des pages de manga numérotées et des épisodes de test de 2 minutes avec ffmpeg, si bien qu'aucun vrai manga ni anime n'est utilisé.
 
 ```sh
 python3 scripts/demo-source/serve.py
 ```
 
-Laissez-le tourner, puis installez `demo-manga.lua` et/ou `demo-anime.lua` depuis **Paramètres → Extensions → Depuis un fichier**.
+Laissez-le tourner, puis installez `demo-manga.lua`, `demo-novel.lua` et/ou `demo-anime.lua` depuis **Paramètres → Extensions → Depuis un fichier**.
 
 Les extensions ne peuvent joindre que des adresses publiques sur Internet, ni cet ordinateur ni les autres appareils de votre réseau. Il en va de même pour les liens de pages et de flux qu'elles renvoient : ce doivent être des liens `http` ou `https` vers des adresses publiques (ou des liens `magnet` pour `kind = "magnet"`). Une page avec un autre lien fait échouer le chapitre, et les autres flux sont ignorés. Pour qu'elles puissent joindre le serveur de test, lancez yomimi avec `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1`, par exemple `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1 cargo tauri dev`.
 
 - **Manga :** n'importe quel manga liste quatre chapitres de test. Le chapitre 2 contient une double page, et le chapitre 4 utilise des pages hautes pour le mode défilement continu.
+- **Roman :** n'importe quel manga ou roman liste cinq chapitres de test, chacun avec une image.
 - **Anime :** n'importe quel épisode propose un flux direct. Chaque épisode a deux pistes audio silencieuses et deux pistes de sous-titres (English et Signs), et met quelques secondes à se générer la première fois.
 
 ## Débogage {#debugging}

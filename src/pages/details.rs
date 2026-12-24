@@ -962,10 +962,14 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let reader = expect_context::<ReaderCtx>().0;
     let navigate = use_navigate();
 
-    let sources = LocalResource::new(|| async {
-        ipc::list_extensions()
-            .await
-            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect::<Vec<_>>())
+    // Sources of the right sort come first, so a novel doesn't start on a manga site.
+    let is_novel = details.summary.format.as_deref() == Some("NOVEL");
+    let sources = LocalResource::new(move || async move {
+        ipc::list_extensions().await.map(|v| {
+            let mut v: Vec<_> = v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect();
+            v.sort_by_key(|e| e.novel != is_novel);
+            v
+        })
     });
     let links = LocalResource::new(move || ipc::source_links(media_id));
     let source = RwSignal::new(None::<String>);
@@ -982,6 +986,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     });
     let has_local = move || local.get().and_then(|r| r.ok()).is_some_and(|v| !v.is_empty());
     let is_local = move || link.get().is_some_and(|l| l.source_id == "local");
+    let is_text = move |id: &str| sources.with(|s| matches!(s, Some(Ok(v)) if v.iter().any(|e| e.id == id && e.novel)));
+    let can_download = move || link.get().is_some_and(|l| l.source_id != "local" && !is_text(&l.source_id));
 
     Effect::new(move |_| {
         if source.get().is_some() || local.get().is_none() {
@@ -1090,6 +1096,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             reader.set(Some(ReaderState {
                 media_id: Some(media_id),
                 title: title.clone(),
+                novel: untrack(|| is_text(&l.source_id)),
                 source_id: l.source_id,
                 chapters: all,
                 index,
@@ -1229,7 +1236,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                     <span class="flex-1"></span>
                     <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_read><Icon name="check" class="h-4 w-4"/>{t("details.mark_read")}</button>
                     <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=mark_unread><Icon name="refresh" class="h-4 w-4"/>{t("details.mark_unread")}</button>
-                    <Show when=move || !is_local()>
+                    <Show when=can_download>
                         <button class=BTN_GHOST disabled=move || selected.with(|s| s.is_empty()) on:click=download_selected><Icon name="download" class="h-4 w-4"/>{t("details.download")}</button>
                     </Show>
                     <button class=BTN on:click=move |_| { selecting.set(false); selected.set(Default::default()); }>{t("details.done")}</button>
@@ -1265,7 +1272,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                             <Icon name="refresh" class="h-4 w-4"/>{move || if newest_first.get() { t("details.newest_first") } else { t("details.oldest_first") }}
                         </button>
                     </Show>
-                    <Show when=move || link.get().is_some() && !is_local()>
+                    <Show when=can_download>
                         <button class=BTN_GHOST on:click=move |_| {
                             let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
                             let done = downloaded.get_untracked().and_then(|r| r.ok()).unwrap_or_default();
@@ -1367,6 +1374,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                             view! { <span class="grid h-8 w-8 place-items-center text-faint" title=t("details.on_disk")><Icon name="folder" class="h-4 w-4"/></span> }.into_any()
                                         } else if is_dl {
                                             view! { <span class="grid h-8 w-8 place-items-center text-success" title=t("dl.downloaded")><Icon name="check" class="h-4 w-4"/></span> }.into_any()
+                                        } else if !can_download() {
+                                            ().into_any()
                                         } else {
                                             view! {
                                                 <button class="grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-hover hover:text-text" title=t("details.download") on:click=move |_| download(vec![c_dl.clone()])>

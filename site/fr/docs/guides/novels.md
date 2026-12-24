@@ -5,7 +5,7 @@ description: Lisez des romans et light novels EPUB dans yomimi, avec une table d
 
 # Lire des romans {#reading-novels}
 
-yomimi lit les livres EPUB, comme les light novels, les web novels que vous avez enregistrés et les classiques du domaine public. Les livres ont leur propre liseuse, conçue pour le texte : les mots s'adaptent à la fenêtre, et vous choisissez la taille, l'interligne, la largeur, la police et les couleurs.
+yomimi lit les livres EPUB, comme les light novels, les web novels que vous avez enregistrés et les classiques du domaine public, ainsi que des romans en ligne grâce aux extensions. Ils ont leur propre liseuse, conçue pour le texte : les mots s'adaptent à la fenêtre, et vous choisissez la taille, l'interligne, la largeur, la police et les couleurs.
 
 ![La liseuse de romans affichant un chapitre d'Orgueil et Préjugés avec le thème sombre](../../../docs/guides/images/novel.jpg)
 
@@ -24,6 +24,14 @@ Placez les volumes d'une série dans un même dossier, nommés avec leur numéro
 ::: tip Des livres gratuits pour essayer
 [Project Gutenberg](https://www.gutenberg.org) et [Standard Ebooks](https://standardebooks.org) proposent des milliers de romans du domaine public au format EPUB.
 :::
+
+## Romans en ligne {#online-novels}
+
+Une [extension de romans](./writing-extensions#novel-extensions) ajoute un site au menu **Source** des pages de détails, comme une extension manga. Les romans proposent d'abord les sources de romans. Choisissez un chapitre dans la liste pour l'ouvrir dans la liseuse de romans.
+
+Le sommaire liste tous les chapitres, et le suivant s'ouvre quand vous dépassez la fin. La barre du bas indique où vous en êtes dans le chapitre. Arriver à la fin marque le chapitre comme lu, et yomimi retient où vous vous êtes arrêté dans le chapitre en cours.
+
+Les chapitres des extensions de romans ne peuvent pas encore être téléchargés : il faut donc une connexion Internet.
 
 ## Ouvrir un livre {#opening-a-book}
 

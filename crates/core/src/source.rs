@@ -80,6 +80,18 @@ pub struct ExtensionInfo {
     pub error: Option<String>,
     #[serde(default)]
     pub builtin: bool,
+    /// A manga source whose chapters are text, for novels.
+    #[serde(default)]
+    pub novel: bool,
+}
+
+/// The text of a novel chapter, as the site wrote it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ChapterText {
+    pub html: String,
+    /// The page it comes from, to resolve links and images.
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// One entry in an extension repository's `index.json`.
@@ -101,6 +113,17 @@ pub trait MangaSource: Send + Sync {
     async fn search(&self, query: &str) -> anyhow::Result<Vec<SourceEntry>>;
     async fn chapters(&self, entry_id: &str) -> anyhow::Result<Vec<Chapter>>;
     async fn pages(&self, chapter_id: &str) -> anyhow::Result<Vec<PageUrl>>;
+    /// Whether chapters are text, read with `text`, rather than page images.
+    fn is_novel(&self) -> bool {
+        false
+    }
+    async fn text(&self, _chapter_id: &str) -> anyhow::Result<ChapterText> {
+        anyhow::bail!("this source has no text chapters")
+    }
+    /// Turns the images of a text chapter into requests. The ones that aren't allowed are `None`.
+    async fn text_images(&self, urls: Vec<String>) -> Vec<Option<PageUrl>> {
+        urls.into_iter().map(|_| None).collect()
+    }
 }
 
 #[async_trait::async_trait]

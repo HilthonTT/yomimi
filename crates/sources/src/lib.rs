@@ -14,7 +14,7 @@ use anyhow::{Context, anyhow, bail};
 use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value, ffi};
 use serde::de::DeserializeOwned;
 use yomimi_core::{
-    AnimeSource, Chapter, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate, StreamKind,
+    AnimeSource, Chapter, ChapterText, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate, StreamKind,
 };
 
 pub use net::Http;
@@ -53,6 +53,8 @@ pub struct LuaExtension {
     pub name: String,
     pub kind: MediaKind,
     pub version: String,
+    /// Whether its chapters are text instead of page images.
+    pub novel: bool,
     pub path: PathBuf,
     headers: BTreeMap<String, String>,
     hosts: Vec<String>,
@@ -120,7 +122,9 @@ impl LuaExtension {
             bail!("an extension that defines `resolve_url` must list its sites in `hosts`");
         }
 
+        let novel = kind == MediaKind::Manga && matches!(module.get::<Value>("text")?, Value::Function(_));
         let required: &[&str] = match kind {
+            MediaKind::Manga if novel => &["search", "chapters"],
             MediaKind::Manga => &["search", "chapters", "pages"],
             MediaKind::Anime => &["episode"],
         };
@@ -135,6 +139,7 @@ impl LuaExtension {
             id,
             kind,
             version,
+            novel,
             path,
             headers: headers.unwrap_or_default(),
             hosts: if resolves { hosts } else { Vec::new() },
@@ -213,6 +218,13 @@ pub struct LinkMatch {
 
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
+enum RawText {
+    Html(String),
+    Full(ChapterText),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
 enum RawPage {
     Url(String),
     Full(PageUrl),
@@ -234,7 +246,44 @@ impl MangaSource for LuaExtension {
         Ok(ch)
     }
 
+    fn is_novel(&self) -> bool {
+        self.novel
+    }
+
+    async fn text(&self, chapter_id: &str) -> anyhow::Result<ChapterText> {
+        if !self.novel {
+            bail!("The \"{}\" extension has no text chapters.", self.name);
+        }
+        let text = match self.call_or("text", chapter_id.to_string(), serde_json::Value::Null).await? {
+            Some(RawText::Html(html)) => ChapterText { html, url: None },
+            Some(RawText::Full(t)) => t,
+            None => ChapterText { html: String::new(), url: None },
+        };
+        if text.html.trim().is_empty() {
+            bail!("The \"{}\" extension found no text in this chapter. The site may have changed, or the chapter may need an account.", self.name);
+        }
+        Ok(text)
+    }
+
+    async fn text_images(&self, urls: Vec<String>) -> Vec<Option<PageUrl>> {
+        let mut seen = HashMap::new();
+        let mut out = Vec::with_capacity(urls.len());
+        for url in urls {
+            out.push(match self.http.check_link(&url, false, &mut seen).await {
+                Ok(()) => Some(PageUrl { url, headers: self.headers.clone() }),
+                Err(e) => {
+                    tracing::warn!("{}: leaving out an image: {e}", self.id);
+                    None
+                }
+            });
+        }
+        out
+    }
+
     async fn pages(&self, chapter_id: &str) -> anyhow::Result<Vec<PageUrl>> {
+        if self.novel {
+            bail!("The \"{}\" extension has text chapters, not pages.", self.name);
+        }
         let raw: Vec<RawPage> = self.call("pages", chapter_id.to_string()).await?;
         let mut seen = HashMap::new();
         let mut pages = Vec::with_capacity(raw.len());

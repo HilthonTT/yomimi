@@ -5,7 +5,7 @@ description: Installer, mettre à jour, activer et supprimer des extensions Lua,
 
 # Extensions {#extensions}
 
-yomimi inclut une source de manga intégrée, MangaDex, via l'API officielle de MangaDex (voir [MangaDex intégré](./downloads#built-in-mangadex)). Les extensions servent à le connecter à n'importe quel autre site : une extension manga cherche sur un site et renvoie les chapitres et les images des pages, et une extension anime renvoie les flux d'un épisode. Chacune est un petit script Lua 5.4 qui tourne dans un bac à sable.
+yomimi inclut une source de manga intégrée, MangaDex, via l'API officielle de MangaDex (voir [MangaDex intégré](./downloads#built-in-mangadex)). Les extensions servent à le connecter à n'importe quel autre site : une extension manga cherche sur un site et renvoie les chapitres et les images des pages, une [extension de romans](./novels#online-novels) renvoie les chapitres sous forme de texte, et une extension anime renvoie les flux d'un épisode. Chacune est un petit script Lua 5.4 qui tourne dans un bac à sable.
 
 ::: warning N'installez que des extensions de confiance
 Le projet yomimi ne fournit, ne recommande ni ne vérifie aucune extension ni aucun dépôt tiers, et n'est pas affilié aux sites qu'ils consultent. N'utilisez que des sources que vous avez le droit d'utiliser, et respectez leurs conditions et les lois de votre pays. Voir l'[avertissement](../disclaimer).

@@ -5,7 +5,7 @@ description: Read EPUB novels and light novels in yomimi, with a table of conten
 
 # Reading novels
 
-yomimi reads EPUB books, such as light novels, web novels you have saved and public-domain classics. Books use their own reader, built for text: the words reflow to fit the window, and you choose the size, spacing, width, font and colours.
+yomimi reads EPUB books, such as light novels, web novels you have saved and public-domain classics, and online novels through extensions. They use their own reader, built for text: the words reflow to fit the window, and you choose the size, spacing, width, font and colours.
 
 ![The novel reader showing a chapter of Pride and Prejudice in the dark theme](./images/novel.jpg)
 
@@ -24,6 +24,14 @@ Put the volumes of a series in one folder, named with their number, like `Volume
 ::: tip Free books to try
 [Project Gutenberg](https://www.gutenberg.org) and [Standard Ebooks](https://standardebooks.org) have thousands of public-domain novels as EPUB files.
 :::
+
+## Online novels {#online-novels}
+
+A [novel extension](./writing-extensions#novel-extensions) adds a site to the **Source** menu on details pages, like a manga extension does. Novels show novel sources first. Pick a chapter from the list to open it in the novel reader.
+
+The contents panel lists every chapter, and the next one opens when you go past the end. The bar at the bottom shows how far you are into the chapter. Reaching the end marks the chapter as read, and yomimi remembers where you stopped in the chapter you're on.
+
+Chapters from novel extensions can't be downloaded yet, so they need an internet connection.
 
 ## Opening a book
 

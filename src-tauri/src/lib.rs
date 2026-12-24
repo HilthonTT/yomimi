@@ -206,6 +206,7 @@ pub fn run() {
             commands::local::local_chapters,
             commands::novel::open_book,
             commands::novel::book_chapter,
+            commands::novel::chapter_text,
             commands::novel::set_book_position,
             commands::mal::mal_state,
             commands::mal::mal_login,

@@ -79,6 +79,9 @@ pub(crate) async fn queue_chapters(
     chapters: &[Chapter],
     options: DownloadSettings,
 ) -> Result<usize> {
+    if state.manga_source(source_id).is_ok_and(|s| s.is_novel()) {
+        return err("Chapters from novel sources can't be downloaded yet. Read them online instead.");
+    }
     let options = options.clamped();
     let jobs = plan_jobs(chapters, options.grouping, &options.volume_ranges)?;
     let series = series.trim();

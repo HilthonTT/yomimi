@@ -7,7 +7,7 @@ description: Modes de lecture, sens de lecture, zoom, défilement automatique, c
 
 La liseuse propose trois mises en page, fonctionne de droite à gauche ou de gauche à droite, et retient l'endroit où vous vous êtes arrêté. Cette page présente la liseuse elle-même et la liste des chapitres sur la page de détails d'un manga.
 
-Pour lire quoi que ce soit, il vous faut une source de manga : la source [MangaDex](./downloads#built-in-mangadex) intégrée, une extension manga (voir [Extensions](./extensions)) ou des fichiers de manga dans un [dossier local](./local-files). Pour les romans EPUB, voir [Lire des romans](./novels).
+Pour lire quoi que ce soit, il vous faut une source de manga : la source [MangaDex](./downloads#built-in-mangadex) intégrée, une extension manga (voir [Extensions](./extensions)) ou des fichiers de manga dans un [dossier local](./local-files). Pour les romans, voir [Lire des romans](./novels).
 
 ![La liseuse en mode page par page avec une page de Pepper&Carrot](/media/screenshots/reader.png)
 

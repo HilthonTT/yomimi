@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Local test server for demo-manga.lua and demo-anime.lua: generated pages and
-episodes, no real manga or anime. Episodes are made with ffmpeg (the bundled
+"""Local test server for demo-manga.lua, demo-novel.lua and demo-anime.lua: generated pages,
+text and episodes, no real manga, novels or anime. Episodes are made with ffmpeg (the bundled
 sidecar, $FFMPEG or ffmpeg on PATH) and their audio is silent.
 
     python3 scripts/demo-source/serve.py
@@ -113,6 +113,18 @@ def page(ch, p):
     c.text(f"{ch}-{p}", w // 2, m + ph // 2, 22, tint)
     c.text(f"{p}", w // 2, h - m - ph // 2, 10, ink)
     return c.png()
+
+
+NOVEL_CHAPTERS = 5
+
+
+def novel(ch):
+    body = "".join(
+        f"<p>This is paragraph {p} of chapter {ch}. It has a second sentence, so reading aloud has something to follow.</p>"
+        for p in range(1, 41)
+    )
+    image = f'<img src="/img/1/{ch}.png" alt="Test image">'
+    return {"html": f"<h1>Test chapter {ch}</h1>{image}{body}", "url": f"{BASE}/novel/{ch}"}
 
 
 EPISODE_SECONDS = 120
@@ -250,6 +262,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json([{"id": "demo", "title": f"Demo pages for {q}", "cover": f"{BASE}/img/1/1.png"}])
             if parts == ["chapters"]:
                 return self.json([{"id": str(n), "number": n, "title": f"Test chapter {n}"} for n in CHAPTERS])
+            if parts == ["novel"]:
+                return self.json([{"id": str(n), "number": n, "title": f"Test chapter {n}", "language": "en"} for n in range(1, NOVEL_CHAPTERS + 1)])
+            if len(parts) == 2 and parts[0] == "novel" and 1 <= int(parts[1]) <= NOVEL_CHAPTERS:
+                return self.json(novel(int(parts[1])))
             if len(parts) == 2 and parts[0] == "pages":
                 ch = int(parts[1])
                 return self.json([f"{BASE}/img/{ch}/{p}.png" for p in range(1, CHAPTERS[ch] + 1)])

@@ -137,14 +137,16 @@ fn registry_install_and_uninstall() {
 fn bundled_templates_load() {
     for src in [
         include_str!("../../../extensions/template-manga.lua"),
+        include_str!("../../../extensions/template-novel.lua"),
         include_str!("../../../extensions/template-anime.lua"),
         include_str!("../../../scripts/demo-source/demo-manga.lua"),
+        include_str!("../../../scripts/demo-source/demo-novel.lua"),
         include_str!("../../../scripts/demo-source/demo-anime.lua"),
     ] {
         ext(src).unwrap();
     }
     let index: Vec<yomimi_core::RepoExtension> = serde_json::from_str(include_str!("../../../extensions/index.example.json")).unwrap();
-    assert_eq!(index.len(), 2);
+    assert_eq!(index.len(), 3);
 }
 
 #[tokio::test]
@@ -270,4 +272,30 @@ async fn links_from_extensions_are_checked() {
     let e = LuaExtension::from_source(pages, "t.lua".into(), guarded).unwrap();
     let err = e.pages("c").await.unwrap_err().to_string();
     assert!(err.contains("won't open"), "{err}");
+}
+
+#[tokio::test]
+async fn novel_extensions_return_text() {
+    let src = r#"return { id = "novel", kind = "manga", version = "1", headers = { Referer = "https://example.com/" },
+      search = function() return {} end, chapters = function() return {} end,
+      text = function(id)
+        if id == "plain" then return "<p>Hi</p>" end
+        if id == "full" then return { html = "<p>Hi</p>", url = "https://example.com/c/1" } end
+        if id == "empty" then return "  " end
+      end }"#;
+    let e = LuaExtension::from_source(src, "t.lua".into(), Http::guarded(reqwest::Client::builder(), None).unwrap()).unwrap();
+    assert!(e.is_novel());
+    assert_eq!(e.text("plain").await.unwrap(), ChapterText { html: "<p>Hi</p>".into(), url: None });
+    assert_eq!(e.text("full").await.unwrap().url.as_deref(), Some("https://example.com/c/1"));
+    for id in ["empty", "nothing"] {
+        assert!(e.text(id).await.unwrap_err().to_string().contains("no text"), "{id}");
+    }
+    assert!(e.pages("plain").await.is_err());
+    let images = e.text_images(vec!["https://1.1.1.1/a.png".into(), "http://192.168.1.1/b.png".into()]).await;
+    assert_eq!(images[0].as_ref().unwrap().headers["Referer"], "https://example.com/");
+    assert!(images[1].is_none(), "images on the local network are left out");
+
+    let manga = ext(MANGA).unwrap();
+    assert!(!manga.is_novel());
+    assert!(manga.text("c1").await.is_err());
 }

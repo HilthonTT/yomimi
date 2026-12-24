@@ -272,6 +272,10 @@ pub async fn reader_prefs(media_id: Option<i64>) -> Result<ReaderPrefs, String> 
     call("reader_prefs", &json!({ "media_id": media_id })).await
 }
 
+pub async fn chapter_text(source_id: &str, chapter_id: &str) -> Result<String, String> {
+    call("chapter_text", &json!({ "source_id": source_id, "chapter_id": chapter_id })).await
+}
+
 pub async fn chapter_feed() -> Result<ChapterFeed, String> {
     call0("chapter_feed").await
 }
