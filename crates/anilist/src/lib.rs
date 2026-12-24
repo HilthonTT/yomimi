@@ -248,11 +248,17 @@ impl AniList {
     /// Which of `ids` are on the person's list. The full list leaves out entries hidden from
     /// the status lists, so this is asked before treating a title as deleted.
     pub async fn on_list(&self, user_id: i64, ids: &[i64], token: &str) -> anyhow::Result<Vec<i64>> {
+        Ok(self.entries(user_id, ids, token).await?.iter().map(|e| e.media.id).collect())
+    }
+
+    /// What the person's list has of `ids`. Titles that aren't on it are left out.
+    pub async fn entries(&self, user_id: i64, ids: &[i64], token: &str) -> anyhow::Result<Vec<LibraryEntry>> {
         let mut out = vec![];
         for chunk in ids.chunks(50) {
-            let data = self.gql(queries::ON_LIST, json!({ "user": user_id, "ids": chunk }), Some(token)).await?;
-            let found = data["Page"]["mediaList"].as_array().context("AniList response had no list")?;
-            out.extend(found.iter().filter_map(|e| e["mediaId"].as_i64()));
+            let data = self.gql(&queries::ENTRIES, json!({ "user": user_id, "ids": chunk }), Some(token)).await?;
+            for e in data["Page"]["mediaList"].as_array().context("AniList response had no list")? {
+                out.extend(model::to_entry(e)?);
+            }
         }
         Ok(out)
     }

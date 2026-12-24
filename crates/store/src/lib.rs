@@ -324,9 +324,11 @@ impl Store {
         self.entry(media.id).await?.context("library row missing")
     }
 
-    pub async fn unsynced(&self) -> anyhow::Result<Vec<LibraryEntry>> {
-        let sql = format!("{} WHERE l.synced = 0", Self::LIBRARY_SELECT);
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+    /// Changes to send to this AniList account. Titles that weren't compared with the account yet
+    /// are left out, see `uncompared`.
+    pub async fn unsynced(&self, user: i64) -> anyhow::Result<Vec<LibraryEntry>> {
+        let sql = format!("{} WHERE l.synced = 0 AND l.anilist_user = ?", Self::LIBRARY_SELECT);
+        let rows = sqlx::query(&sql).bind(user).fetch_all(&self.pool).await?;
         rows.iter().map(Self::library_row).collect()
     }
 

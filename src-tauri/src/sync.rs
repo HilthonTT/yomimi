@@ -180,16 +180,18 @@ async fn viewer(state: &AppState) -> anyhow::Result<Viewer> {
         .ok_or_else(|| anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account."))
 }
 
-/// Sends local changes, then updates the library from AniList. Returns how many local rows changed.
+/// Sends local changes, then updates the library from AniList. Returns how many titles changed
+/// on either side.
 pub async fn round(state: &AppState) -> anyhow::Result<usize> {
     let _guard = state.anilist_lock.lock().await;
     let sent = send(state).await;
     // Changes that couldn't be sent stay unsynced, and fetching leaves those alone.
     let fetched = fetch(state).await;
-    state.sync.record(Service::AniList, sent.and(fetched))
+    let changed = sent.and_then(|s| Ok(s.zip(fetched?).map(|(s, f)| s + f)));
+    state.sync.record(Service::AniList, changed)
 }
 
-/// Sends local changes only. Returns how many titles were sent.
+/// Sends local changes only. Returns how many titles were sent or compared.
 pub async fn push(state: &AppState) -> anyhow::Result<usize> {
     let _guard = state.anilist_lock.lock().await;
     let sent = send(state).await;
@@ -220,7 +222,21 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
             }
         }
     }
-    for e in state.store.unsynced().await? {
+    // These could overwrite newer progress, so they aren't sent before they're compared.
+    let uncompared = state.store.uncompared(user).await?;
+    if !uncompared.is_empty() {
+        match state.anilist.entries(user, &uncompared, &token).await {
+            Ok(found) => {
+                state.store.merge_remote(&uncompared, &found, user).await?;
+                n += uncompared.len();
+            }
+            Err(err) => {
+                tracing::warn!("reading {} titles from AniList failed: {err:#}", uncompared.len());
+                first_error.get_or_insert(err);
+            }
+        }
+    }
+    for e in state.store.unsynced(user).await? {
         match state.anilist.save_entry(e.media.id, e.status, e.progress, e.score, &token).await {
             Ok(()) => {
                 state.store.mark_synced(e.media.id, e.updated_at, user).await?;

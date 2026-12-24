@@ -66,6 +66,7 @@ async fn set_token(app: &AppHandle, t: &str) -> anyhow::Result<()> {
     let state = app.state::<AppState>();
     state.check_online().await?;
     let viewer = state.anilist.viewer(t).await?;
+    state.store.compare_again().await?;
     token::save(&state.paths.data, t).await?;
     *state.token.write().await = Some(t.to_string());
     *state.viewer.write().await = Some(viewer.clone());

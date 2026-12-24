@@ -89,6 +89,62 @@ impl Store {
         Ok(n)
     }
 
+    /// Changed titles that were never compared with this account. It may be further along.
+    pub async fn uncompared(&self, user: i64) -> anyhow::Result<Vec<i64>> {
+        Ok(sqlx::query_scalar("SELECT media_id FROM library WHERE synced = 0 AND anilist_user IS NOT ?")
+            .bind(user)
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
+    /// Has every waiting change compared with the account again. Call when someone logs in: the
+    /// list may have moved on since.
+    pub async fn compare_again(&self) -> anyhow::Result<()> {
+        sqlx::query("UPDATE library SET anilist_user = NULL WHERE synced = 0").execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Settles `ids` against what the account has of them. Whichever is further along wins, or the
+    /// newer one when they're equal. Titles that stay ahead here are ready to send.
+    pub async fn merge_remote(&self, ids: &[i64], found: &[LibraryEntry], user: i64) -> anyhow::Result<()> {
+        for id in ids {
+            let Some(local) = self.entry(*id).await?.filter(|e| !e.synced) else { continue };
+            let there = found.iter().find(|e| e.media.id == *id).filter(|r| {
+                let (here, there) = (local.progress.floor(), r.progress.floor());
+                there > here || (there == here && r.updated_at >= local.updated_at)
+            });
+            let merged = match there {
+                None => local.clone(),
+                Some(r) => LibraryEntry {
+                    status: r.status,
+                    progress: if r.progress.floor() == local.progress.floor() { local.progress } else { r.progress },
+                    score: r.score.or(local.score),
+                    // Only a score AniList doesn't have is left to send.
+                    synced: r.score.is_some() || local.score.is_none(),
+                    updated_at: local.updated_at.max(r.updated_at),
+                    ..local.clone()
+                },
+            };
+            // Skipped when it changed in the meantime. The next sync compares it again.
+            sqlx::query(
+                "UPDATE library SET anilist_user = ?1, status = ?2, progress = ?3, score = ?4, synced = ?5, updated_at = ?6,
+                   position_s = CASE WHEN position_unit > ?3 THEN position_s END
+                 WHERE media_id = ?7 AND synced = 0 AND updated_at = ?8",
+            )
+            .bind(user)
+            .bind(merged.status.as_str())
+            .bind(merged.progress)
+            .bind(merged.score)
+            .bind(merged.synced as i64)
+            .bind(merged.updated_at)
+            .bind(id)
+            .bind(local.updated_at)
+            .execute(&self.pool)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// Synced titles that were on this account before but aren't in `entries`.
     pub async fn missing_remote(&self, kind: MediaKind, entries: &[LibraryEntry], user: i64) -> anyhow::Result<Vec<i64>> {
         let present: std::collections::HashSet<i64> = entries.iter().map(|e| e.media.id).collect();

@@ -87,6 +87,7 @@ When you're logged in:
 - Your AniList lists are pulled when you log in, each time yomimi starts and on the **Sync interval**. A title you delete on AniList is removed from yomimi too, unless it has changes that haven't been sent yet.
 - Changes you make in yomimi are saved locally first, then pushed to AniList in the background on the **Sync interval** (1, 5, 15, 30 or 60 minutes; 5 by default) and when you close the app.
 - Changes made while you're offline wait until the next successful sync.
+- When a title is new in yomimi, or changed while you were logged out, it's compared with AniList first. Whichever is further along is kept, or the newer one if they're equal.
 - A title with changes that haven't reached AniList yet shows **● not synced yet** on its details page.
 
 **Settings → AniList** shows your account, how many changes are waiting to sync, when the last sync worked or why it failed, a **Sync now** button that pushes and pulls straight away, and **Log out**.

@@ -47,7 +47,8 @@ async fn edit_during_push_in_same_second_stays_unsynced() {
     s.mark_synced(4, pushed.updated_at, 9).await.unwrap();
     assert_eq!(s.unsynced_count().await.unwrap(), 1);
 
-    let pushed = s.unsynced().await.unwrap().remove(0);
+    s.merge_remote(&[4], &[], 9).await.unwrap();
+    let pushed = s.unsynced(9).await.unwrap().remove(0);
     s.set_status(&m, ListStatus::Paused, None).await.unwrap();
     s.mark_synced(4, pushed.updated_at, 9).await.unwrap();
     assert_eq!(s.unsynced_count().await.unwrap(), 1);
@@ -788,4 +789,45 @@ async fn logging_in_again_keeps_waiting_changes() {
         s.account_connected(l, "ben").await.unwrap();
     }
     assert_eq!(waiting().await, [0; 5], "another account starts fresh");
+}
+
+#[tokio::test]
+async fn new_titles_are_compared_with_anilist_before_they_are_sent() {
+    let s = Store::in_memory().await.unwrap();
+    // Only opened, further along here, rated here, not on AniList, same progress but edited here.
+    s.set_progress(&manga(1, None), 0.0, Some((46.0, 7.0))).await.unwrap();
+    s.set_progress(&manga(2, None), 12.5, None).await.unwrap();
+    s.set_status(&manga(3, None), ListStatus::Current, Some(8.0)).await.unwrap();
+    s.set_progress(&manga(4, None), 2.0, None).await.unwrap();
+    s.set_status(&manga(5, None), ListStatus::Dropped, None).await.unwrap();
+    let mut ids = s.uncompared(9).await.unwrap();
+    ids.sort_unstable();
+    assert_eq!(ids, [1, 2, 3, 4, 5]);
+    assert!(s.unsynced(9).await.unwrap().is_empty(), "nothing is sent before it's compared");
+
+    let done = LibraryEntry { status: ListStatus::Completed, ..remote(&manga(3, None), 20.0) };
+    let found = [remote(&manga(1, None), 45.0), remote(&manga(2, None), 10.0), done, remote(&manga(5, None), 0.0)];
+    s.merge_remote(&ids, &found, 9).await.unwrap();
+    assert!(s.uncompared(9).await.unwrap().is_empty());
+
+    let e = s.entry(1).await.unwrap().unwrap();
+    assert_eq!((e.progress, e.position, e.synced), (45.0, Some(7.0), true));
+    let mut send: Vec<_> = s.unsynced(9).await.unwrap().into_iter().map(|e| (e.media.id, e.status, e.progress, e.score)).collect();
+    send.sort_by_key(|e| e.0);
+    assert_eq!(
+        send,
+        [
+            (2, ListStatus::Current, 12.5, None),
+            (3, ListStatus::Completed, 20.0, Some(8.0)),
+            (4, ListStatus::Current, 2.0, None),
+            (5, ListStatus::Dropped, 0.0, None),
+        ]
+    );
+
+    // Lowering progress on a title the account is known to have is sent as it is.
+    s.set_progress(&manga(1, None), 40.0, None).await.unwrap();
+    assert!(s.uncompared(9).await.unwrap().is_empty());
+    // Until the next login, when the list may have moved on.
+    s.compare_again().await.unwrap();
+    assert!(s.uncompared(9).await.unwrap().contains(&1));
 }

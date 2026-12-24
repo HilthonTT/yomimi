@@ -87,6 +87,7 @@ Quand vous êtes connecté :
 - Vos listes AniList sont récupérées à la connexion, à chaque démarrage de yomimi et selon l'**Intervalle de synchronisation**. Un titre supprimé sur AniList est aussi retiré de yomimi, sauf s'il a des changements pas encore envoyés.
 - Les changements faits dans yomimi sont d'abord enregistrés localement, puis envoyés à AniList en arrière-plan selon l'**Intervalle de synchronisation** (1, 5, 15, 30 ou 60 minutes ; 5 par défaut) et quand vous fermez l'application.
 - Les changements faits hors ligne attendent la prochaine synchronisation réussie.
+- Un titre nouveau dans yomimi, ou modifié pendant que vous étiez déconnecté, est d'abord comparé à AniList. Le plus avancé des deux est gardé, ou le plus récent s'ils sont au même point.
 - Un titre dont les changements ne sont pas encore arrivés sur AniList affiche **● pas encore synchronisé** sur sa page de détails.
 
 **Paramètres → AniList** affiche votre compte, le nombre de changements en attente de synchronisation, quand la dernière synchronisation a réussi ou pourquoi elle a échoué, un bouton **Synchroniser** qui envoie et récupère immédiatement, et **Se déconnecter**.

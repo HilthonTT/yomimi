@@ -77,9 +77,17 @@ pub const ENTRY_ID: &str = "query ($id: Int) { Media(id: $id) { mediaListEntry {
 
 pub const DELETE_ENTRY: &str = "mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }";
 
-pub const ON_LIST: &str = "query ($user: Int, $ids: [Int]) {
-  Page(perPage: 50) { mediaList(userId: $user, mediaId_in: $ids) { mediaId } }
-}";
+pub static ENTRIES: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    with_fields(
+        "query ($user: Int, $ids: [Int]) {
+          Page(perPage: 50) {
+            mediaList(userId: $user, mediaId_in: $ids) {
+              status progress score(format: POINT_10_DECIMAL) updatedAt media { {FIELDS} }
+            }
+          }
+        }"
+    )
+});
 
 pub static SCHEDULE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     with_fields(
