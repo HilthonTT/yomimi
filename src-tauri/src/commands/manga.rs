@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
-use yomimi_core::{Chapter, LibraryEntry, OutputFormat, ReaderChapter, ReaderPrefs, SourceEntry, SourceLink};
+use yomimi_core::{Chapter, Grouping, LibraryEntry, OutputFormat, ReaderChapter, ReaderPrefs, SourceEntry, SourceLink};
 use yomimi_media::book::bundle_folder;
 use yomimi_media::pages::{PageSource, chapter_key};
 use yomimi_store::DownloadJob;
@@ -184,7 +184,11 @@ pub async fn download_chapters(
     chapters: Vec<Chapter>,
 ) -> Result<usize> {
     let media = super::anime::summary(&state, media_id).await?;
-    let options = state.settings().await.downloads;
+    let mut options = state.settings().await.downloads;
+    // Novels can have hundreds of short chapters, so they go in one book.
+    if options.grouping == Grouping::Chapter && state.manga_source(&source_id).is_ok_and(|s| s.is_novel()) {
+        options.grouping = Grouping::Bundle;
+    }
     // The library tracks downloads by chapter number, so one version of each chapter is enough.
     let chapters = yomimi_core::dedupe_chapters(&chapters, None);
     let n = super::downloader::queue_chapters(&state, Some(media_id), &source_id, &media.title.display(), &chapters, options).await?;

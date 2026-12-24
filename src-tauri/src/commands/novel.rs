@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::State;
-use yomimi_core::{BookInfo, BookPosition, BookTocEntry, PageUrl};
+use yomimi_core::{BookInfo, BookPosition, BookTocEntry, OutputFormat, PageUrl};
 use yomimi_media::novel::{self, BookIndex};
 use yomimi_media::pages::{PageSource, chapter_key};
+use yomimi_store::DownloadJob;
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -70,11 +71,52 @@ pub async fn book_chapter(state: State<'_, AppState>, key: String, index: usize)
     Ok(tokio::task::spawn_blocking(move || novel::chapter_html(&path, &book, index, &resources)).await??)
 }
 
-/// The text of a chapter from a novel source.
+/// A chapter from the EPUB it was downloaded in, if that's still there.
+async fn downloaded_text(state: &AppState, job: DownloadJob, index: usize) -> anyhow::Result<Option<String>> {
+    let path = PathBuf::from(&job.download.path);
+    if job.download.format != OutputFormat::Epub || !path.is_file() {
+        return Ok(None);
+    }
+    let key = key_for(&job.download.path);
+    let resources = format!("{}/book/{key}/", state.hub.base());
+    let (file, chapters) = (path.clone(), job.items.len());
+    let html = tokio::task::spawn_blocking(move || {
+        let book = novel::open_book(&file)?;
+        // Chapters of a downloaded novel are the items of the book, in order.
+        if book.spine.len() != chapters || novel::is_fixed_layout(&file) {
+            return Ok(None);
+        }
+        novel::chapter_html(&file, &book, index, &resources).map(Some)
+    })
+    .await??;
+    if html.is_some() {
+        state.hub.books.write().unwrap().insert(key, path);
+    }
+    Ok(html)
+}
+
+/// The text of a chapter from a novel source, from its download when there is one.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn chapter_text(state: State<'_, AppState>, source_id: String, chapter_id: String) -> Result<String> {
+pub async fn chapter_text(
+    state: State<'_, AppState>,
+    media_id: Option<i64>,
+    source_id: String,
+    chapter_id: String,
+    chapter: f64,
+) -> Result<String> {
+    if let Some(m) = media_id
+        && let Some((job, index)) = state.store.downloaded_item(m, chapter).await?
+        && job.source_id == source_id
+        && job.items[index].chapter_id == chapter_id
+    {
+        match downloaded_text(&state, job, index).await {
+            Ok(Some(html)) => return Ok(html),
+            Ok(None) => {}
+            Err(e) => tracing::warn!("couldn't read the downloaded chapter: {e:#}"),
+        }
+    }
     if state.settings().await.offline_mode {
-        return err("Offline mode is on. Turn it off in Settings → Data to read this chapter.");
+        return err("This chapter isn't downloaded and offline mode is on.");
     }
     let source = state.manga_source(&source_id)?;
     let text = source.text(&chapter_id).await?;

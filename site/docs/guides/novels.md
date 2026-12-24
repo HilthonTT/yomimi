@@ -31,7 +31,7 @@ A [novel extension](./writing-extensions#novel-extensions) adds a site to the **
 
 The contents panel lists every chapter, and the next one opens when you go past the end. The bar at the bottom shows how far you are into the chapter. Reaching the end marks the chapter as read, and yomimi remembers where you stopped in the chapter you're on.
 
-Chapters from novel extensions can't be downloaded yet, so they need an internet connection.
+To read on an e-reader or without a connection, download chapters with **Download unread**, or **Select** and then **Download**. They're saved together as one EPUB, with a table of contents and the chapters' images. The reader then uses the downloaded copy. The chapter list on the details page still comes from the site, so to read with no connection, add the `manga` folder of your download folder to your [local files](#adding-books) and open the book from there. To choose the chapters, the file name or one file per chapter, use the [Downloader](./downloads#the-downloader).
 
 ## Opening a book
 
@@ -40,7 +40,7 @@ Chapters from novel extensions can't be downloaded yet, so they need an internet
 
 The book opens where you stopped last time, down to the paragraph.
 
-Some EPUB files are made of fixed pages instead of text, like comic EPUBs and the EPUBs that yomimi's own [downloader](./downloads#the-downloader) makes. Those open in the [manga reader](./reading) instead.
+Some EPUB files are made of fixed pages instead of text, like comic EPUBs and the EPUBs that yomimi's own [downloader](./downloads#the-downloader) makes from manga. Those open in the [manga reader](./reading) instead.
 
 ## Moving around
 

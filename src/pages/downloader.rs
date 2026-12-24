@@ -32,7 +32,7 @@ pub fn Downloader() -> impl IntoView {
     let sources = LocalResource::new(|| async {
         ipc::list_extensions()
             .await
-            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && !e.novel && e.enabled && e.error.is_none()).collect::<Vec<_>>())
+            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect::<Vec<_>>())
     });
     let url = RwSignal::new(String::new());
     let resolving = RwSignal::new(false);
@@ -290,6 +290,17 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let queued = RwSignal::new(None::<usize>);
 
     let all = Memo::new(move |_| preview.get().and_then(|r| r.ok()).map(|p| p.chapters).unwrap_or_default());
+    let novel = Memo::new(move |_| preview.get().and_then(|r| r.ok()).is_some_and(|p| p.novel));
+    Effect::new(move |_| {
+        if novel.get() {
+            opts.update(|o| {
+                o.format = OutputFormat::Epub;
+                if o.grouping == Grouping::Chapter {
+                    o.grouping = Grouping::Bundle;
+                }
+            });
+        }
+    });
     let newest = Memo::new(move |_| all.with(|a| a.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max)));
     let is_saved = Memo::new(move |_| {
         let (s, e) = (source_id.get_value(), entry_id.get_value());
@@ -539,7 +550,7 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                     <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.format")}
                             <select class=SELECT on:change=move |e| { let f = OutputFormat::parse(&event_target_value(&e)); set_opts(Box::new(move |o| o.format = f)) }>
-                                {OutputFormat::ALL.into_iter().map(|f| view! {
+                                {move || OutputFormat::ALL.into_iter().filter(|f| !novel.get() || *f == OutputFormat::Epub).map(|f| view! {
                                     <option value=f.as_str() selected=move || opts.with(|o| o.format == f)>{f.label()}</option>
                                 }).collect_view()}
                             </select>
@@ -551,15 +562,17 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
                                 <option value="volume" selected=move || opts.with(|o| o.grouping == Grouping::Volume)>{t("downloader.one_per_volume")}</option>
                             </select>
                         </label>
-                        <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.reading_direction")}
-                            <select class=SELECT on:change=move |e| {
-                                let d = if event_target_value(&e) == "ltr" { ReadingDirection::Ltr } else { ReadingDirection::Rtl };
-                                set_opts(Box::new(move |o| o.direction = d))
-                            }>
-                                <option value="rtl" selected=move || opts.with(|o| o.direction == ReadingDirection::Rtl)>{t("reader.rtl")}</option>
-                                <option value="ltr" selected=move || opts.with(|o| o.direction == ReadingDirection::Ltr)>{t("reader.ltr")}</option>
-                            </select>
-                        </label>
+                        <Show when=move || !novel.get()>
+                            <label class="flex flex-col gap-1 text-xs text-muted">{t("downloader.reading_direction")}
+                                <select class=SELECT on:change=move |e| {
+                                    let d = if event_target_value(&e) == "ltr" { ReadingDirection::Ltr } else { ReadingDirection::Rtl };
+                                    set_opts(Box::new(move |o| o.direction = d))
+                                }>
+                                    <option value="rtl" selected=move || opts.with(|o| o.direction == ReadingDirection::Rtl)>{t("reader.rtl")}</option>
+                                    <option value="ltr" selected=move || opts.with(|o| o.direction == ReadingDirection::Ltr)>{t("reader.ltr")}</option>
+                                </select>
+                            </label>
+                        </Show>
                     </div>
                     <Show when=move || opts.with(|o| o.grouping == Grouping::Volume)>
                         <label class="mt-4 flex flex-col gap-1 text-xs text-muted">{t("downloader.volumes")}

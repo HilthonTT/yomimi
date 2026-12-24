@@ -31,7 +31,7 @@ Une [extension de romans](./writing-extensions#novel-extensions) ajoute un site 
 
 Le sommaire liste tous les chapitres, et le suivant s'ouvre quand vous dépassez la fin. La barre du bas indique où vous en êtes dans le chapitre. Arriver à la fin marque le chapitre comme lu, et yomimi retient où vous vous êtes arrêté dans le chapitre en cours.
 
-Les chapitres des extensions de romans ne peuvent pas encore être téléchargés : il faut donc une connexion Internet.
+Pour lire sur une liseuse ou sans connexion, téléchargez des chapitres avec **Télécharger les non lus**, ou **Sélectionner** puis **Télécharger**. Ils sont enregistrés ensemble dans un seul EPUB, avec une table des matières et les images des chapitres. La liseuse de yomimi utilise ensuite la copie téléchargée. La liste des chapitres de la page de détails vient toujours du site : pour lire sans connexion, ajoutez le dossier `manga` de votre dossier de téléchargement à vos [fichiers locaux](#adding-books) et ouvrez le livre depuis là. Pour choisir les chapitres, le nom du fichier ou un fichier par chapitre, passez par le [Téléchargeur](./downloads#the-downloader).
 
 ## Ouvrir un livre {#opening-a-book}
 
@@ -40,7 +40,7 @@ Les chapitres des extensions de romans ne peuvent pas encore être téléchargé
 
 Le livre s'ouvre là où vous vous êtes arrêté la dernière fois, au paragraphe près.
 
-Certains fichiers EPUB sont faits de pages fixes plutôt que de texte, comme les EPUB de BD et les EPUB créés par le [téléchargeur](./downloads#the-downloader) de yomimi. Ceux-là s'ouvrent dans la [liseuse de manga](./reading).
+Certains fichiers EPUB sont faits de pages fixes plutôt que de texte, comme les EPUB de BD et les EPUB que le [téléchargeur](./downloads#the-downloader) de yomimi crée à partir de manga. Ceux-là s'ouvrent dans la [liseuse de manga](./reading).
 
 ## Se déplacer {#moving-around}
 

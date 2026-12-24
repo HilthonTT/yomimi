@@ -101,7 +101,8 @@ pub fn open_book(path: &Path) -> anyhow::Result<BookIndex> {
     };
     let title = meta("title");
     let author = meta("creator");
-    let language = meta("language");
+    // "und" is how a book says its language isn't known.
+    let language = meta("language").filter(|l| l != "und");
 
     let mut manifest: HashMap<String, (String, String, String)> = HashMap::new();
     for item in opf.descendants().filter(|n| local_name(n) == "item") {
@@ -269,6 +270,8 @@ struct Ctx<'a> {
     index_of: HashMap<&'a str, usize>,
     /// Set for a chapter from a website instead of a book.
     web: Option<Web>,
+    /// Writes XHTML with ordinary links, for a new book, instead of HTML for the reader.
+    xhtml: bool,
 }
 
 struct Web {
@@ -286,6 +289,9 @@ impl Web {
         url.ok().filter(|u| matches!(u.scheme(), "http" | "https"))
     }
 }
+
+/// Stands for the address of an image until it's known.
+pub const IMAGE_MARK: &str = "yomimi-image:";
 
 /// Sites put the real address of an image that loads late in one of these.
 const LAZY_IMAGE: &[&str] = &["data-src", "data-lazy-src", "data-original"];
@@ -310,6 +316,18 @@ impl Ctx<'_> {
         let p = resolve(self.doc_dir, href);
         let encoded: Vec<String> = p.split('/').map(|s| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")).collect();
         Some(format!("{}{}", self.resources, encoded.join("/")))
+    }
+
+    fn void_end(&self) -> &'static str {
+        if self.xhtml { "/>" } else { ">" }
+    }
+
+    fn book_link(&self, href: &str) -> Option<String> {
+        let href = href.trim();
+        if href.len() > 1 && href.starts_with('#') {
+            return Some(href.to_string());
+        }
+        self.web.as_ref()?.link(href).map(String::from)
     }
 
     fn link_attrs(&self, href: &str) -> String {
@@ -353,7 +371,7 @@ impl Ctx<'_> {
                         .find(|d| d.name().eq_ignore_ascii_case("image"))
                         .and_then(|img| img.attrs().find(|(k, _)| *k == "href" || k.ends_with(":href") || k.ends_with("href")).map(|(_, v)| v.to_string()));
                     if let Some(src) = href.and_then(|h| self.image_url(&h)) {
-                        out.push_str(&format!("<img src=\"{}\" alt=\"\">", escape(&src)));
+                        out.push_str(&format!("<img src=\"{}\" alt=\"\"{}", escape(&src), self.void_end()));
                     }
                     return;
                 }
@@ -375,12 +393,30 @@ impl Ctx<'_> {
                 if name == "img" {
                     let lazy = LAZY_IMAGE.iter().filter(|_| self.web.is_some()).filter_map(|k| e.attr(k));
                     match lazy.chain(e.attr("src")).find_map(|s| self.image_url(s)) {
+                        Some(src) if self.xhtml => {
+                            if e.attr("alt").is_none() {
+                                attrs.push_str(" alt=\"\"");
+                            }
+                            attrs.push_str(&format!(" src=\"{}\"", escape(&src)));
+                        }
                         Some(src) => attrs.push_str(&format!(" src=\"{}\" loading=\"lazy\"", escape(&src))),
                         None => return,
                     }
                 }
-                let tag = if name == "a" { "span" } else { name.as_str() };
+                let tag = match name.as_str() {
+                    // EPUB doesn't have these two.
+                    "center" if self.xhtml => "div",
+                    "big" if self.xhtml => "span",
+                    "a" if !self.xhtml => "span",
+                    n => n,
+                };
                 if name == "a"
+                    && self.xhtml
+                {
+                    if let Some(href) = e.attr("href").and_then(|h| self.book_link(h)) {
+                        attrs.push_str(&format!(" href=\"{}\"", escape(&href)));
+                    }
+                } else if name == "a"
                     && let Some(href) = e.attr("href")
                 {
                     let link = self.link_attrs(href);
@@ -389,10 +425,11 @@ impl Ctx<'_> {
                         attrs.push_str(" class=\"novel-link\" role=\"link\" tabindex=\"0\"");
                     }
                 }
-                out.push_str(&format!("<{tag}{attrs}>"));
                 if VOID.contains(&tag) {
+                    out.push_str(&format!("<{tag}{attrs}{}", self.void_end()));
                     return;
                 }
+                out.push_str(&format!("<{tag}{attrs}>"));
                 for c in node.children() {
                     self.walk(c, out);
                 }
@@ -421,6 +458,7 @@ pub fn sanitize(raw: &str, doc_path: &str, spine: &[String], resources: &str) ->
         resources,
         index_of: spine.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect(),
         web: None,
+        xhtml: false,
     };
     clean(raw, &ctx)
 }
@@ -428,8 +466,26 @@ pub fn sanitize(raw: &str, doc_path: &str, spine: &[String], resources: &str) ->
 /// A chapter from a website made safe to show, and the images it uses. Image `i` is expected at
 /// `resources` followed by `i`.
 pub fn sanitize_web(raw: &str, page: Option<&str>, resources: &str) -> (String, Vec<String>) {
+    clean_web(raw, page, resources, false)
+}
+
+/// The same, as XHTML for a book that `epub::write_text_epub` makes. Image `i` is at `IMAGE_MARK`
+/// followed by `i`.
+pub fn web_to_xhtml(raw: &str, page: Option<&str>) -> (String, Vec<String>) {
+    let (html, images) = clean_web(raw, page, IMAGE_MARK, true);
+    // XML has no way to write most control characters.
+    let html = html.chars().filter(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)).collect();
+    (html, images)
+}
+
+/// Whether there's anything to read besides tags and spaces.
+pub fn has_text(xhtml: &str) -> bool {
+    Html::parse_fragment(xhtml).root_element().text().any(|t| !t.trim().is_empty())
+}
+
+fn clean_web(raw: &str, page: Option<&str>, resources: &str, xhtml: bool) -> (String, Vec<String>) {
     let web = Web { page: page.and_then(|p| url::Url::parse(p).ok()), images: RefCell::default() };
-    let ctx = Ctx { doc_dir: "", doc_path: "", resources, index_of: HashMap::new(), web: Some(web) };
+    let ctx = Ctx { doc_dir: "", doc_path: "", resources, index_of: HashMap::new(), web: Some(web), xhtml };
     let html = if raw.contains('<') {
         clean(raw, &ctx)
     } else {
@@ -521,6 +577,19 @@ mod tests {
         // Without the page's address, relative links lead nowhere.
         assert!(sanitize_web(raw, None, "/").1.is_empty());
         assert_eq!(sanitize_web("One\n\n Two &amp; three", None, "/").0, "<p>One</p><p>Two &amp; three</p>");
+    }
+
+    #[test]
+    fn makes_xhtml_for_books() {
+        let raw = "<center>One<br>two&nbsp;&amp; <big>three</big></center>\u{b}<p>open<img data-src=/a.png src=x.gif><img src=https://o.example/b.png alt='\"b\"'><hr><a href='/c/2?a=1&b=2'>next</a><a href='#n'>1</a><a href='javascript:x()'>js</a><script>bad()</script>";
+        let (html, images) = web_to_xhtml(raw, Some("https://example.com/c/1"));
+        assert_eq!(images, ["https://example.com/a.png", "https://o.example/b.png"]);
+        let doc = format!("<body>{html}</body>");
+        let doc = roxmltree::Document::parse(&doc).unwrap_or_else(|e| panic!("{e}: {html}"));
+        let links: Vec<_> = doc.descendants().filter(|n| n.has_tag_name("a")).map(|n| n.attribute("href")).collect();
+        assert_eq!(links, [Some("https://example.com/c/2?a=1&b=2"), Some("#n"), None]);
+        assert!(html.contains("<div>One<br/>two\u{a0}&amp; <span>three</span></div>") && !html.contains("bad"), "{html}");
+        assert!(html.contains("src=\"yomimi-image:0\"/>") && doc.descendants().filter(|n| n.has_tag_name("img")).all(|n| n.attribute("alt").is_some()));
     }
 
     #[test]

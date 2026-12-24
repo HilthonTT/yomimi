@@ -56,6 +56,8 @@ The **reading direction** sets the page order of EPUB books and the PDF viewer p
 
 PDF can't hold AVIF images. If a source serves AVIF pages, that download fails with a message suggesting CBZ; pick CBZ, EPUB or Images for it instead.
 
+Chapters from a [novel source](./novels#online-novels) are text, so they're always saved as EPUB, with text that adapts to the screen instead of fixed pages. The Downloader suggests one bundle for them. An image that can't be fetched is left out.
+
 ### Bundles and volumes {#bundles-and-volumes}
 
 **Files** decides how the selected chapters are split:
@@ -125,7 +127,7 @@ On a manga's details page:
 - **Download unread** queues every chapter after your current progress.
 - **Select**, then **Download**, queues the chapters you picked. See [Selecting chapters](./reading#selecting-chapters).
 
-These use the defaults from **Settings → Downloads**. The reader opens downloaded chapters from disk instead of the source when they're CBZ files or image folders, including chapters inside bundles and volumes. EPUB and PDF files are for other apps; the reader fetches those chapters online.
+These use the defaults from **Settings → Downloads**. The reader opens downloaded chapters from disk instead of the source when they're CBZ files or image folders, including chapters inside bundles and volumes. EPUB and PDF files are for other apps; the reader fetches those chapters online. Novels are the exception: their chapters are saved together in one EPUB, unless the setting is one file per volume, and the [novel reader](./novels) opens them from it.
 
 ## Built-in MangaDex {#built-in-mangadex}
 

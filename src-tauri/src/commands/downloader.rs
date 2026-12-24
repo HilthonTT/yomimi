@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use tauri::{AppHandle, Emitter, State};
 use yomimi_builtin::UrlTarget;
 use yomimi_core::{
-    BatchRequest, Chapter, DownloadPreview, DownloadSettings, ResolvedUrl, SourceEntry, TemplateVars, output_name, parse_ranges,
+    BatchRequest, Chapter, DownloadPreview, DownloadSettings, OutputFormat, ResolvedUrl, SourceEntry, TemplateVars, output_name, parse_ranges,
     plan_jobs, safe_name, select_chapters, unique_name,
 };
 use yomimi_store::NewJob;
@@ -46,7 +46,7 @@ pub async fn download_preview(state: State<'_, AppState>, source_id: String, ent
         state.store.bookmark_seen(&source_id, &entry_id, n).await?;
     }
     let credit = state.builtins.get(&source_id).ok().map(|b| b.credit().to_string());
-    Ok(DownloadPreview { source_name: state.source_name(&source_id), source_id, credit, chapters })
+    Ok(DownloadPreview { source_name: state.source_name(&source_id), source_id, credit, novel: source.is_novel(), chapters })
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -79,10 +79,10 @@ pub(crate) async fn queue_chapters(
     chapters: &[Chapter],
     options: DownloadSettings,
 ) -> Result<usize> {
+    let mut options = options.clamped();
     if state.manga_source(source_id).is_ok_and(|s| s.is_novel()) {
-        return err("Chapters from novel sources can't be downloaded yet. Read them online instead.");
+        options.format = OutputFormat::Epub;
     }
-    let options = options.clamped();
     let jobs = plan_jobs(chapters, options.grouping, &options.volume_ranges)?;
     let series = series.trim();
     let dir = if options.series_folder {

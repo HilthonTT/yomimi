@@ -1,4 +1,4 @@
-//! Pages of unfinished manga downloads, kept on disk instead of in memory.
+//! Pages of unfinished manga downloads, and text of novels, kept on disk instead of in memory.
 //!
 //! Each download has a folder with one subfolder per finished chapter, so a download that
 //! fails, is paused or is cut off by a restart continues after its last finished chapter.

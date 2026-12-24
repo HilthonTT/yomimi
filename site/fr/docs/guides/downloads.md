@@ -56,6 +56,8 @@ Le **sens de lecture** définit l'ordre des pages des livres EPUB et la préfér
 
 Le PDF ne peut pas contenir d'images AVIF. Si une source fournit des pages en AVIF, ce téléchargement échoue avec un message qui suggère le CBZ ; choisissez plutôt CBZ, EPUB ou Images.
 
+Les chapitres d'une [source de romans](./novels#online-novels) sont du texte : ils sont toujours enregistrés en EPUB, avec un texte qui s'adapte à l'écran au lieu de pages fixes. Le Téléchargeur propose un seul lot pour eux. Une image qui ne peut pas être récupérée est laissée de côté.
+
 ### Lots et volumes {#bundles-and-volumes}
 
 **Fichiers** décide de la façon dont les chapitres sélectionnés sont répartis :
@@ -125,7 +127,7 @@ Sur la page de détails d'un manga :
 - **Télécharger les non lus** met en file d'attente tous les chapitres après votre progression actuelle.
 - **Sélectionner**, puis **Télécharger**, met en file d'attente les chapitres choisis. Voir [Sélectionner des chapitres](./reading#selecting-chapters).
 
-Ces téléchargements utilisent les valeurs par défaut de **Paramètres → Téléchargements**. La liseuse ouvre les chapitres téléchargés depuis le disque plutôt que depuis la source quand ce sont des fichiers CBZ ou des dossiers d'images, y compris les chapitres à l'intérieur des lots et des volumes. Les fichiers EPUB et PDF sont destinés à d'autres applications ; la liseuse récupère ces chapitres en ligne.
+Ces téléchargements utilisent les valeurs par défaut de **Paramètres → Téléchargements**. La liseuse ouvre les chapitres téléchargés depuis le disque plutôt que depuis la source quand ce sont des fichiers CBZ ou des dossiers d'images, y compris les chapitres à l'intérieur des lots et des volumes. Les fichiers EPUB et PDF sont destinés à d'autres applications ; la liseuse récupère ces chapitres en ligne. Les romans font exception : leurs chapitres sont enregistrés ensemble dans un seul EPUB, sauf si le réglage est d'un fichier par volume, et la [liseuse de romans](./novels) les ouvre depuis ce fichier.
 
 ## MangaDex intégré {#built-in-mangadex}
 

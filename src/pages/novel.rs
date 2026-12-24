@@ -154,8 +154,8 @@ pub fn NovelView(state: ReaderState, book: Option<BookInfo>) -> impl IntoView {
     let html = LocalResource::new(move || {
         let ch = chapter.get();
         async move {
-            match online_chapters.with_value(|c| c.get(ch).map(|c| c.id.clone())) {
-                Some(id) => ipc::chapter_text(&source.get_value(), &id).await,
+            match online_chapters.with_value(|c| c.get(ch).cloned()) {
+                Some(c) => ipc::chapter_text(media_id, &source.get_value(), &c).await,
                 None => ipc::book_chapter(&key.get_value(), ch).await,
             }
         }

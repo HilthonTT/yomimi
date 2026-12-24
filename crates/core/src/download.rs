@@ -230,6 +230,9 @@ pub struct DownloadPreview {
     pub source_name: String,
     #[serde(default)]
     pub credit: Option<String>,
+    /// The chapters are text, which can only be saved as EPUB.
+    #[serde(default)]
+    pub novel: bool,
     pub chapters: Vec<Chapter>,
 }
 

@@ -121,7 +121,7 @@ A novel source is a manga extension (`kind = "manga"`) with a `text(chapter_id)`
   end,
 ```
 
-yomimi removes scripts, styles and everything else that isn't text or an image, so there's no need to clean the HTML. Set `language` on the chapters, for example `"en"`, so [reading aloud](./novels#reading-aloud) picks the right voice. Links pasted in **Download manga** aren't sent to novel sources.
+yomimi removes scripts, styles and everything else that isn't text or an image, so there's no need to clean the HTML. Set `language` on the chapters, for example `"en"`, so [reading aloud](./novels#reading-aloud) picks the right voice. Pasted links work as they do for manga sources, with `hosts` and `resolve_url`.
 
 ## Anime extensions
 

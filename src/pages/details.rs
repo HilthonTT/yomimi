@@ -987,7 +987,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let has_local = move || local.get().and_then(|r| r.ok()).is_some_and(|v| !v.is_empty());
     let is_local = move || link.get().is_some_and(|l| l.source_id == "local");
     let is_text = move |id: &str| sources.with(|s| matches!(s, Some(Ok(v)) if v.iter().any(|e| e.id == id && e.novel)));
-    let can_download = move || link.get().is_some_and(|l| l.source_id != "local" && !is_text(&l.source_id));
+    let can_download = move || link.get().is_some_and(|l| l.source_id != "local");
 
     Effect::new(move |_| {
         if source.get().is_some() || local.get().is_none() {

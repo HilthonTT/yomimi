@@ -9,9 +9,12 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use futures::{StreamExt, TryStreamExt};
 use tauri::{AppHandle, Emitter, Manager};
-use yomimi_core::{Grouping, JobItem, MangaSource, OutputFormat, PageUrl, num_str};
+use yomimi_core::{DownloadSettings, Grouping, JobItem, MangaSource, OutputFormat, PageUrl, num_str};
 use yomimi_media::book::{Book, BookChapter};
 use yomimi_media::cbz::{self, ComicInfo};
+use yomimi_media::epub::TextChapter;
+use yomimi_media::novel;
+use yomimi_media::pages::PageCache;
 use yomimi_store::DownloadJob;
 
 use crate::AppState;
@@ -224,26 +227,79 @@ async fn backoff(attempt: u32) {
     tokio::time::sleep(Duration::from_millis(500u64 << attempt.min(6))).await;
 }
 
-async fn chapter_pages(source: &dyn MangaSource, item: &JobItem, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<PageUrl>> {
+/// Asks the source for something about a chapter, again when it fails.
+async fn ask<T, F>(item: &JobItem, retries: u8, cancel: &AtomicBool, request: impl Fn() -> F) -> anyhow::Result<T>
+where
+    F: Future<Output = anyhow::Result<T>>,
+{
     let mut attempt = 0;
     loop {
         stopped(cancel)?;
-        match source.pages(&item.chapter_id).await {
-            Ok(p) if p.is_empty() => bail!("the source returned no pages for chapter {}", num_str(item.number)),
-            Ok(p) => return Ok(p),
+        match request().await {
+            Ok(v) => return Ok(v),
             Err(e) if attempt >= retries as u32 => return Err(e.context(format!("chapter {}", num_str(item.number)))),
-            Err(e) => tracing::debug!("listing pages failed, retrying: {e:#}"),
+            Err(e) => tracing::debug!("the source failed, retrying: {e:#}"),
         }
         backoff(attempt).await;
         attempt += 1;
     }
 }
 
-async fn fetch_page(state: &AppState, page: &PageUrl, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<u8>> {
+async fn chapter_pages(source: &dyn MangaSource, item: &JobItem, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<PageUrl>> {
+    let pages = ask(item, retries, cancel, || source.pages(&item.chapter_id)).await?;
+    if pages.is_empty() {
+        bail!("the source returned no pages for chapter {}", num_str(item.number));
+    }
+    Ok(pages)
+}
+
+/// Saves a chapter of a novel: its text as the first file of the folder, then its images, each at
+/// its number plus one. An image that can't be fetched is left out, as it is in the reader.
+async fn save_text(
+    pages: &PageCache,
+    source: &dyn MangaSource,
+    item: &JobItem,
+    options: &DownloadSettings,
+    cancel: &AtomicBool,
+    part: &Path,
+) -> anyhow::Result<()> {
+    let text = ask(item, options.retries, cancel, || source.text(&item.chapter_id)).await?;
+    let (xhtml, images) = tokio::task::spawn_blocking(move || novel::web_to_xhtml(&text.html, text.url.as_deref())).await?;
+    if images.is_empty() && !novel::has_text(&xhtml) {
+        bail!("the source returned no text for chapter {}", num_str(item.number));
+    }
+    tokio::fs::write(Spool::page(part, 0), xhtml).await.context("couldn't save the text to the download folder")?;
+    let images = source.text_images(images).await;
+    futures::stream::iter(images.into_iter().enumerate().filter_map(|(n, p)| Some((n, p?))))
+        .map(|(n, p)| async move {
+            match fetch_page(pages, &p, options.retries, cancel).await {
+                Ok(bytes) => tokio::fs::write(Spool::page(part, n + 1), bytes).await.context("couldn't save an image to the download folder"),
+                Err(e) => {
+                    stopped(cancel)?;
+                    tracing::warn!("chapter {}: leaving out image {}: {e:#}", num_str(item.number), n + 1);
+                    Ok(())
+                }
+            }
+        })
+        .buffered(options.page_concurrency as usize)
+        .try_collect()
+        .await
+}
+
+/// The files `save_text` made, ready to go in a book.
+fn text_chapter(chapter: BookChapter<PathBuf>) -> anyhow::Result<TextChapter> {
+    let mut files = chapter.pages.into_iter();
+    let text = files.next().context("the saved text is missing")?;
+    let number = |p: &Path| p.file_name()?.to_str()?.parse::<usize>().ok()?.checked_sub(1);
+    let images = files.filter_map(|p| Some((number(&p)?, p))).collect();
+    Ok(TextChapter { title: chapter.title, text, images })
+}
+
+async fn fetch_page(pages: &PageCache, page: &PageUrl, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<u8>> {
     let mut attempt = 0;
     loop {
         stopped(cancel)?;
-        match state.hub.pages.fetch_once(page).await {
+        match pages.fetch_once(page).await {
             Ok(bytes) if yomimi_media::cbz::looks_like_text(&bytes) && attempt >= retries as u32 => {
                 bail!("the site sent a web page instead of the image. It may be blocking downloads; try again later")
             }
@@ -265,10 +321,13 @@ async fn chapter_images(
     id: &str,
     i: usize,
     item: &JobItem,
-    options: &yomimi_core::DownloadSettings,
+    options: &DownloadSettings,
     cancel: &AtomicBool,
     part: &Path,
 ) -> anyhow::Result<()> {
+    if source.is_novel() {
+        return save_text(&state.hub.pages, source, item, options, cancel, part).await;
+    }
     let retries = options.retries;
     let pages = chapter_pages(source, item, retries, cancel).await?;
     let total = pages.len() as i64;
@@ -277,7 +336,7 @@ async fn chapter_images(
     futures::stream::iter(pages.into_iter().enumerate())
         .map(|(n, p)| async move {
             let save = async {
-                let bytes = fetch_page(state, &p, retries, cancel).await?;
+                let bytes = fetch_page(&state.hub.pages, &p, retries, cancel).await?;
                 tokio::fs::write(Spool::page(part, n), bytes).await.context("couldn't save the page to the download folder")
             };
             save.await.with_context(|| format!("chapter {}, page {}", num_str(item.number), n + 1))
@@ -335,11 +394,11 @@ async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: 
         chapters.push(BookChapter { title: chapter_title(item), pages });
     }
     still_wanted(state, &d.id, cancel).await?;
-    write(state, job, chapters).await?;
+    write(state, job, chapters, source.is_novel()).await?;
     Ok(true)
 }
 
-async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<PathBuf>>) -> anyhow::Result<()> {
+async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<PathBuf>>, novel: bool) -> anyhow::Result<()> {
     let d = &job.download;
     let details = match d.media_id {
         Some(m) => state.store.cached_details(m).await?,
@@ -381,6 +440,14 @@ async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<Pa
         .or(path.file_name())
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| series.clone());
+    if novel {
+        let language = first.language.clone().unwrap_or_else(|| "und".into());
+        return tokio::task::spawn_blocking(move || {
+            let chapters = chapters.into_iter().map(text_chapter).collect::<anyhow::Result<Vec<_>>>()?;
+            yomimi_media::epub::write_text_epub(&path, &book_title, &language, &chapters)
+        })
+        .await?;
+    }
     let language = first.language.clone().unwrap_or_else(|| "en".into());
     let format = d.format;
     tokio::task::spawn_blocking(move || {
@@ -399,8 +466,89 @@ async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<Pa
 
 #[cfg(test)]
 mod tests {
-    use super::{chapter_title, safe_name};
-    use yomimi_core::JobItem;
+    use super::*;
+    use yomimi_core::{Chapter, ChapterText, SourceEntry};
+
+    /// Its first answer is an error. The chapter has an image that works, one that doesn't exist
+    /// and one that isn't allowed.
+    struct Site {
+        base: String,
+        asked: AtomicU64,
+    }
+
+    #[async_trait::async_trait]
+    impl MangaSource for Site {
+        fn id(&self) -> &str {
+            "site"
+        }
+        async fn search(&self, _: &str) -> anyhow::Result<Vec<SourceEntry>> {
+            Ok(vec![])
+        }
+        async fn chapters(&self, _: &str) -> anyhow::Result<Vec<Chapter>> {
+            Ok(vec![])
+        }
+        async fn pages(&self, _: &str) -> anyhow::Result<Vec<PageUrl>> {
+            bail!("text only")
+        }
+        fn is_novel(&self) -> bool {
+            true
+        }
+        async fn text(&self, id: &str) -> anyhow::Result<ChapterText> {
+            if self.asked.fetch_add(1, Ordering::Relaxed) == 0 {
+                bail!("busy");
+            }
+            let html = if id == "empty" { "<div> <br></div>" } else { "<p>Hello<img src=/blocked.png><img src=/gone.png><img src=/a.png></p>" };
+            Ok(ChapterText { html: html.into(), url: Some(self.base.clone()) })
+        }
+        async fn text_images(&self, urls: Vec<String>) -> Vec<Option<PageUrl>> {
+            urls.into_iter().map(|url| (!url.contains("blocked")).then(|| PageUrl { url, headers: Default::default() })).collect()
+        }
+    }
+
+    async fn image_server() -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = [0; 2048];
+                let n = s.read(&mut buf).await.unwrap_or(0);
+                let found = buf[..n].starts_with(b"GET /a.png");
+                let status = if found { "200 OK" } else { "404 Not Found" };
+                let _ = s.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 4\r\nConnection: close\r\n\r\n\u{1}PNG").as_bytes()).await;
+            }
+        });
+        base
+    }
+
+    #[tokio::test]
+    async fn saves_novel_chapters_as_a_book() {
+        let dir = std::env::temp_dir().join(format!("yomimi-worker-{}", uuid::Uuid::new_v4().simple()));
+        let site = Site { base: image_server().await, asked: AtomicU64::new(0) };
+        let cache = PageCache::new(dir.join("cache"), 0, reqwest::Client::new());
+        let options = DownloadSettings { retries: 1, ..Default::default() };
+        let cancel = AtomicBool::new(false);
+        let mut item = JobItem { chapter_id: "1".into(), number: 1.0, title: None, group: None, volume: None, language: None };
+        let spool = Spool::new(&dir, "job");
+        let part = spool.begin(0).unwrap();
+        save_text(&cache, &site, &item, &options, &cancel, &part).await.unwrap();
+        spool.commit(&part, 0).unwrap();
+
+        let chapter = text_chapter(BookChapter { title: chapter_title(&item), pages: spool.finished(0).unwrap() }).unwrap();
+        assert_eq!(chapter.images.iter().map(|(n, _)| *n).collect::<Vec<_>>(), [2], "only the image that works, with its own number");
+        let path = dir.join("book.epub");
+        yomimi_media::epub::write_text_epub(&path, "T", "en", &[chapter]).unwrap();
+        let book = novel::open_book(&path).unwrap();
+        let html = novel::chapter_html(&path, &book, 0, "/").unwrap();
+        assert!(html.contains("<p>Hello<img ") && html.matches("<img").count() == 1, "{html}");
+
+        item.chapter_id = "empty".into();
+        let e = save_text(&cache, &site, &item, &options, &cancel, &part).await.unwrap_err();
+        assert!(e.to_string().contains("no text for chapter 1"), "{e:#}");
+        cancel.store(true, Ordering::Relaxed);
+        assert!(save_text(&cache, &site, &item, &options, &cancel, &part).await.is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn long_names_keep_their_extension() {

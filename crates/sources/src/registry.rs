@@ -125,7 +125,7 @@ impl Registry {
 
     pub async fn resolve_url(&self, link: &str) -> Option<(Arc<LuaExtension>, LinkMatch)> {
         let parsed = url::Url::parse(link.trim()).ok()?;
-        for ext in self.enabled(MediaKind::Manga).into_iter().filter(|e| !e.novel && e.handles(&parsed)) {
+        for ext in self.enabled(MediaKind::Manga).into_iter().filter(|e| e.handles(&parsed)) {
             match ext.resolve_url(link.trim()).await {
                 Ok(Some(found)) => return Some((ext, found)),
                 Ok(None) => {}

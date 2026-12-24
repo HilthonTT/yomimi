@@ -121,7 +121,7 @@ Une source de romans est une extension manga (`kind = "manga"`) avec une fonctio
   end,
 ```
 
-yomimi retire les scripts, les styles et tout ce qui n'est ni du texte ni une image : inutile de nettoyer le HTML. Indiquez `language` sur les chapitres, par exemple `"en"`, pour que la [lecture à voix haute](./novels#reading-aloud) choisisse la bonne voix. Les liens collés dans **Télécharger des manga** ne sont pas transmis aux sources de romans.
+yomimi retire les scripts, les styles et tout ce qui n'est ni du texte ni une image : inutile de nettoyer le HTML. Indiquez `language` sur les chapitres, par exemple `"en"`, pour que la [lecture à voix haute](./novels#reading-aloud) choisisse la bonne voix. Les liens collés fonctionnent comme pour les sources de manga, avec `hosts` et `resolve_url`.
 
 ## Extensions anime {#anime-extensions}
 
