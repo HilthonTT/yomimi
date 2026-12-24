@@ -102,6 +102,20 @@ impl AppState {
         Ok(self.sources.get(id)?)
     }
 
+    /// Offline mode means no requests to sources either.
+    pub async fn check_online(&self) -> anyhow::Result<()> {
+        if self.settings().await.offline_mode {
+            anyhow::bail!("Offline mode is on. Turn it off in Settings → Data.");
+        }
+        Ok(())
+    }
+
+    /// A source that's about to be asked for something.
+    pub async fn online_source(&self, id: &str) -> anyhow::Result<Arc<dyn MangaSource>> {
+        self.check_online().await?;
+        self.manga_source(id)
+    }
+
     pub async fn anime_sources(&self) -> Vec<(String, String, Arc<dyn AnimeSource>)> {
         let sites = self.settings().await.torrent_search.sites;
         let mut out: Vec<(String, String, Arc<dyn AnimeSource>)> = self

@@ -17,6 +17,7 @@ pub async fn resolve_url(state: State<'_, AppState>, url: String) -> Result<Reso
     if url.is_empty() {
         return err("Paste a link to a series or a chapter.");
     }
+    state.check_online().await?;
     let Some((source, target)) = state.builtins.resolve_url(url) else {
         if let Some(name) = state.builtins.disabled_match(url) {
             return err(format!("{name} is turned off. Turn it on in Settings → Downloads."));
@@ -40,7 +41,7 @@ pub async fn resolve_url(state: State<'_, AppState>, url: String) -> Result<Reso
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn download_preview(state: State<'_, AppState>, source_id: String, entry_id: String) -> Result<DownloadPreview> {
-    let source = state.manga_source(&source_id)?;
+    let source = state.online_source(&source_id).await?;
     let chapters = source.chapters(&entry_id).await?;
     if let Some(n) = super::bookmarks::newest(&chapters) {
         state.store.bookmark_seen(&source_id, &entry_id, n).await?;
@@ -54,7 +55,7 @@ pub async fn queue_batch(app: AppHandle, state: State<'_, AppState>, request: Ba
     if request.series.trim().is_empty() {
         return err("The series needs a name.");
     }
-    let source = state.manga_source(&request.source_id)?;
+    let source = state.online_source(&request.source_id).await?;
     let all = source.chapters(&request.entry_id).await?;
     let selected: Vec<Chapter> = if request.chapter_ids.is_empty() {
         let ranges = parse_ranges(request.range.as_deref().unwrap_or("all"))?;

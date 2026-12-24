@@ -140,6 +140,7 @@ pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64)
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f64) -> Result<Vec<StreamResults>> {
+    state.check_online().await?;
     let query = episode_query(&state, media_id, episode).await?;
     let sources = state.anime_sources().await;
     if sources.is_empty() {

@@ -33,10 +33,10 @@ impl Line {
     async fn load_latest(&self, source: &str) {
         let Some(entry) = self.entry() else { return };
         self.latest.set(None);
-        let newest = ipc::source_chapters(source, &entry.id)
+        let newest = ipc::source_chapters(None, source, &entry.id)
             .await
             .ok()
-            .and_then(|c| c.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max));
+            .and_then(|l| l.chapters.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max));
         // Another entry may have been picked in the meantime.
         if self.entry().is_some_and(|e| e.id == entry.id) {
             self.latest.set(Some(newest));

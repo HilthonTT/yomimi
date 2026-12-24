@@ -124,7 +124,9 @@ Par défaut, les chapitres sont téléchargés en fichiers CBZ contenant un `Com
 - **Télécharger les non lus** sur la page de détails met en file d'attente tous les chapitres après votre progression actuelle.
 - **Sélectionner**, puis **Télécharger**, met en file d'attente les chapitres choisis.
 
-Quand un chapitre a été téléchargé en CBZ ou en images, la liseuse l'ouvre depuis le disque plutôt que depuis la source. **Paramètres → Données → Mode hors ligne** limite yomimi aux chapitres téléchargés et aux fichiers locaux, sans aucune requête réseau. Suivez la file d'attente dans la page **Téléchargements**, sous **Chapitres de manga**. Voir [Téléchargements et stockage](./downloads).
+Quand un chapitre a été téléchargé en CBZ ou en images, la liseuse l'ouvre depuis le disque plutôt que depuis la source. **Paramètres → Données → Mode hors ligne** limite yomimi aux chapitres téléchargés et aux fichiers locaux, sans aucune requête réseau. Les téléchargements en file d'attente attendent qu'il soit désactivé. Suivez la file d'attente dans la page **Téléchargements**, sous **Chapitres de manga**. Voir [Téléchargements et stockage](./downloads).
+
+Quand la source est injoignable, ou que le mode hors ligne est activé, la page de détails liste les chapitres téléchargés que la liseuse peut ouvrir, avec la raison au-dessus. Cliquez sur **Réessayer** pour recharger la liste complète.
 
 ## Cache des pages {#page-cache}
 

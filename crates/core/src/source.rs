@@ -26,6 +26,15 @@ pub struct Chapter {
     pub language: Option<String>,
 }
 
+/// The chapters of a title on a source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChapterList {
+    pub chapters: Vec<Chapter>,
+    /// Why the source couldn't be asked. The list is then only what's downloaded.
+    #[serde(default)]
+    pub problem: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageUrl {
     pub url: String,

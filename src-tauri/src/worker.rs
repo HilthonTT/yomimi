@@ -87,7 +87,9 @@ pub fn spawn(app: AppHandle) {
         }
         let mut ticks = 0u32;
         loop {
-            let limit = state.settings().await.downloads.clamped().chapter_concurrency as usize;
+            let settings = state.settings().await;
+            // In offline mode, the queue waits.
+            let limit = if settings.offline_mode { 0 } else { settings.downloads.clamped().chapter_concurrency as usize };
             let mut started = false;
             while state.jobs.count() < limit {
                 match state.store.next_queued().await {

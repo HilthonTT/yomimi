@@ -124,7 +124,9 @@ Chapters download as CBZ files with a `ComicInfo.xml` inside by default, so othe
 - **Download unread** on the details page queues every chapter after your current progress.
 - **Select**, then **Download**, queues the chapters you picked.
 
-When a chapter has been downloaded as CBZ or images, the reader opens it from disk instead of the source. **Settings → Data → Offline mode** limits yomimi to downloaded chapters and local files, with no network requests. Follow the queue on the **Downloads** page, under **Manga chapters**. See [Downloads and storage](./downloads).
+When a chapter has been downloaded as CBZ or images, the reader opens it from disk instead of the source. **Settings → Data → Offline mode** limits yomimi to downloaded chapters and local files, with no network requests. Downloads that are queued wait until it's off. Follow the queue on the **Downloads** page, under **Manga chapters**. See [Downloads and storage](./downloads).
+
+When the source can't be reached, or offline mode is on, the details page lists the downloaded chapters the reader can open, with the reason above them. Click **Retry** to load the full list again.
 
 ## Page cache
 

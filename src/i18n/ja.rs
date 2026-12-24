@@ -755,6 +755,7 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("details.no_results", "このソースに結果はありません。"),
     ("details.mangadex_credit", "チャプターは MangaDex より提供、各スキャンレーショングループのクレジット付き"),
     ("details.matched", "マッチ: {0}"),
+    ("details.downloaded_only", "ダウンロード済みのチャプターのみ表示しています"),
     ("details.chapter_n", "第{0}話"),
     ("details.on_disk", "ディスク上"),
     ("schedule.just_now", "たった今"),

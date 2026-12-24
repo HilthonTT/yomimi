@@ -116,9 +116,9 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         }
         "source_chapters" => {
             #[derive(Deserialize)]
-            struct A { source_id: String, entry_id: String }
-            let A { source_id, entry_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::manga::source_chapters(app.state(), source_id, entry_id).await)
+            struct A { media_id: Option<i64>, source_id: String, entry_id: String }
+            let A { media_id, source_id, entry_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::manga::source_chapters(app.state(), media_id, source_id, entry_id).await)
         }
         "source_links" => {
             #[derive(Deserialize)]

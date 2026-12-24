@@ -555,24 +555,23 @@ impl Store {
         row.as_ref().map(Self::job_row).transpose()
     }
 
-    pub async fn downloaded_numbers(&self, media_id: i64) -> anyhow::Result<Vec<f64>> {
-        let sql = format!("{} WHERE media_id = ? AND state = 'done'", Self::DOWNLOAD_SELECT);
+    /// Finished downloads of a title, newest first.
+    pub async fn finished_jobs(&self, media_id: i64) -> anyhow::Result<Vec<DownloadJob>> {
+        let sql = format!("{} WHERE media_id = ? AND state = 'done' ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
         let rows = sqlx::query(&sql).bind(media_id).fetch_all(&self.pool).await?;
-        let mut out = vec![];
-        for r in &rows {
-            out.extend(Self::job_row(r)?.download.chapters);
-        }
+        rows.iter().map(Self::job_row).collect()
+    }
+
+    pub async fn downloaded_numbers(&self, media_id: i64) -> anyhow::Result<Vec<f64>> {
+        let mut out: Vec<f64> = self.finished_jobs(media_id).await?.into_iter().flat_map(|j| j.download.chapters).collect();
         out.sort_by(f64::total_cmp);
         out.dedup();
         Ok(out)
     }
 
     pub async fn downloaded_item(&self, media_id: i64, chapter: f64) -> anyhow::Result<Option<(DownloadJob, usize)>> {
-        let sql = format!("{} WHERE media_id = ? AND state = 'done' ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
-        let rows = sqlx::query(&sql).bind(media_id).fetch_all(&self.pool).await?;
         let mut found = None;
-        for r in &rows {
-            let job = Self::job_row(r)?;
+        for job in self.finished_jobs(media_id).await? {
             if let Some(i) = job.items.iter().position(|it| it.number == chapter) {
                 let single = job.items.len() == 1;
                 if single || found.is_none() {

@@ -1,26 +1,69 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
-use yomimi_core::{Chapter, Grouping, LibraryEntry, OutputFormat, ReaderChapter, ReaderPrefs, SourceEntry, SourceLink};
+use yomimi_core::{Chapter, ChapterList, Grouping, LibraryEntry, OutputFormat, ReaderChapter, ReaderPrefs, SourceEntry, SourceLink};
 use yomimi_media::book::bundle_folder;
 use yomimi_media::pages::{PageSource, chapter_key};
 use yomimi_store::DownloadJob;
 
 use crate::AppState;
-use crate::error::{Result, err};
+use crate::error::{Error, Result, err};
 use crate::worker::chapter_title;
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn source_search(state: State<'_, AppState>, source_id: String, query: String) -> Result<Vec<SourceEntry>> {
-    let ext = state.manga_source(&source_id)?;
+    let ext = state.online_source(&source_id).await?;
     Ok(ext.search(&query).await?)
 }
 
+/// The chapters a source has. When it can't be asked, the downloaded chapters of `media_id`.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn source_chapters(state: State<'_, AppState>, source_id: String, entry_id: String) -> Result<Vec<Chapter>> {
-    let ext = state.manga_source(&source_id)?;
-    Ok(ext.chapters(&entry_id).await?)
+pub async fn source_chapters(state: State<'_, AppState>, media_id: Option<i64>, source_id: String, entry_id: String) -> Result<ChapterList> {
+    let source = state.manga_source(&source_id)?;
+    let found = match state.check_online().await {
+        Ok(()) => source.chapters(&entry_id).await,
+        Err(e) => Err(e),
+    };
+    let problem = match found {
+        Ok(chapters) => return Ok(ChapterList { chapters, problem: None }),
+        Err(e) => Error::from(e),
+    };
+    let Some(m) = media_id else { return Err(problem) };
+    let mut jobs = state.store.finished_jobs(m).await?;
+    jobs.retain(|j| Path::new(&j.download.path).exists());
+    let chapters = readable_chapters(&jobs, &source_id, source.is_novel());
+    if chapters.is_empty() {
+        return Err(problem);
+    }
+    Ok(ChapterList { chapters, problem: Some(problem.0) })
+}
+
+/// The downloaded chapters the reader can open from disk, in order. `jobs` are newest first.
+fn readable_chapters(jobs: &[DownloadJob], source_id: &str, novel: bool) -> Vec<Chapter> {
+    let mut out: Vec<Chapter> = vec![];
+    for job in jobs {
+        let readable = match job.download.format {
+            OutputFormat::Cbz | OutputFormat::Raw => !novel,
+            OutputFormat::Epub => novel && job.source_id == source_id,
+            OutputFormat::Pdf => false,
+        };
+        for i in job.items.iter().filter(|_| readable) {
+            if !out.iter().any(|c| c.number == i.number) {
+                out.push(Chapter {
+                    id: i.chapter_id.clone(),
+                    number: i.number,
+                    title: i.title.clone(),
+                    volume: i.volume.clone(),
+                    group: i.group.clone(),
+                    date: None,
+                    language: i.language.clone(),
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.number.total_cmp(&b.number));
+    out
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -198,4 +241,51 @@ pub async fn download_chapters(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn downloaded_chapters(state: State<'_, AppState>, media_id: i64) -> Result<Vec<f64>> {
     Ok(state.store.downloaded_numbers(media_id).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yomimi_core::{DownloadSettings, JobItem};
+    use yomimi_store::{NewJob, Store};
+
+    #[tokio::test]
+    async fn lists_only_downloads_the_reader_can_open() {
+        let store = Store::in_memory().await.unwrap();
+        let item = |id: &str, number| JobItem { chapter_id: id.into(), number, title: None, group: None, volume: None, language: None };
+        let jobs = [
+            ("a", "old", OutputFormat::Cbz, vec![item("o2", 2.0), item("o1", 1.0)]),
+            ("b", "site", OutputFormat::Raw, vec![item("s2", 2.0)]),
+            ("c", "site", OutputFormat::Pdf, vec![item("s3", 3.0)]),
+            ("d", "site", OutputFormat::Epub, vec![item("s4", 4.0)]),
+            ("e", "old", OutputFormat::Epub, vec![item("o5", 5.0)]),
+            ("f", "site", OutputFormat::Cbz, vec![item("s6", 6.0)]),
+        ];
+        for (id, source_id, format, items) in &jobs {
+            let options = DownloadSettings { format: *format, ..Default::default() };
+            store
+                .queue_job(&NewJob {
+                    id,
+                    media_id: Some(1),
+                    title: "T",
+                    series: "T",
+                    source_id,
+                    path: id,
+                    kind: Grouping::Bundle,
+                    volume: None,
+                    items,
+                    options: &options,
+                })
+                .await
+                .unwrap();
+            if *id != "f" {
+                store.next_queued().await.unwrap();
+                store.finish_job(id, "done", None).await.unwrap();
+            }
+        }
+        let jobs = store.finished_jobs(1).await.unwrap();
+        let ids = |novel| readable_chapters(&jobs, "site", novel).into_iter().map(|c| c.id).collect::<Vec<_>>();
+        assert_eq!(ids(false), ["o1", "s2"], "the newest of each, from any source, without unfinished ones");
+        assert_eq!(ids(true), ["s4"], "the novel reader only opens this source's own");
+    }
 }

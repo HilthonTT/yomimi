@@ -987,7 +987,9 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let has_local = move || local.get().and_then(|r| r.ok()).is_some_and(|v| !v.is_empty());
     let is_local = move || link.get().is_some_and(|l| l.source_id == "local");
     let is_text = move |id: &str| sources.with(|s| matches!(s, Some(Ok(v)) if v.iter().any(|e| e.id == id && e.novel)));
-    let can_download = move || link.get().is_some_and(|l| l.source_id != "local");
+    // Why the source couldn't be asked, when the list is only what's downloaded.
+    let problem = RwSignal::new(None::<String>);
+    let can_download = move || link.get().is_some_and(|l| l.source_id != "local") && problem.with(|p| p.is_none());
 
     Effect::new(move |_| {
         if source.get().is_some() || local.get().is_none() {
@@ -1054,11 +1056,18 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     });
     let chapters = LocalResource::new(move || {
         let l = link.get();
+        problem.set(None);
         local_version.track();
         async move {
             match l {
                 Some(l) if l.source_id == "local" => ipc::local_chapters(media_id).await.map(Some),
-                Some(l) => ipc::source_chapters(&l.source_id, &l.entry_id).await.map(Some),
+                Some(l) => ipc::source_chapters(Some(media_id), &l.source_id, &l.entry_id).await.map(|list| {
+                    // Another source may have been picked in the meantime.
+                    if link.try_get_untracked().flatten().as_ref() == Some(&l) {
+                        problem.set(list.problem);
+                    }
+                    Some(list.chapters)
+                }),
                 None => Ok(None),
             }
         }
@@ -1091,6 +1100,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 .filter(|e| {
                     let next = all.iter().map(|c| c.number).filter(|n| *n > e.progress).fold(f64::INFINITY, f64::min);
                     all.get(index).is_some_and(|c| c.number == next)
+                        // The saved place can be in a chapter that isn't listed.
+                        && (problem.with_untracked(|p| p.is_none()) || next <= e.progress.floor() + 1.0)
                 })
                 .and_then(|e| e.position);
             reader.set(Some(ReaderState {
@@ -1171,7 +1182,9 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             toast.info(t("details.already_unread"));
             return;
         }
-        let before = all.iter().map(|c| c.number).filter(|n| *n < low).fold(0.0, f64::max);
+        // With only the downloaded chapters listed, the ones before can be missing.
+        let least = if problem.with_untracked(|p| p.is_some()) { (low.ceil() - 1.0).max(0.0) } else { 0.0 };
+        let before = all.iter().map(|c| c.number).filter(|n| *n < low).fold(least, f64::max);
         apply_progress(before);
     };
     let select_where = move |unread_only: bool| {
@@ -1323,6 +1336,15 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 view! { <p class="mb-3 text-xs text-faint">{format!("{}{credit}", tf("details.matched", &[&l.entry_title]))}</p> }
             })}
 
+            {move || problem.get().map(|p| view! {
+                <div class="mb-4 flex flex-wrap items-center gap-3 rounded-card bg-surface p-4 text-sm" data-downloaded-only>
+                    <div class="min-w-0 flex-1">
+                        <p class="font-medium">{t("details.downloaded_only")}</p>
+                        <p class="mt-0.5 text-xs text-muted">{p}</p>
+                    </div>
+                    <button class=BTN on:click=move |_| chapters.refetch()><Icon name="refresh" class="h-4 w-4"/>{t("action.retry")}</button>
+                </div>
+            })}
             {move || match chapters.get() {
                 Some(Ok(Some(all))) => {
                     let done = downloaded.get().and_then(|r| r.ok()).unwrap_or_default();

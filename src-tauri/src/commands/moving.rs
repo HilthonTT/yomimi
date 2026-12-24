@@ -24,7 +24,7 @@ pub async fn titles_on_source(state: State<'_, AppState>, source_id: String) -> 
 /// Looks for a title on the source it might move to.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn match_title(state: State<'_, AppState>, source_id: String, title: SourceTitle) -> Result<TitleMatch> {
-    let source = state.manga_source(&source_id)?;
+    let source = state.online_source(&source_id).await?;
     let mut names = vec![title.entry.title.clone()];
     let mut picked = None;
     if let Some(id) = title.media_id {

@@ -47,6 +47,7 @@ pub async fn check_chapters(app: AppHandle) -> Result<ChapterCheck> {
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn check_bookmarks(state: State<'_, AppState>) -> Result<Vec<Bookmark>> {
+    state.check_online().await?;
     let list = state.store.bookmarks().await?;
     let state = &*state;
     let found: Vec<(Bookmark, anyhow::Result<Option<f64>>)> = futures::stream::iter(list)

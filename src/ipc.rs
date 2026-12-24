@@ -248,8 +248,8 @@ pub async fn source_search(source_id: &str, query: &str) -> Result<Vec<SourceEnt
     call("source_search", &json!({ "source_id": source_id, "query": query })).await
 }
 
-pub async fn source_chapters(source_id: &str, entry_id: &str) -> Result<Vec<Chapter>, String> {
-    call("source_chapters", &json!({ "source_id": source_id, "entry_id": entry_id })).await
+pub async fn source_chapters(media_id: Option<i64>, source_id: &str, entry_id: &str) -> Result<ChapterList, String> {
+    call("source_chapters", &json!({ "media_id": media_id, "source_id": source_id, "entry_id": entry_id })).await
 }
 
 pub async fn source_links(media_id: i64) -> Result<Vec<SourceLink>, String> {

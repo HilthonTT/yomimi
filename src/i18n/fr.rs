@@ -784,6 +784,7 @@ pub(super) const FR: &[(&str, &str)] = &[
     ("details.no_results", "Aucun résultat sur cette source."),
     ("details.mangadex_credit", "Chapitres provenant de MangaDex, crédités à leurs groupes de scantrad"),
     ("details.matched", "Correspondance : {0}"),
+    ("details.downloaded_only", "Seuls vos chapitres téléchargés sont affichés"),
     ("details.chapter_n", "Chapitre {0}"),
     ("details.on_disk", "Sur le disque"),
     ("schedule.just_now", "à l'instant"),

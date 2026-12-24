@@ -784,6 +784,7 @@ pub(super) const EN: &[(&str, &str)] = &[
     ("details.no_results", "No results on this source."),
     ("details.mangadex_credit", "Chapters from MangaDex, credited to their scanlation groups"),
     ("details.matched", "Matched: {0}"),
+    ("details.downloaded_only", "Showing your downloaded chapters only"),
     ("details.chapter_n", "Chapter {0}"),
     ("details.on_disk", "On disk"),
     ("schedule.just_now", "just now"),
