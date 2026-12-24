@@ -5,7 +5,7 @@ use yomimi_core::{LibraryEntry, MediaSummary};
 use crate::components::icons::Icon;
 use crate::i18n::{t, tf};
 use crate::nav::Nav;
-use crate::util::fmt_num;
+use crate::util::{cover_of, fmt_num};
 
 /// Cover-first 2:3 poster with the title below the art.
 #[component]
@@ -17,7 +17,7 @@ pub fn MediaCard(
     let navigate = use_navigate();
     let id = media.id;
     let title = media.title.display();
-    let cover = media.cover.clone().unwrap_or_default();
+    let cover = cover_of(&media);
     let color = media.color.clone().unwrap_or_else(|| "#212225".into());
     let sub = subtitle.unwrap_or_else(|| {
         [media.format.as_deref().map(crate::util::fmt_format), media.year.map(|y| y.to_string())]

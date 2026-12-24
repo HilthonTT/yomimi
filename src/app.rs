@@ -52,6 +52,10 @@ impl AppSettings {
 #[derive(Clone, Copy)]
 pub struct MediaBase(pub RwSignal<String>);
 
+/// File names of the covers the person picked, by title.
+#[derive(Clone, Copy)]
+pub struct CustomCovers(pub RwSignal<std::collections::HashMap<i64, String>>);
+
 #[derive(Clone, Copy)]
 pub struct Playback(pub RwSignal<Option<PlaybackSession>>);
 
@@ -190,6 +194,17 @@ pub fn App() -> impl IntoView {
             media_base.0.set(m.base);
         }
     });
+    let covers = CustomCovers(RwSignal::new(Default::default()));
+    provide_context(covers);
+    let load_covers = move || {
+        leptos::task::spawn_local(async move {
+            if let Ok(c) = ipc::custom_covers().await {
+                covers.0.set(c.into_iter().collect());
+            }
+        });
+    };
+    load_covers();
+    ipc::on_event("covers-changed", move |_| load_covers());
     Effect::new(move |_| {
         if let Some(s) = settings.0.read().as_ref() {
             apply_accent(&s.appearance);

@@ -2,6 +2,7 @@ mod airing;
 mod backup;
 mod commands;
 mod clients;
+mod covers;
 mod debrid;
 mod dns;
 mod error;
@@ -145,6 +146,9 @@ pub fn run() {
             commands::library::remove_entry,
             commands::library::media_note,
             commands::library::set_media_note,
+            commands::library::custom_covers,
+            commands::library::choose_cover,
+            commands::library::clear_cover,
             commands::library::palette_search,
             commands::player::presence_watching,
             commands::player::presence_reading,

@@ -43,6 +43,12 @@ Cliquez sur **Ajouter une note** sur la page de détails d'un titre pour écrire
 
 Les notes restent dans yomimi. Elles ne sont pas envoyées à AniList ni à vos autres listes, et vos notes AniList ne sont pas affichées ici. Une note est conservée si vous retirez le titre de votre bibliothèque, et elle est incluse dans les [sauvegardes](#backups).
 
+## Couvertures personnalisées {#custom-covers}
+
+Dans l'application de bureau, survolez la couverture sur la page de détails d'un titre et cliquez sur **Changer la couverture** pour utiliser votre propre image : PNG, JPEG, WebP, GIF ou AVIF, jusqu'à 20 Mo. Elle apparaît partout où le titre est affiché, y compris dans les navigateurs qui utilisent l'[accès à distance](./remote). **Remettre l'originale** rétablit la couverture d'AniList.
+
+yomimi garde sa propre copie : vous pouvez déplacer ou supprimer l'image choisie. Les couvertures se trouvent dans le dossier `covers` du dossier de données de yomimi et ne sont pas incluses dans les sauvegardes. Copiez aussi ce dossier si vous changez d'ordinateur.
+
 ## La page Bibliothèque {#the-library-page}
 
 **Bibliothèque** dans la barre latérale affiche tous les titres de votre bibliothèque. Utilisez les onglets **Tout**, **Anime** et **Manga** pour filtrer par type, et les pastilles en dessous pour filtrer par statut. Chaque pastille indique combien de titres ont ce statut.

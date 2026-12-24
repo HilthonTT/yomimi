@@ -97,7 +97,7 @@ pub fn Playlists() -> impl IntoView {
                             let covers: Vec<String> = {
                                 let mut seen = vec![];
                                 for i in &p.items {
-                                    if let Some(c) = i.media.as_ref().and_then(|m| m.cover.clone()).filter(|c| !seen.contains(c)) {
+                                    if let Some(c) = i.media.as_ref().map(|m| crate::util::cover_of(m)()).filter(|c| !c.is_empty() && !seen.contains(c)) {
                                         seen.push(c);
                                     }
                                 }

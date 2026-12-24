@@ -25,6 +25,10 @@ impl Paths {
     pub fn manga_dir(&self) -> PathBuf {
         self.downloads.join("manga")
     }
+
+    pub fn covers_dir(&self) -> PathBuf {
+        self.data.join("covers")
+    }
 }
 
 pub struct AppState {
@@ -210,6 +214,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     tracing::info!("ffmpeg: {}", tools.ffmpeg.display());
     let hub = Arc::new(MediaHub::new(tools, torrents, pages));
     *hub.background.write().unwrap() = settings.appearance.background.as_deref().and_then(|n| crate::commands::settings::background_path(&data, n));
+    *hub.covers.write().unwrap() = data.join("covers");
     hub.set_encoder(settings.hw_encoder.clone()).await;
     yomimi_media::server::start(hub.clone())
         .await

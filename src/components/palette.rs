@@ -126,7 +126,7 @@ pub fn Palette() -> impl IntoView {
                 on:mouseenter=move |_| selected.set(index)
                 on:click=move |_| go.run(id)
             >
-                <img src=m.cover.clone().unwrap_or_default() class="h-12 w-8 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
+                <img src=crate::util::cover_of(&m) class="h-12 w-8 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
                 <div class="min-w-0">
                     <p class="truncate text-sm">{m.title.display()}</p>
                     <p class="truncate text-xs text-faint">{meta}</p>

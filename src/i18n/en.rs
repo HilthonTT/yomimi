@@ -39,6 +39,8 @@ pub(super) const EN: &[(&str, &str)] = &[
     ("details.episodes", "Episodes"),
     ("details.chapters", "Chapters"),
     ("details.add", "Add to library"),
+    ("details.cover_change", "Change cover"),
+    ("details.cover_reset", "Use original"),
     ("details.note", "Notes"),
     ("details.note_add", "Add a note"),
     ("details.note_edit", "Edit"),

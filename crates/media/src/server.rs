@@ -65,6 +65,7 @@ pub fn router(hub: Arc<MediaHub>) -> Router {
         .route("/page/{key}/{index}", get(page))
         .route("/book/{key}/{*path}", get(book))
         .route("/background", get(background))
+        .route("/custom-cover/{name}", get(custom_cover))
         .route("/cover", get(cover));
     Router::new().nest(&format!("/{}", hub.token), routes).with_state(hub)
 }
@@ -178,6 +179,22 @@ async fn background(State(hub): State<Arc<MediaHub>>) -> Res {
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], bytes).into_response())
 }
 
+/// A plain file name, so a request can't leave the covers folder.
+fn is_cover_name(name: &str) -> bool {
+    !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
+}
+
+async fn custom_cover(State(hub): State<Arc<MediaHub>>, Path(name): Path<String>) -> Res {
+    if !is_cover_name(&name) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    let path = hub.covers.read().unwrap().join(name);
+    let Ok(bytes) = tokio::fs::read(&path).await else { return Ok(StatusCode::NOT_FOUND.into_response()) };
+    let mime = crate::cbz::mime_for(crate::cbz::image_ext(&bytes));
+    // A new cover gets a new name, so this one never changes.
+    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "max-age=31536000, immutable")], bytes).into_response())
+}
+
 /// Hosts whose covers the webview can't load directly: MangaDex answers browser
 /// requests for covers with a bot challenge, so they're fetched from here instead.
 const COVER_HOSTS: &[&str] = &["uploads.mangadex.org"];
@@ -204,6 +221,14 @@ async fn cover(State(hub): State<Arc<MediaHub>>, Query(q): Query<CoverQuery>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_names_stay_in_the_folder() {
+        assert!(is_cover_name("12-1700000000000.webp"));
+        for bad in ["../yomimi.db", "..", ".hidden", "a/b.png", "a\\b.png", "C:x.png"] {
+            assert!(!is_cover_name(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn ranges() {

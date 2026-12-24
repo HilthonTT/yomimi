@@ -132,6 +132,20 @@ pub fn cover_src(base: &str, url: &str) -> String {
     format!("{base}/cover?u={}", js_sys::encode_uri_component(url))
 }
 
+/// The title's cover for an `<img>`: the one the person picked, or AniList's. Empty when it has none.
+pub fn cover_of(media: &yomimi_core::MediaSummary) -> impl Fn() -> String + Clone + Send + Sync + use<> {
+    use leptos::prelude::*;
+    let custom = expect_context::<crate::app::CustomCovers>().0;
+    let base = expect_context::<crate::app::MediaBase>().0;
+    let (id, cover) = (media.id, media.cover.clone().unwrap_or_default());
+    move || {
+        custom
+            .with(|c| c.get(&id).cloned())
+            .and_then(|name| base.with(|b| (!b.is_empty()).then(|| format!("{b}/custom-cover/{name}"))))
+            .unwrap_or_else(|| cover.clone())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::plain_text;

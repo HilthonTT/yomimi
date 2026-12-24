@@ -74,6 +74,32 @@ pub async fn set_media_note(state: State<'_, AppState>, media_id: i64, text: Str
     Ok(state.store.set_note(media_id, &text).await?)
 }
 
+/// The covers the person picked: media ids with file names the media server knows. Pairs rather than
+/// a map, because JSON turns a map's ids into text and the interface can't read them back.
+#[tauri::command]
+pub async fn custom_covers(state: State<'_, AppState>) -> Result<Vec<(i64, String)>> {
+    let dir = state.paths.covers_dir();
+    Ok(tokio::task::spawn_blocking(move || crate::covers::list(&dir).into_iter().collect()).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn choose_cover(app: AppHandle, state: State<'_, AppState>, media_id: i64) -> Result<()> {
+    let Some(image) = super::pick_file(&app, "Image", crate::covers::EXTENSIONS).await else { return Ok(()) };
+    let dir = state.paths.covers_dir();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    tokio::task::spawn_blocking(move || crate::covers::set(&dir, media_id, &image, now)).await??;
+    let _ = app.emit("covers-changed", ());
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn clear_cover(app: AppHandle, state: State<'_, AppState>, media_id: i64) -> Result<()> {
+    let dir = state.paths.covers_dir();
+    tokio::task::spawn_blocking(move || crate::covers::clear(&dir, media_id)).await??;
+    let _ = app.emit("covers-changed", ());
+    Ok(())
+}
+
 /// Searches the library, AniList anime and AniList manga at once (command palette).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn palette_search(state: State<'_, AppState>, query: String) -> Result<PaletteResults> {

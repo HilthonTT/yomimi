@@ -11,7 +11,7 @@ use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT,
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::pages::settings::{setting, update_settings};
-use crate::util::{ago, fmt_num};
+use crate::util::{ago, cover_of, fmt_num};
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -102,7 +102,7 @@ fn Calendar() -> impl IntoView {
                                 let left = b.latest_aired - b.progress.floor() as i64;
                                 view! {
                                     <button class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised" on:click=move |_| open(id)>
-                                        <img src=b.media.cover.clone().unwrap_or_default() class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
+                                        <img src=cover_of(&b.media) class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-sm font-medium">{b.media.title.display()}</p>
                                             <p class="mt-0.5 text-xs text-faint">{tf("schedule.watched_aired", &[&fmt_num(b.progress), &b.latest_aired.to_string()])}</p>
@@ -168,7 +168,7 @@ fn Calendar() -> impl IntoView {
                                             view! {
                                                 <button class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2 text-left transition-colors duration-150 hover:bg-raised" on:click=move |_| open(id)>
                                                     <span class=if aired { "w-11 shrink-0 text-xs tabular-nums text-faint" } else { "w-11 shrink-0 text-xs tabular-nums text-text" }>{clock(a.airing_at)}</span>
-                                                    <img src=a.media.cover.clone().unwrap_or_default() class="h-12 w-9 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
+                                                    <img src=cover_of(&a.media) class="h-12 w-9 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
                                                     <div class="min-w-0 flex-1">
                                                         <p class="truncate text-sm">{a.media.title.display()}</p>
                                                         <p class="text-xs text-faint">
@@ -326,7 +326,7 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     let exclude = RwSignal::new(view.rule.exclude.join(", "));
     let open = RwSignal::new(false);
     let title = view.media.as_ref().map(|m| m.title.display()).unwrap_or_else(|| format!("#{}", view.rule.media_id));
-    let cover = view.media.as_ref().and_then(|m| m.cover.clone()).unwrap_or_default();
+    let cover = view.media.as_ref().map(cover_of);
     let media_id = view.rule.media_id;
 
     let save = move |r: AutoRule| {
@@ -377,7 +377,7 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
         <div class="rounded-xl bg-surface px-3 py-2.5">
             <div class="flex items-center gap-3">
                 <button class="shrink-0" title=t("schedule.open_details") aria-label=t("schedule.open_details") on:click=move |_| navigate(&format!("/media/{media_id}"), Default::default())>
-                    <img src=cover alt="" class="h-14 w-10 rounded-md bg-raised object-cover" loading="lazy"/>
+                    <img src=move || cover.as_ref().map(|c| c()).unwrap_or_default() alt="" class="h-14 w-10 rounded-md bg-raised object-cover" loading="lazy"/>
                 </button>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-medium">{title}</p>
@@ -498,7 +498,7 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
                 view! {
                     <button class="group flex flex-col gap-2 text-left disabled:opacity-50" disabled=move || adding.get() on:click=move |_| add(m2.clone(), p)>
                         <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
-                            <img src=m.cover.clone().unwrap_or_default() class="h-full w-full object-cover" loading="lazy"/>
+                            <img src=cover_of(&m) class="h-full w-full object-cover" loading="lazy"/>
                         </div>
                         <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{m.title.display()}</span>
                     </button>

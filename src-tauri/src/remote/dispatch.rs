@@ -250,6 +250,9 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id, text } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::library::set_media_note(app.state(), media_id, text).await)
         }
+        "custom_covers" => to_json(crate::commands::library::custom_covers(app.state()).await),
+        "choose_cover" => Err(HOST_ONLY.into()),
+        "clear_cover" => Err(HOST_ONLY.into()),
         "palette_search" => {
             #[derive(Deserialize)]
             struct A { query: String }

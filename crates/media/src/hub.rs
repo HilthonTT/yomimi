@@ -69,6 +69,8 @@ pub struct MediaHub {
     encoder: tokio::sync::RwLock<Option<String>>,
     base: OnceLock<String>,
     pub background: RwLock<Option<PathBuf>>,
+    /// Folder of the covers the person picked.
+    pub covers: RwLock<PathBuf>,
     pub books: RwLock<HashMap<String, PathBuf>>,
 }
 
@@ -83,6 +85,7 @@ impl MediaHub {
             encoder: Default::default(),
             base: OnceLock::new(),
             background: Default::default(),
+            covers: Default::default(),
             books: Default::default(),
         }
     }

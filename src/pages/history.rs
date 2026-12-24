@@ -144,11 +144,12 @@ pub fn History() -> impl IntoView {
                                             let href = format!("/media/{id}");
                                             let (line, ratio) = detail(&h);
                                             let when = clock(h.updated_at);
+                                            let cover = crate::util::cover_of(&h.media);
                                             let go = href.clone();
                                             view! {
                                                 <div class="group flex items-center gap-4 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface">
                                                     <A href=href.clone() attr:class="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-raised">
-                                                        {h.media.cover.clone().map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy"/> })}
+                                                        {move || Some(cover()).filter(|c| !c.is_empty()).map(|c| view! { <img src=c class="h-full w-full object-cover" loading="lazy"/> })}
                                                     </A>
                                                     <div class="min-w-0 flex-1">
                                                         <A href=href attr:class="block truncate text-sm font-medium hover:underline">{h.media.title.display()}</A>

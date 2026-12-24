@@ -35,6 +35,7 @@ const SECRET: &str = "remote-password";
 const FORWARDED: &[&str] = &[
     "toast",
     "library-changed",
+    "covers-changed",
     "local-changed",
     "auth-changed",
     "downloads-changed",

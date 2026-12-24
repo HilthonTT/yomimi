@@ -43,6 +43,12 @@ Click **Add a note** on a title's details page to write something down about it,
 
 Notes are only kept in yomimi. They aren't sent to AniList or your other lists, and your AniList notes aren't shown here. A note stays if you remove the title from your library, and it's included in [backups](#backups).
 
+## Custom covers {#custom-covers}
+
+In the desktop app, point at the cover on a title's details page and click **Change cover** to use your own image instead: PNG, JPEG, WebP, GIF or AVIF, up to 20 MB. It shows everywhere the title does, including in browsers using [remote access](./remote). **Use original** goes back to AniList's cover.
+
+yomimi keeps its own copy, so you can move or delete the image you picked. Covers are in the `covers` folder of yomimi's data folder and aren't included in backups, so copy that folder too when you move to another computer.
+
 ## The Library page
 
 **Library** in the rail shows every title in your library. Use the **All**, **Anime** and **Manga** tabs to filter by type, and the chips underneath to filter by status. Each chip shows how many titles have that status.

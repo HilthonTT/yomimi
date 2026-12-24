@@ -37,6 +37,8 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("details.episodes", "エピソード"),
     ("details.chapters", "チャプター"),
     ("details.add", "ライブラリに追加"),
+    ("details.cover_change", "カバーを変更"),
+    ("details.cover_reset", "元に戻す"),
     ("details.note", "メモ"),
     ("details.note_add", "メモを追加"),
     ("details.note_edit", "編集"),

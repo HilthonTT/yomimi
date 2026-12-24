@@ -11,7 +11,7 @@ use crate::components::toasts::toasts;
 use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
 use crate::i18n::{status_label, t, tf};
 use crate::ipc;
-use crate::util::{cover_src, fmt_bytes, fmt_num, pretty_enum};
+use crate::util::{cover_of, cover_src, fmt_bytes, fmt_num, pretty_enum};
 
 #[component]
 pub fn Details() -> impl IntoView {
@@ -53,7 +53,11 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
     });
     let kind = s.kind;
     let total = s.total_units();
-    let banner = s.banner.clone().or(s.cover.clone()).unwrap_or_default();
+    let cover = cover_of(&s);
+    let banner = {
+        let (banner, cover) = (s.banner.clone(), cover.clone());
+        move || banner.clone().unwrap_or_else(&cover)
+    };
     let meta: Vec<String> = [
         s.format.as_deref().map(crate::util::fmt_format),
         s.year.map(|y| y.to_string()),
@@ -75,7 +79,10 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
                 <div class="absolute inset-0 bg-gradient-to-t from-bg to-transparent"></div>
             </div>
             <div class="relative -mt-40 flex gap-8 px-10">
-                <img src=s.cover.clone().unwrap_or_default() class="aspect-[2/3] w-48 shrink-0 rounded-card bg-raised object-cover shadow-2xl shadow-black/60"/>
+                <div class="group/cover relative w-48 shrink-0 self-start">
+                    <img src=cover alt="" class="aspect-[2/3] w-full rounded-card bg-raised object-cover shadow-2xl shadow-black/60"/>
+                    {ipc::is_tauri().then(|| view! { <CoverButtons media_id=media_id/> })}
+                </div>
                 <div class="min-w-0 flex-1 pt-16">
                     <h1 class="text-3xl font-bold tracking-tight">{s.title.display()}</h1>
                     {s.title.romaji.clone().filter(|r| Some(r) != s.title.english.as_ref()).map(|r| view! { <p class="mt-1 text-sm text-faint">{r}</p> })}
@@ -289,6 +296,38 @@ fn save_note(media_id: i64, text: ArcRwSignal<String>, saved: ArcRwSignal<String
         }
         saving.set(false);
     });
+}
+
+/// Over the cover while the pointer or the keyboard is on it.
+#[component]
+fn CoverButtons(media_id: i64) -> impl IntoView {
+    const BUTTON: &str = "rounded-pill bg-black/70 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition-colors duration-150 hover:bg-black/90";
+    let toast = toasts();
+    let covers = expect_context::<crate::app::CustomCovers>().0;
+    let custom = Memo::new(move |_| covers.with(|c| c.contains_key(&media_id)));
+    // The backend announces the change, which updates every place that shows this cover.
+    let choose = move |_| {
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::choose_cover(media_id).await {
+                toast.error(e);
+            }
+        });
+    };
+    let clear = move |_| {
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::clear_cover(media_id).await {
+                toast.error(e);
+            }
+        });
+    };
+    view! {
+        <div class="absolute inset-x-2 bottom-2 flex flex-wrap justify-center gap-1.5 opacity-0 transition-opacity duration-150 group-hover/cover:opacity-100 group-focus-within/cover:opacity-100">
+            <button class=BUTTON on:click=choose>{t("details.cover_change")}</button>
+            <Show when=move || custom.get()>
+                <button class=BUTTON on:click=clear>{t("details.cover_reset")}</button>
+            </Show>
+        </div>
+    }
 }
 
 #[component]

@@ -272,6 +272,18 @@ pub async fn reader_prefs(media_id: Option<i64>) -> Result<ReaderPrefs, String> 
     call("reader_prefs", &json!({ "media_id": media_id })).await
 }
 
+pub async fn custom_covers() -> Result<Vec<(i64, String)>, String> {
+    call0("custom_covers").await
+}
+
+pub async fn choose_cover(media_id: i64) -> Result<(), String> {
+    call("choose_cover", &json!({ "media_id": media_id })).await
+}
+
+pub async fn clear_cover(media_id: i64) -> Result<(), String> {
+    call("clear_cover", &json!({ "media_id": media_id })).await
+}
+
 pub async fn media_note(media_id: i64) -> Result<Option<String>, String> {
     call("media_note", &json!({ "media_id": media_id })).await
 }

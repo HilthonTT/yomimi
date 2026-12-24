@@ -82,6 +82,7 @@ fn sensitive_commands_stay_on_the_computer() {
         "anilist_set_token", "kitsu_login", "set_post_download_command", "remote_set_password", "remote_sign_out_all", "open_logs_folder",
         "backup_now", "open_backups_folder",
         "lock_status", "lock_now", "unlock", "set_lock_password",
+        "choose_cover", "clear_cover",
     ] {
         assert!(dispatch.contains(&format!("\"{name}\" => Err(HOST_ONLY.into())")), "{name} can be called remotely");
     }

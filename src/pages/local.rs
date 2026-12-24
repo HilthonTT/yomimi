@@ -270,7 +270,7 @@ fn MissingEpisodes(items: Vec<LocalSeries>) -> impl IntoView {
                     };
                     view! {
                         <button class="flex items-center gap-4 rounded-xl bg-surface px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised" on:click=move |_| navigate(&href, Default::default())>
-                            <img src=m.cover.clone().unwrap_or_default() class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
+                            <img src=crate::util::cover_of(&m) class="h-14 w-10 shrink-0 rounded-md bg-raised object-cover" loading="lazy"/>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate text-sm font-medium">{m.title.display()}</p>
                                 <p class="mt-0.5 truncate text-xs text-faint">{tf("local.missing_list", &[&list])}</p>
@@ -382,7 +382,7 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
                                     view! {
                                         <button class="group flex flex-col gap-2 text-left" on:click=move |_| choose.run(id)>
                                             <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
-                                                <img src=m.cover.clone().unwrap_or_default() class="h-full w-full object-cover" loading="lazy"/>
+                                                <img src=crate::util::cover_of(&m) class="h-full w-full object-cover" loading="lazy"/>
                                             </div>
                                             <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{m.title.display()}</span>
                                         </button>
