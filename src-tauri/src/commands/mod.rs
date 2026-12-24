@@ -15,6 +15,7 @@ pub mod library;
 pub mod local;
 pub mod mal;
 pub mod manga;
+pub mod mangaupdates;
 pub mod moving;
 pub mod novel;
 pub mod player;

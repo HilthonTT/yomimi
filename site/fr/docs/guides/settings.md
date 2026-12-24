@@ -44,6 +44,10 @@ Envoie les modifications faites sur vos animés dans yomimi vers Simkl. Voir [Sy
 
 Quand vous êtes déconnecté, la carte propose **Se connecter avec Simkl**. Pendant qu'une connexion attend votre autorisation, elle affiche le code à saisir sur Simkl, **Ouvrir Simkl** et **Annuler**. Quand vous êtes connecté, elle affiche votre nom, le nombre d'animés en attente, **Synchroniser**, **Se déconnecter** et **Copier vos anime vers Simkl**.
 
+### MangaUpdates {#mangaupdates}
+
+Envoie les modifications faites sur vos manga dans yomimi vers MangaUpdates. Connectez-vous avec votre nom d'utilisateur et votre mot de passe MangaUpdates. Quand vous êtes connecté, la carte affiche votre nom, le nombre de manga en attente, **Synchroniser**, **Se déconnecter**, **Copier vos manga vers MangaUpdates** et les manga introuvables. Voir [Synchronisation MangaUpdates](./mangaupdates).
+
 ## Apparence {#appearance}
 
 | Option | Par défaut | Description |

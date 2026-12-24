@@ -11,7 +11,7 @@ La bibliothèque est votre liste d'animés et de mangas, avec un statut et une p
 
 - Sur la page de détails d'un titre, cliquez sur **Ajouter à la bibliothèque**. Le titre est ajouté avec le statut **À voir / à lire**.
 - Commencer à lire ou à regarder un titre l'ajoute aussi à la bibliothèque.
-- Pour retirer un titre, ouvrez le menu de statut sur sa page de détails et choisissez **Retirer de la bibliothèque**, puis confirmez. Si vous êtes connecté à AniList, le titre est aussi supprimé de votre compte AniList, avec sa progression, sa note et vos commentaires. MyAnimeList, Kitsu et Simkl gardent leur copie.
+- Pour retirer un titre, ouvrez le menu de statut sur sa page de détails et choisissez **Retirer de la bibliothèque**, puis confirmez. Si vous êtes connecté à AniList, le titre est aussi supprimé de votre compte AniList, avec sa progression, sa note et vos commentaires. MyAnimeList, Kitsu, Simkl et MangaUpdates gardent leur copie.
 
 ![Recherche d'un titre avec Ctrl K, ajout à la bibliothèque, choix du statut et de la progression](/media/screenshots/howto-add-fr.gif)
 
@@ -98,6 +98,10 @@ yomimi peut envoyer les mêmes changements à MyAnimeList, en plus d'AniList ou 
 ## Synchroniser avec Kitsu {#syncing-with-kitsu}
 
 yomimi peut aussi envoyer vos changements à [Kitsu](./kitsu).
+
+## Synchroniser avec MangaUpdates {#syncing-with-mangaupdates}
+
+Les changements sur les manga peuvent aussi aller vers [MangaUpdates](./mangaupdates).
 
 ## Sauvegardes {#backups}
 

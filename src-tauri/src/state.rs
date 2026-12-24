@@ -68,6 +68,8 @@ pub struct AppState {
     pub mal_lock: tokio::sync::Mutex<()>,
     pub kitsu: yomimi_kitsu::Kitsu,
     pub kitsu_lock: tokio::sync::Mutex<()>,
+    pub mangaupdates: yomimi_mangaupdates::MangaUpdates,
+    pub mangaupdates_lock: tokio::sync::Mutex<()>,
     pub simkl: yomimi_simkl::Simkl,
     pub simkl_lock: tokio::sync::Mutex<()>,
     pub simkl_login: std::sync::Mutex<Option<crate::simkl::PendingLogin>>,
@@ -226,6 +228,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let http_mal = http.clone();
     let http_kitsu = http.clone();
     let http_simkl = http.clone();
+    let http_mangaupdates = http.clone();
     Ok(AppState {
         store,
         anilist: AniList::new(http.clone()),
@@ -260,6 +263,8 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         mal_lock: tokio::sync::Mutex::new(()),
         kitsu: yomimi_kitsu::Kitsu::new(http_kitsu),
         kitsu_lock: tokio::sync::Mutex::new(()),
+        mangaupdates: yomimi_mangaupdates::MangaUpdates::new(http_mangaupdates),
+        mangaupdates_lock: tokio::sync::Mutex::new(()),
         simkl: yomimi_simkl::Simkl::new(http_simkl),
         simkl_lock: tokio::sync::Mutex::new(()),
         simkl_login: Default::default(),

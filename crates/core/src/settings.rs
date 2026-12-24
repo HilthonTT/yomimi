@@ -432,6 +432,17 @@ pub struct KitsuState {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MangaUpdatesState {
+    pub name: Option<String>,
+    pub avatar: Option<String>,
+    pub pending: i64,
+    #[serde(default)]
+    pub sync: SyncStatus,
+    /// Manga that weren't found on MangaUpdates: AniList id and title.
+    pub missing: Vec<(i64, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MalState {
     pub name: Option<String>,
     pub picture: Option<String>,

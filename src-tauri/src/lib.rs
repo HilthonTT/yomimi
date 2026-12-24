@@ -12,6 +12,7 @@ mod external;
 mod lock;
 mod logs;
 mod mal;
+mod mangaupdates;
 mod presence;
 mod remote;
 mod simkl;
@@ -221,6 +222,12 @@ pub fn run() {
             commands::kitsu::kitsu_logout,
             commands::kitsu::kitsu_sync_now,
             commands::kitsu::kitsu_copy_library,
+            commands::mangaupdates::mangaupdates_state,
+            commands::mangaupdates::mangaupdates_login,
+            commands::mangaupdates::mangaupdates_logout,
+            commands::mangaupdates::mangaupdates_sync_now,
+            commands::mangaupdates::mangaupdates_copy_library,
+            commands::mangaupdates::mangaupdates_link,
             commands::simkl::simkl_state,
             commands::simkl::simkl_login,
             commands::simkl::simkl_cancel_login,

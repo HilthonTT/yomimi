@@ -428,6 +428,30 @@ pub async fn set_book_position(path: &str, chapter: usize, offset: f64) -> Resul
     call("set_book_position", &json!({ "path": path, "chapter": chapter, "offset": offset })).await
 }
 
+pub async fn mangaupdates_state() -> Result<MangaUpdatesState, String> {
+    call0("mangaupdates_state").await
+}
+
+pub async fn mangaupdates_login(username: &str, password: &str) -> Result<MangaUpdatesState, String> {
+    call("mangaupdates_login", &json!({ "username": username, "password": password })).await
+}
+
+pub async fn mangaupdates_logout() -> Result<(), String> {
+    call0("mangaupdates_logout").await
+}
+
+pub async fn mangaupdates_sync_now() -> Result<MangaUpdatesState, String> {
+    call0("mangaupdates_sync_now").await
+}
+
+pub async fn mangaupdates_copy_library() -> Result<MangaUpdatesState, String> {
+    call0("mangaupdates_copy_library").await
+}
+
+pub async fn mangaupdates_link(media_id: i64, url: &str) -> Result<MangaUpdatesState, String> {
+    call("mangaupdates_link", &json!({ "media_id": media_id, "url": url })).await
+}
+
 pub async fn kitsu_state() -> Result<KitsuState, String> {
     call("kitsu_state", &json!({})).await
 }

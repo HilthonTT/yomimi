@@ -7,6 +7,7 @@ mod history;
 mod local;
 mod kitsu;
 mod mal;
+mod mangaupdates;
 mod moving;
 mod notes;
 mod playlists;

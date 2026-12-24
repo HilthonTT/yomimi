@@ -422,6 +422,30 @@ async fn kitsu_tracks_what_was_sent_separately_from_mal() {
 }
 
 #[tokio::test]
+async fn mangaupdates_tracks_manga_and_what_was_not_found() {
+    let s = Store::in_memory().await.unwrap();
+    s.set_progress(&manga(1, None), 3.0, None).await.unwrap();
+    s.set_progress(&manga(2, None), 1.0, None).await.unwrap();
+    s.set_progress(&MediaSummary { kind: MediaKind::Anime, ..manga(3, None) }, 1.0, None).await.unwrap();
+    assert_eq!(s.mangaupdates_pending_count().await.unwrap(), 2, "anime aren't sent");
+    s.mangaupdates_mark_all_pushed().await.unwrap();
+    s.set_progress(&manga(1, None), 4.0, None).await.unwrap();
+    let pending = s.mangaupdates_pending().await.unwrap();
+    assert_eq!(pending.iter().map(|e| e.media.id).collect::<Vec<_>>(), [1]);
+    s.mangaupdates_mark_pushed(&LibraryEntry { score: Some(8.0), ..pending[0].clone() }).await.unwrap();
+    assert_eq!(s.mangaupdates_sent_scores(&[1, 9]).await.unwrap(), [(1, Some(8.0))].into());
+
+    s.set_mangaupdates_id(1, Some(66296374554)).await.unwrap();
+    s.set_mangaupdates_id(2, None).await.unwrap();
+    assert_eq!(s.mangaupdates_ids(&[1, 2, 3]).await.unwrap(), [(1, Some(66296374554)), (2, None)].into());
+    assert_eq!(s.mangaupdates_missing().await.unwrap().iter().map(|m| m.id).collect::<Vec<_>>(), [2]);
+    s.set_mangaupdates_id(2, Some(5)).await.unwrap();
+    s.mangaupdates_resend(2).await.unwrap();
+    assert!(s.mangaupdates_missing().await.unwrap().is_empty());
+    assert!(s.mangaupdates_pending().await.unwrap().iter().any(|e| e.media.id == 2));
+}
+
+#[tokio::test]
 async fn library_search_matches_titles_only() {
     let s = Store::in_memory().await.unwrap();
     let mut m = manga(5, None);

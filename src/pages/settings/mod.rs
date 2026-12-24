@@ -14,6 +14,7 @@ use crate::ipc;
 use crate::util::{ago, fmt_bytes};
 
 mod accounts;
+mod mangaupdates;
 mod playback;
 mod remote;
 mod reader;

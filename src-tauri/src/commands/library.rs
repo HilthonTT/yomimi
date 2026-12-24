@@ -42,7 +42,7 @@ pub async fn set_progress(app: AppHandle, state: State<'_, AppState>, media_id: 
 }
 
 /// Removes the title from the library, and from the AniList account when one is connected.
-/// MyAnimeList, Kitsu and Simkl keep their copy.
+/// MyAnimeList, Kitsu, Simkl and MangaUpdates keep their copy.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn remove_entry(app: AppHandle, state: State<'_, AppState>, media_id: i64) -> Result<()> {
     let account = match state.token().await {

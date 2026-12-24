@@ -11,7 +11,7 @@ The library is your list of anime and manga, with a status and progress for each
 
 - On a title's details page, click **Add to library**. The title is added as **Planning**.
 - Starting to read or watch a title also adds it to the library.
-- To remove a title, open the status menu on its details page and choose **Remove from library**, then confirm. When you're logged in to AniList, the title is deleted from your AniList account too, with its progress, score and notes. MyAnimeList, Kitsu and Simkl keep their copy.
+- To remove a title, open the status menu on its details page and choose **Remove from library**, then confirm. When you're logged in to AniList, the title is deleted from your AniList account too, with its progress, score and notes. MyAnimeList, Kitsu, Simkl and MangaUpdates keep their copy.
 
 ![Searching for a title with Ctrl K, adding it to the library, setting its status and progress](/media/screenshots/howto-add.gif)
 
@@ -98,6 +98,10 @@ yomimi can send the same changes to MyAnimeList, alongside AniList or on its own
 ## Syncing with Kitsu
 
 yomimi can also send your changes to [Kitsu](./kitsu).
+
+## Syncing with MangaUpdates
+
+Changes to manga can go to [MangaUpdates](./mangaupdates) too.
 
 ## Backups
 

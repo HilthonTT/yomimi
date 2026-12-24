@@ -44,6 +44,10 @@ Sends the changes you make to anime in yomimi to Simkl. See [Simkl sync](./simkl
 
 When you're logged out, the card has **Log in with Simkl**. While a login waits for approval, it shows the code to enter on Simkl, **Open Simkl** and **Cancel**. When you're logged in, it shows your name, how many anime are waiting, **Sync now**, **Log out** and **Copy your anime to Simkl**.
 
+### MangaUpdates
+
+Sends the changes you make to manga in yomimi to MangaUpdates. Log in with your MangaUpdates username and password. When you're logged in, the card shows your name, how many manga are waiting, **Sync now**, **Log out**, **Copy your manga to MangaUpdates** and the manga that weren't found. See [MangaUpdates sync](./mangaupdates).
+
 ## Appearance
 
 | Option | Default | Description |

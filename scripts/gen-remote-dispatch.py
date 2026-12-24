@@ -25,7 +25,7 @@ ALLOWED = {
     "delete_auto_rule", "auto_history", "check_airing_now", "scan_local_library", "is_scanning",
     "local_library", "local_files_for", "match_local_series", "play_local_episode", "local_chapters",
     "open_book", "book_chapter", "chapter_text", "set_book_position", "mal_state", "mal_sync_now", "kitsu_state",
-    "kitsu_sync_now", "simkl_state", "simkl_sync_now", "local_series_chapters", "auth_state", "sync_now",
+    "kitsu_sync_now", "simkl_state", "simkl_sync_now", "mangaupdates_state", "mangaupdates_sync_now", "local_series_chapters", "auth_state", "sync_now",
     "list_downloads", "list_torrents", "add_torrent", "torrent_action", "delete_download", "retry_download",
     "pause_download", "list_extensions", "get_settings", "save_settings", "clear_page_cache", "check_update",
     "whats_new", "dismiss_whats_new", "app_info", "page_cache_size", "storage_usage", "delete_manga_series",
