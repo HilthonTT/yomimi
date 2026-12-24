@@ -293,6 +293,13 @@ pub struct BackupStatus {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct LockStatus {
+    /// Whether a password is set.
+    pub enabled: bool,
+    pub locked: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -333,6 +340,8 @@ pub struct Settings {
     pub remote: RemoteAccess,
     pub dns: Dns,
     pub auto_backup: AutoBackup,
+    /// Minutes without input before the app locks, when a lock password is set. 0 for never.
+    pub lock_after_minutes: u32,
     pub downloads: crate::DownloadSettings,
     pub mangadex: crate::MangaDexSettings,
     pub torrent_search: crate::TorrentSearch,
@@ -379,6 +388,7 @@ impl Default for Settings {
             remote: RemoteAccess::default(),
             dns: Dns::default(),
             auto_backup: AutoBackup::default(),
+            lock_after_minutes: 15,
             downloads: crate::DownloadSettings::default(),
             mangadex: crate::MangaDexSettings::default(),
             torrent_search: crate::TorrentSearch::default(),

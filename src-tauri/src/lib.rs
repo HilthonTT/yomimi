@@ -7,6 +7,7 @@ mod dns;
 mod error;
 mod kitsu;
 mod external;
+mod lock;
 mod logs;
 mod mal;
 mod presence;
@@ -240,6 +241,10 @@ pub fn run() {
             commands::settings::backup_status,
             commands::settings::backup_now,
             commands::settings::open_backups_folder,
+            commands::settings::lock_status,
+            commands::settings::lock_now,
+            commands::settings::unlock,
+            commands::settings::set_lock_password,
             commands::settings::clear_page_cache,
             commands::settings::detect_encoder,
             commands::settings::check_update,

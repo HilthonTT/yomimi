@@ -230,6 +230,22 @@ When it's running, the card lists the addresses to open on the other device, and
 | Incognito mode | Off | Read and watch without recording it. See [Incognito mode](./history#incognito-mode). |
 | Close to tray | Off | Desktop app only. Closing the window keeps yomimi running in the system tray, so downloads and new-episode checks continue. Click the tray icon to bring the window back, or choose **Quit** from its menu. |
 
+### App lock
+
+Desktop app only. Set a password of at least 4 characters and yomimi asks for it when it starts, after a while without input, and when you bring it back from the tray. The **Lock** button on the rail locks it straight away.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| Lock after | 15 min | Never, or 1, 5, 15, 30 or 60 minutes without mouse or keyboard input. Playing a video counts as activity. |
+
+The lock keeps other people who use your computer out of the app. It doesn't encrypt your library or downloads, which can still be opened from the file manager. Downloads, new-episode checks and their notifications carry on while it's locked, and [remote access](./remote) keeps using its own password.
+
+If you forget the password, delete the file named `app-lock` in yomimi's data folder and start yomimi again. Nothing else is lost. The folder is:
+
+- Windows: `%APPDATA%\app.yomimi.desktop`
+- macOS: `~/Library/Application Support/app.yomimi.desktop`
+- Linux: `~/.local/share/app.yomimi.desktop`
+
 ### Data
 
 | Option | Default | Description |

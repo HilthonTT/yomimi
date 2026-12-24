@@ -48,6 +48,7 @@ fn paths(name: &str) -> &'static str {
         "upload" => r#"<path d="M12 21V9"/><path d="m7 13.5 5-5 5 5"/><path d="M4 3.5h16"/>"#,
         "user" => r#"<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>"#,
         "puzzle" => r#"<path d="M9 3.5h6v3a2 2 0 1 0 4 0h0V9.5h-3a2 2 0 1 0 0 4h3v7H9v-3a2 2 0 1 0-4 0v3H3.5V13.5h3a2 2 0 1 0 0-4h-3V3.5z"/>"#,
+        "lock" => r#"<rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>"#,
         "eye_off" => r#"<path d="m3 3 18 18"/><path d="M10 5.7A9.6 9.6 0 0 1 12 5.5c5 0 8.5 4 9.5 6.5a12 12 0 0 1-2.6 3.7"/><path d="M6.5 7.3A12.5 12.5 0 0 0 2.5 12c1 2.5 4.5 6.5 9.5 6.5a9.6 9.6 0 0 0 4.7-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>"#,
         "wifi_off" => r#"<path d="m3 3 18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.5a10 10 0 0 1 5-2.7"/><path d="M14.5 9.8a10 10 0 0 1 4.5 2.7"/><path d="M2 8.8a15 15 0 0 1 4.4-2.7"/><path d="M10.5 5.1A15 15 0 0 1 22 8.8"/><circle cx="12" cy="20" r=".8" fill="currentColor"/>"#,
         _ => "",

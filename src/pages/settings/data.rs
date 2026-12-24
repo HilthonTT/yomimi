@@ -73,6 +73,7 @@ pub(super) fn DataSection() -> impl IntoView {
                 <SwitchRow label=t("settings.close_to_tray") hint=t("settings.close_to_tray_hint") value=setting(|s| s.close_to_tray) set=|s, v| s.close_to_tray = v/>
             })}
         </Card>
+        {ipc::is_tauri().then(|| view! { <LockCard/> })}
         <Card title=t("settings.data")>
             <Row label=t("settings.backup") hint=t("settings.backup_hint")>
                 <button class=BTN on:click=export>{t("settings.export")}</button>
@@ -91,6 +92,66 @@ pub(super) fn DataSection() -> impl IntoView {
         </Card>
         <StorageCard on_clear_cache=Callback::new(move |_| cache.refetch()) cache_cleared=cache_cleared/>
         <DnsCard/>
+    }
+}
+
+#[component]
+fn LockCard() -> impl IntoView {
+    let toast = toasts();
+    let lock = expect_context::<crate::components::lock::AppLock>().0;
+    let enabled = Memo::new(move |_| lock.get().enabled);
+    let [current, new, again] = [(); 3].map(|()| RwSignal::new(String::new()));
+    let busy = RwSignal::new(false);
+    let save = move |password: Option<String>| {
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::set_lock_password(&current.get_untracked(), password.as_deref()).await {
+                Ok(status) => {
+                    lock.set(status);
+                    for field in [current, new, again] {
+                        field.set(String::new());
+                    }
+                    toast.info(t(if status.enabled { "lock.saved" } else { "lock.removed" }));
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.set(false);
+        });
+    };
+    let mismatch = move || !again.get().is_empty() && new.get() != again.get();
+    let incomplete = move || busy.get() || new.get().chars().count() < 4 || new.get() != again.get() || (enabled.get() && current.get().is_empty());
+    let field = move |label: &'static str, value: RwSignal<String>| view! {
+        <Row label=t(label)>
+            <input class=INPUT style="width: 14rem" type="password" autocomplete="off" aria-label=t(label)
+                prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
+        </Row>
+    };
+    view! {
+        <Card title=t("lock.app_lock") hint=t("lock.hint")>
+            <Show when=move || enabled.get()>
+                <Row label=t("lock.after") hint=t("lock.after_hint")>
+                    <select class=SELECT aria-label=t("lock.after") on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(15); update_settings(move |s| s.lock_after_minutes = v) }>
+                        {[0u32, 1, 5, 15, 30, 60].into_iter().map(|n| view! {
+                            <option value=n.to_string() selected=move || setting(|s| s.lock_after_minutes).get() == n>
+                                {if n == 0 { t("lock.never").to_string() } else { tf("settings.minutes", &[&n.to_string()]) }}
+                            </option>
+                        }).collect_view()}
+                    </select>
+                </Row>
+                {field("lock.current", current)}
+            </Show>
+            {field("lock.new", new)}
+            {field("lock.again", again)}
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <p class="flex-1 text-xs text-danger">{move || mismatch().then(|| t("lock.mismatch"))}</p>
+                <Show when=move || enabled.get()>
+                    <button class=BTN disabled=move || busy.get() || current.get().is_empty() on:click=move |_| save(None)>{t("lock.turn_off")}</button>
+                </Show>
+                <button class=BTN disabled=incomplete on:click=move |_| save(Some(new.get_untracked()))>
+                    {move || t(if enabled.get() { "settings.change_password" } else { "lock.turn_on" })}
+                </button>
+            </div>
+        </Card>
     }
 }
 

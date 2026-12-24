@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
-use yomimi_core::{AppInfo, BackupStatus, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
+use yomimi_core::{AppInfo, BackupStatus, LockStatus, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -45,6 +45,7 @@ fn keep_host_settings(new: &mut Settings, current: Settings) {
     new.remote = current.remote;
     new.dns = current.dns;
     new.auto_backup = current.auto_backup;
+    new.lock_after_minutes = current.lock_after_minutes;
     new.discord = current.discord;
     new.anilist_client_id = current.anilist_client_id;
     new.mal_client_id = current.mal_client_id;
@@ -153,6 +154,29 @@ pub async fn open_backups_folder(app: AppHandle, state: State<'_, AppState>) -> 
     tokio::fs::create_dir_all(&dir).await?;
     app.opener().open_path(dir.to_string_lossy(), None::<&str>)?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn lock_status(state: State<'_, AppState>) -> Result<LockStatus> {
+    Ok(state.lock.status())
+}
+
+#[tauri::command]
+pub async fn lock_now(app: AppHandle) -> Result<()> {
+    crate::lock::lock(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn unlock(state: State<'_, AppState>, password: String) -> Result<()> {
+    Ok(state.lock.unlock(&password).await?)
+}
+
+/// Sets or changes the lock password, or turns the lock off with None.
+#[tauri::command]
+pub async fn set_lock_password(state: State<'_, AppState>, current: String, password: Option<String>) -> Result<LockStatus> {
+    state.lock.set_password(&current, password.as_deref()).await?;
+    Ok(state.lock.status())
 }
 
 #[tauri::command]

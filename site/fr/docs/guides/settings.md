@@ -230,6 +230,22 @@ Les **Visionnages en groupe** se lancent depuis le menu du lecteur. Toutes les p
 | Mode incognito | Désactivé | Lire et regarder sans rien enregistrer. Voir [Mode incognito](./history#incognito-mode). |
 | Réduire dans la zone de notification | Désactivé | Application de bureau uniquement. Fermer la fenêtre laisse yomimi tourner dans la zone de notification, si bien que les téléchargements et la recherche de nouveaux épisodes continuent. Cliquez sur l'icône pour faire revenir la fenêtre, ou choisissez **Quitter** dans son menu. |
 
+### Verrouillage de l'application {#app-lock}
+
+Application de bureau uniquement. Choisissez un mot de passe d'au moins 4 caractères : yomimi le demande au démarrage, après un moment d'inactivité et quand vous le rouvrez depuis la zone de notification. Le bouton **Verrouiller** de la barre latérale le verrouille tout de suite.
+
+| Option | Par défaut | Description |
+| --- | --- | --- |
+| Verrouiller après | 15 min | Jamais, ou 1, 5, 15, 30 ou 60 minutes sans souris ni clavier. La lecture d'une vidéo compte comme une activité. |
+
+Le verrouillage empêche les autres utilisateurs de votre ordinateur d'ouvrir l'application. Il ne chiffre ni votre bibliothèque ni vos téléchargements, qui restent accessibles depuis le gestionnaire de fichiers. Les téléchargements, la recherche de nouveaux épisodes et leurs notifications continuent pendant le verrouillage, et l'[accès à distance](./remote) garde son propre mot de passe.
+
+Si vous oubliez le mot de passe, supprimez le fichier `app-lock` dans le dossier de données de yomimi, puis relancez yomimi. Rien d'autre n'est perdu. Le dossier est :
+
+- Windows : `%APPDATA%\app.yomimi.desktop`
+- macOS : `~/Library/Application Support/app.yomimi.desktop`
+- Linux : `~/.local/share/app.yomimi.desktop`
+
 ### Données {#data-1}
 
 | Option | Par défaut | Description |

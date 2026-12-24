@@ -4,6 +4,7 @@ use leptos_router::hooks::use_location;
 
 use crate::app::{AppSettings, Auth, PaletteOpen};
 use crate::components::icons::Icon;
+use crate::components::lock::{AppLock, lock_now};
 use crate::i18n::t;
 use crate::pages::settings::update_settings;
 
@@ -14,6 +15,7 @@ pub fn Rail() -> impl IntoView {
     let auth = expect_context::<Auth>();
     let settings = expect_context::<AppSettings>().0;
     let incognito = Memo::new(move |_| settings.with(|s| s.as_ref().is_some_and(|s| s.incognito)));
+    let lock = expect_context::<AppLock>().0;
     let location = use_location();
     let items: [(&str, &str, &str); 10] = [
         ("/", "home", "nav.home"),
@@ -69,6 +71,16 @@ pub fn Rail() -> impl IntoView {
                     .collect_view()}
 
                 <div class="flex-1"></div>
+                <Show when=move || lock.get().enabled>
+                    <button
+                        class="flex h-10 shrink-0 items-center gap-3 rounded-xl px-2.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-text"
+                        aria-label=t("lock.lock")
+                        on:click=move |_| lock_now()
+                    >
+                        <Icon name="lock" class="h-5 w-5 shrink-0"/>
+                        <span class="whitespace-nowrap text-sm font-medium opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">{t("lock.lock")}</span>
+                    </button>
+                </Show>
                 <button
                     class=move || {
                         if incognito.get() {

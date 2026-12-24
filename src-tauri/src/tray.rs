@@ -72,4 +72,5 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     }
     api.prevent_close();
     let _ = window.hide();
+    crate::lock::lock(app);
 }

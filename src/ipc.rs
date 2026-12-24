@@ -544,6 +544,22 @@ pub async fn open_backups_folder() -> Result<(), String> {
     call0("open_backups_folder").await
 }
 
+pub async fn lock_status() -> Result<LockStatus, String> {
+    call0("lock_status").await
+}
+
+pub async fn lock_now() -> Result<(), String> {
+    call0("lock_now").await
+}
+
+pub async fn unlock(password: &str) -> Result<(), String> {
+    call("unlock", &json!({ "password": password })).await
+}
+
+pub async fn set_lock_password(current: &str, password: Option<&str>) -> Result<LockStatus, String> {
+    call("set_lock_password", &json!({ "current": current, "password": password })).await
+}
+
 pub async fn clear_page_cache() -> Result<(), String> {
     call0("clear_page_cache").await
 }

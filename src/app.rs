@@ -130,7 +130,7 @@ pub struct ReaderCtx(pub RwSignal<Option<ReaderState>>);
 #[derive(Clone, Copy)]
 pub struct ResumeRequest(pub RwSignal<Option<i64>>);
 
-fn apply_accent(appearance: &Appearance) {
+pub fn apply_accent(appearance: &Appearance) {
     let (_, c9, c10, c11) = ACCENTS.iter().find(|a| a.0 == appearance.accent).unwrap_or(&ACCENTS[0]);
     let Some(root) = document().document_element().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) else { return };
     let style = root.style();
@@ -290,6 +290,7 @@ pub fn App() -> impl IntoView {
                     </Show>
                 </main>
                 <ScrollMemory/>
+                <crate::components::lock::LockWatch/>
                 <Palette/>
                 <PartyJoin/>
                 <UpdateNotice/>
