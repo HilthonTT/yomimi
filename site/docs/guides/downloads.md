@@ -178,7 +178,7 @@ To send automatic downloads to your torrent client or debrid service instead, tu
 **Settings → About → Paths** shows:
 
 - **Data:** the database (your library, history and settings), installed extensions and other app data.
-- **Downloads:** torrents and saved manga chapters. By default this is a `downloads` folder inside the data folder. Change it in **Settings → Playback → Torrents → Download folder**; the new folder is used after a restart.
+- **Downloads:** torrents and saved manga chapters. By default this is a `downloads` folder inside the data folder. Change it in **Settings → Playback → Torrents → Download folder**; the new folder is used after a restart. Torrents you already have stay in the folder they were saved in.
 - **ffmpeg** and **Encoder:** the video converter in use.
 
 ## Storage manager

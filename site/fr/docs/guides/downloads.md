@@ -178,7 +178,7 @@ Pour envoyer plutôt les téléchargements automatiques à votre client torrent 
 **Paramètres → À propos → Chemins** affiche :
 
 - **Données :** la base de données (votre bibliothèque, votre historique et vos paramètres), les extensions installées et les autres données de l'application.
-- **Téléchargements :** les torrents et les chapitres de manga enregistrés. Par défaut, il s'agit d'un dossier `downloads` dans le dossier des données. Changez-le dans **Paramètres → Lecture vidéo → Torrents → Dossier de téléchargement** ; le nouveau dossier est utilisé après un redémarrage.
+- **Téléchargements :** les torrents et les chapitres de manga enregistrés. Par défaut, il s'agit d'un dossier `downloads` dans le dossier des données. Changez-le dans **Paramètres → Lecture vidéo → Torrents → Dossier de téléchargement** ; le nouveau dossier est utilisé après un redémarrage. Les torrents que vous avez déjà restent dans le dossier où ils ont été enregistrés.
 - **ffmpeg** et **Encodeur :** le convertisseur vidéo utilisé.
 
 ## Gestionnaire de stockage {#storage-manager}

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -135,7 +135,7 @@ impl TorrentEngine {
             Resolved::Listed { files, bytes, peers } => (files, bytes, peers),
         };
         let file = pick_file(&files, want)?;
-        self.ensure_space(files[file].len)?;
+        self.ensure_space(&self.dir, files[file].len)?;
         let res = self
             .session
             .add_torrent(
@@ -225,7 +225,7 @@ impl TorrentEngine {
         {
             let len = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?.context("file not found")?;
             let done = handle.stats().file_progress.get(file).copied().unwrap_or(0);
-            self.ensure_space(len.saturating_sub(done))?;
+            self.ensure_space(&self.folder(&handle)?, len.saturating_sub(done))?;
             let mut only: HashSet<usize> = only.into_iter().collect();
             only.insert(file);
             self.session.update_only_files(&handle, &only).await?;
@@ -236,14 +236,14 @@ impl TorrentEngine {
         Ok(handle)
     }
 
-    fn ensure_space(&self, needed: u64) -> anyhow::Result<()> {
-        let Ok(free) = fs4::available_space(&self.dir) else { return Ok(()) };
+    fn ensure_space(&self, dir: &Path, needed: u64) -> anyhow::Result<()> {
+        let Ok(free) = fs4::available_space(dir) else { return Ok(()) };
         if free < needed.saturating_add(SPACE_MARGIN) {
             bail!(
                 "Not enough disk space: this needs {} but only {} is free in {}.",
                 fmt_size(needed),
                 fmt_size(free),
-                self.dir.display()
+                dir.display()
             );
         }
         Ok(())
@@ -251,7 +251,7 @@ impl TorrentEngine {
 
     fn missing_files(&self, handle: &Handle) -> Vec<usize> {
         let progress = handle.stats().file_progress;
-        let Ok(files) = managed_files(handle) else { return Vec::new() };
+        let (Ok(files), Ok(folder)) = (managed_files(handle), self.folder(handle)) else { return Vec::new() };
         let only = handle.only_files();
         files
             .iter()
@@ -261,7 +261,7 @@ impl TorrentEngine {
                     && f.len > 0
                     && only.as_ref().is_none_or(|o| o.contains(i))
                     && progress.get(*i).copied() == Some(f.len)
-                    && self.path_of(handle, *i).is_ok_and(|p| !p.exists())
+                    && !folder.join(&f.name).exists()
             })
             .map(|(i, _)| i)
             .collect()
@@ -274,12 +274,15 @@ impl TorrentEngine {
         tracing::info!("re-downloading missing files of torrent {}", handle.id());
         let bytes = handle.with_metadata(|m| m.torrent_bytes.clone())?;
         let only = handle.only_files();
+        // A folder that's gone for good, like on a drive that was unplugged, is replaced by the current one.
+        let folder = self.folder(handle)?;
+        let output_folder = std::fs::create_dir_all(&folder).is_ok().then(|| folder.to_string_lossy().into_owned());
         self.session.delete(TorrentIdOrHash::Id(handle.id()), false).await?;
         let res = self
             .session
             .add_torrent(
                 AddTorrent::TorrentFileBytes(bytes),
-                Some(AddTorrentOptions { only_files: only, overwrite: true, ..Default::default() }),
+                Some(AddTorrentOptions { only_files: only, overwrite: true, output_folder, ..Default::default() }),
             )
             .await?;
         let fresh = res.into_handle().context("torrent was not added back")?;
@@ -331,14 +334,14 @@ impl TorrentEngine {
     }
 
     fn path_of(&self, handle: &Handle, file: usize) -> anyhow::Result<PathBuf> {
-        let (rel, base, multi) = handle.with_metadata(|m| {
-            (m.file_infos.get(file).map(|f| f.relative_filename.clone()), m.name.clone(), m.file_infos.len() > 1)
-        })?;
-        let rel = rel.context("file not found")?;
-        Ok(match (multi, base) {
-            (true, Some(b)) => self.dir.join(b).join(rel),
-            _ => self.dir.join(rel),
-        })
+        let rel = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.relative_filename.clone()))?;
+        Ok(self.folder(handle)?.join(rel.context("file not found")?))
+    }
+
+    /// Where this torrent's files are. It stays the same when the download folder is changed.
+    fn folder(&self, handle: &Handle) -> anyhow::Result<PathBuf> {
+        let details = librqbit::Api::new(self.session.clone(), None).api_torrent_details(TorrentIdOrHash::Id(handle.id()))?;
+        Ok(details.output_folder.into())
     }
 
     pub fn list(&self) -> Vec<TorrentStatus> {
@@ -884,6 +887,39 @@ mod tests {
         assert!(on_disk(2), "something still plays from it");
         engine.finish(all.id(), index(2), false).await.unwrap();
         assert!(engine.get(all.id()).is_err() && !on_disk(1) && !on_disk(2));
+
+        engine.session.stop().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn torrents_stay_in_their_folder_when_the_download_folder_changes() {
+        let dir = std::env::temp_dir().join(format!("yomimi-torrents-{}", uuid::Uuid::new_v4()));
+        let (old, new) = (dir.join("old"), dir.join("new"));
+        std::fs::create_dir_all(old.join("Show")).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        for n in 1..=2 {
+            std::fs::write(old.join(format!("Show/Show - 0{n}.mkv")), format!("episode {n}")).unwrap();
+        }
+        let engine = offline_engine(&new).await;
+        let bytes = librqbit::create_torrent(&old.join("Show"), Default::default()).await.unwrap().as_bytes().unwrap();
+        let folder = old.join("Show").to_string_lossy().into_owned();
+        let options = AddTorrentOptions { overwrite: true, output_folder: Some(folder), ..Default::default() };
+        let show = engine.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.unwrap().into_handle().unwrap();
+        show.wait_until_initialized().await.unwrap();
+
+        assert_eq!(engine.missing_files(&show), [] as [usize; 0]);
+        assert!(engine.repair(&show).await.unwrap().is_none());
+        let first = engine.local_path(show.id(), 0).unwrap();
+        assert!(first.starts_with(old.join("Show")) && first.exists());
+        assert!(engine.downloaded(show.id(), 0).await.is_ok());
+
+        // A file that's really gone comes back in the same folder.
+        std::fs::remove_file(&first).unwrap();
+        assert_eq!(engine.missing_files(&show), [0]);
+        let fresh = engine.repair(&show).await.unwrap().unwrap();
+        assert_eq!(engine.local_path(fresh.id(), 0).unwrap(), first);
+        assert!(!new.join("Show").exists());
 
         engine.session.stop().await;
         let _ = std::fs::remove_dir_all(&dir);
