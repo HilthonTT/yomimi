@@ -252,7 +252,8 @@ Quand le mode hors ligne est activé, yomimi ne fait aucune recherche, synchroni
 Certaines choses utilisent encore le réseau :
 
 - Les chapitres et vidéos déjà ouverts, et les téléchargements déjà en cours. Les chapitres en file d'attente attendent, tout comme les téléchargements debrid entre deux fichiers.
-- Les torrents déjà présents dans **Téléchargements**. Mettez-les en pause sur cette page.
+- Un épisode que vous regardez depuis un torrent, jusqu'à sa fermeture. Tous les autres torrents sont mis en pause, et ceux qui étaient en cours reprennent quand vous désactivez le mode hors ligne. Les épisodes entièrement téléchargés restent lisibles.
+- Le moteur de torrents lui-même. Il échange de petits messages avec le réseau BitTorrent (DHT) tant que yomimi est ouvert, même quand tous les torrents sont en pause.
 - Les couvertures qui ne sont pas encore enregistrées.
 - L'accès à distance, la diffusion sur un téléviseur, le statut Discord et votre propre client torrent, si vous les avez configurés.
 

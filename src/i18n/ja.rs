@@ -903,6 +903,7 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("downloads.empty", "まだ何もダウンロードしていません。"),
     ("downloads.open_folder", "フォルダを開く"),
     ("downloads.seeding", "トレント使用中は他のピアにアップロードしています。シードは設定でオフにできます。"),
+    ("downloads.offline", "オフラインモード中はトレントが一時停止します。動作中だったものは、オフにすると再開します。"),
     ("error.generic", "問題が発生しました"),
     ("home.empty", "視聴や読書を始めると、ここに表示されます。"),
     ("library.empty", "ライブラリは空です。作品の詳細ページから追加するか、AniList にログインしてください。"),

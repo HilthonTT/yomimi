@@ -156,7 +156,8 @@ pub fn Downloads() -> impl IntoView {
 #[component]
 fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, error: RwSignal<Option<String>>, refresh: Callback<()>) -> impl IntoView {
     let settings = expect_context::<AppSettings>().0;
-    let seeding = move || settings.get().is_some_and(|s| s.seeding_enabled);
+    let offline = move || settings.get().is_some_and(|s| s.offline_mode);
+    let seeding = move || !offline() && settings.get().is_some_and(|s| s.seeding_enabled);
     let phase = Memo::new(move |_| list.with(|l| l.as_ref().map(|l| l.is_empty())));
     let ordered = move || {
         let mut l = list.get().unwrap_or_default();
@@ -168,6 +169,12 @@ fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, error: RwSignal<Optio
             <div class="mb-4 flex items-start gap-3 rounded-xl bg-accent-bg px-4 py-3 text-sm text-accent-fg">
                 <Icon name="upload" class="mt-0.5 h-4 w-4 shrink-0"/>
                 <p>{t("downloads.seeding")}</p>
+            </div>
+        </Show>
+        <Show when=move || offline() && list.with(|l| l.as_ref().is_some_and(|l| !l.is_empty()))>
+            <div class="mb-4 flex items-start gap-3 rounded-xl bg-accent-bg px-4 py-3 text-sm text-accent-fg" data-torrents-held>
+                <Icon name="pause" class="mt-0.5 h-4 w-4 shrink-0"/>
+                <p>{t("downloads.offline")}</p>
             </div>
         </Show>
         {move || match phase.get() {

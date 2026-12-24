@@ -252,7 +252,8 @@ With offline mode on, yomimi doesn't search, sync, log in, check for updates or 
 Some things still use the network:
 
 - Chapters and videos that are already open, and downloads that are already running. Queued chapters wait, and so do debrid downloads between two files.
-- Torrents that are already in **Downloads**. Pause them there.
+- An episode you're watching from a torrent, until you close it. All other torrents are paused, and the ones that were running resume when you turn offline mode off. Episodes that are fully downloaded still play.
+- The torrent engine itself. It exchanges small messages with the BitTorrent network (DHT) while yomimi is open, even with every torrent paused.
 - Cover images that aren't saved yet.
 - Remote access, casting, Discord status and your own torrent client, if you set them up.
 

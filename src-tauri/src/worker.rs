@@ -22,6 +22,8 @@ use crate::spool::{self, Spool};
 
 pub use yomimi_core::safe_name;
 
+/// Torrents that offline mode paused, to resume when it's turned off, even after a restart.
+const HELD_TORRENTS_KEY: &str = "offline_held_torrents";
 pub const POST_COMMAND_KEY: &str = "post_download_command";
 const POST_COMMAND_TIMEOUT: Duration = Duration::from_secs(600);
 
@@ -87,6 +89,10 @@ pub fn spawn(app: AppHandle) {
         }
         let mut ticks = 0u32;
         loop {
+            let again = hold_torrents(&state).await.unwrap_or_else(|e| {
+                tracing::warn!("couldn't pause or resume torrents for offline mode: {e:#}");
+                false
+            });
             let settings = state.settings().await;
             // In offline mode, the queue waits.
             let limit = if settings.offline_mode { 0 } else { settings.downloads.clamped().chapter_concurrency as usize };
@@ -116,9 +122,29 @@ pub fn spawn(app: AppHandle) {
                     tracing::warn!("page cache eviction failed: {e:#}");
                 }
             }
-            let _ = tokio::time::timeout(Duration::from_secs(30), state.downloads_wake.notified()).await;
+            let wait = Duration::from_secs(if again { 2 } else { 30 });
+            let _ = tokio::time::timeout(wait, state.downloads_wake.notified()).await;
         }
     });
+}
+
+/// Pauses running torrents in offline mode and resumes the same ones afterwards. True when some
+/// need another try soon.
+async fn hold_torrents(state: &AppState) -> anyhow::Result<bool> {
+    let saved = state.store.get_value(HELD_TORRENTS_KEY).await?.unwrap_or_default();
+    let before: Vec<String> = serde_json::from_str(&saved).unwrap_or_default();
+    let mut held = before.clone();
+    let again = if state.settings().await.offline_mode {
+        // An episode that's being watched keeps loading until it's closed.
+        state.hub.torrents.hold(&mut held, |id| state.torrent_in_use(id)).await
+    } else {
+        state.hub.torrents.release(&mut held).await;
+        !held.is_empty()
+    };
+    if held != before {
+        state.store.set_value(HELD_TORRENTS_KEY, &serde_json::to_string(&held)?).await?;
+    }
+    Ok(again)
 }
 
 async fn run(app: AppHandle, job: DownloadJob, generation: u64, cancel: Arc<AtomicBool>) {

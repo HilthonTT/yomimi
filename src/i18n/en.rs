@@ -105,6 +105,7 @@ pub(super) const EN: &[(&str, &str)] = &[
     ("downloads.empty", "Nothing downloaded yet."),
     ("downloads.open_folder", "Open folder"),
     ("downloads.seeding", "Uploading to other peers while torrents are active. Turn seeding off in Settings."),
+    ("downloads.offline", "Offline mode is on, so torrents are paused. The ones that were running resume when you turn it off."),
     ("settings.account", "AniList"),
     ("settings.remote", "Remote access"),
     ("settings.appearance", "Appearance"),

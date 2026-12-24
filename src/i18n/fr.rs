@@ -105,6 +105,7 @@ pub(super) const FR: &[(&str, &str)] = &[
     ("downloads.empty", "Rien de téléchargé pour l'instant."),
     ("downloads.open_folder", "Ouvrir le dossier"),
     ("downloads.seeding", "Envoi de données aux autres pairs tant que des torrents sont actifs. Désactivez le partage dans Paramètres."),
+    ("downloads.offline", "Le mode hors ligne est activé : les torrents sont en pause. Ceux qui étaient en cours reprendront quand vous le désactiverez."),
     ("settings.account", "AniList"),
     ("settings.remote", "Accès à distance"),
     ("settings.appearance", "Apparence"),

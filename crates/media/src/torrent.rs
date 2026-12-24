@@ -372,6 +372,63 @@ impl TorrentEngine {
         self.session.delete(TorrentIdOrHash::Id(id), delete_files).await
     }
 
+    /// Pauses every running torrent except those `in_use` and adds what it paused to `held`, so
+    /// `release` can start them again. True when some couldn't be paused yet.
+    pub async fn hold(&self, held: &mut Vec<String>, in_use: impl Fn(usize) -> bool) -> bool {
+        let mut waiting = false;
+        for h in self.handles() {
+            if h.is_paused() || in_use(h.id()) {
+                continue;
+            }
+            match h.stats().state {
+                // A torrent that's being checked can't be paused until that's done.
+                TorrentStatsState::Initializing => waiting = true,
+                TorrentStatsState::Live => match self.session.pause(&h).await {
+                    Ok(()) => {
+                        let hash = h.info_hash().as_string();
+                        if !held.contains(&hash) {
+                            held.push(hash);
+                        }
+                    }
+                    Err(e) => tracing::warn!("couldn't pause torrent {}: {e:#}", h.id()),
+                },
+                TorrentStatsState::Paused | TorrentStatsState::Error => {}
+            }
+        }
+        waiting
+    }
+
+    /// Resumes what `hold` paused. Only torrents that are still being checked stay in `held`.
+    pub async fn release(&self, held: &mut Vec<String>) {
+        let handles = self.handles();
+        let mut waiting = vec![];
+        for hash in held.drain(..) {
+            let Some(h) = handles.iter().find(|h| h.info_hash().as_string() == hash) else { continue };
+            match h.stats().state {
+                TorrentStatsState::Initializing => waiting.push(hash),
+                TorrentStatsState::Paused => {
+                    if let Err(e) = self.resume(h.id()).await {
+                        tracing::warn!("couldn't resume torrent {}: {e:#}", h.id());
+                    }
+                }
+                TorrentStatsState::Live | TorrentStatsState::Error => {}
+            }
+        }
+        *held = waiting;
+    }
+
+    /// A torrent whose `file` can be played from disk, without starting the torrent.
+    pub async fn downloaded(&self, id: usize, file: usize) -> anyhow::Result<Handle> {
+        let handle = self.get(id)?;
+        handle.wait_until_initialized().await?;
+        let size = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?.context("file not found")?;
+        let done = handle.stats().file_progress.get(file).copied().unwrap_or(0);
+        if done < size || !self.path_of(&handle, file)?.exists() {
+            bail!("This file isn't fully downloaded and offline mode is on.");
+        }
+        Ok(handle)
+    }
+
     pub async fn pause_finished(&self, min_ratio: Option<f64>) {
         for h in self.handles() {
             let s = h.stats();
@@ -759,4 +816,57 @@ mod tests {
         assert_eq!(pick_file(&unnumbered, ep(1.0)).unwrap(), 1);
     }
 
+    /// An engine that never leaves this computer.
+    async fn offline_engine(dir: &std::path::Path) -> TorrentEngine {
+        let options = SessionOptions { disable_dht: true, ..Default::default() };
+        let session = Session::new_with_opts(dir.to_path_buf(), options).await.unwrap();
+        TorrentEngine { session, dir: dir.to_path_buf(), http: reqwest::Client::new(), resolved: Default::default() }
+    }
+
+    async fn add(engine: &TorrentEngine, name: &str, body: &[u8], paused: bool) -> Handle {
+        let path = engine.dir.join(name);
+        std::fs::write(&path, body).unwrap();
+        let bytes = librqbit::create_torrent(&path, Default::default()).await.unwrap().as_bytes().unwrap();
+        let options = AddTorrentOptions { overwrite: true, paused, ..Default::default() };
+        let handle = engine.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.unwrap().into_handle().unwrap();
+        handle.wait_until_initialized().await.unwrap();
+        handle
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn holds_and_releases_running_torrents() {
+        use tokio::io::AsyncReadExt;
+        let dir = std::env::temp_dir().join(format!("yomimi-torrents-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let engine = offline_engine(&dir).await;
+        let running = add(&engine, "a.mkv", b"running", false).await;
+        let playing = add(&engine, "b.mkv", b"playing", false).await;
+        let paused = add(&engine, "c.mkv", b"paused by hand", true).await;
+        let live = |h: &Handle| matches!(h.stats().state, TorrentStatsState::Live);
+        assert!(live(&running) && live(&playing) && !live(&paused));
+
+        let mut held = vec![];
+        assert!(!engine.hold(&mut held, |id| id == playing.id()).await);
+        assert_eq!(held, [running.info_hash().as_string()]);
+        assert!(!live(&running) && live(&playing));
+
+        // What's on disk still plays, and playing it doesn't start the torrent.
+        engine.downloaded(running.id(), 0).await.unwrap();
+        let mut body = vec![];
+        engine.stream(running.id(), 0).unwrap().read_to_end(&mut body).await.unwrap();
+        assert_eq!(body, b"running");
+        assert!(!live(&running));
+        std::fs::remove_file(dir.join("c.mkv")).unwrap();
+        assert!(engine.downloaded(paused.id(), 0).await.is_err());
+
+        engine.hold(&mut held, |_| false).await;
+        assert_eq!(held.len(), 2, "held once each, and not the one paused by hand");
+        held.push("removed since".into());
+        engine.release(&mut held).await;
+        assert!(held.is_empty());
+        assert!(live(&running) && live(&playing) && !live(&paused));
+
+        engine.session.stop().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
