@@ -487,7 +487,7 @@ pub(super) const FR: &[(&str, &str)] = &[
     ("settings.language_hint", "L'interface se recharge pour l'appliquer."),
     ("settings.show_adult", "Afficher le contenu pour adultes"),
     ("settings.offline", "Mode hors ligne"),
-    ("settings.offline_hint", "Uniquement les chapitres téléchargés et les fichiers locaux ; aucune requête réseau."),
+    ("settings.offline_hint", "Uniquement ce qui est sur cet ordinateur. Rien de nouveau n'est recherché, synchronisé ou téléchargé."),
     ("settings.incognito", "Mode incognito"),
     ("settings.incognito_hint", "Rien de ce que vous lisez ou regardez n'est ajouté à votre historique, votre progression, vos listes ou votre statut Discord tant que ce mode est activé."),
     ("lock.title", "yomimi est verrouillé"),

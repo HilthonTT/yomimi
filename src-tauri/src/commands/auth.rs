@@ -11,7 +11,7 @@ const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 #[tauri::command]
 pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
-    if state.viewer.read().await.is_none() && state.token().await.is_some() {
+    if state.viewer.read().await.is_none() && state.token().await.is_some() && state.check_online().await.is_ok() {
         let _ = sync::refresh_viewer(&state).await;
     }
     Ok(AuthState {
@@ -25,6 +25,7 @@ pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
 /// Opens AniList's authorize page; the token comes back via `yomimi://auth#access_token=…`.
 #[tauri::command]
 pub async fn anilist_login(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    state.check_online().await?;
     let id = state.settings().await.anilist_client_id;
     if id.trim().is_empty() {
         return err("Set your AniList client ID in Settings first.");
@@ -36,6 +37,7 @@ pub async fn anilist_login(app: AppHandle, state: State<'_, AppState>) -> Result
 
 #[tauri::command]
 pub async fn anilist_pin_url(state: State<'_, AppState>) -> Result<String> {
+    state.check_online().await?;
     if state.settings().await.anilist_client_id.trim().is_empty() {
         return err("Set your AniList client ID in Settings first.");
     }
@@ -62,6 +64,7 @@ pub async fn handle_redirect(app: &AppHandle, url: &str) -> anyhow::Result<()> {
 
 async fn set_token(app: &AppHandle, t: &str) -> anyhow::Result<()> {
     let state = app.state::<AppState>();
+    state.check_online().await?;
     let viewer = state.anilist.viewer(t).await?;
     token::save(&state.paths.data, t).await?;
     *state.token.write().await = Some(t.to_string());

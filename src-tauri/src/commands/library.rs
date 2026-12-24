@@ -123,6 +123,7 @@ pub async fn palette_search(state: State<'_, AppState>, query: String) -> Result
 
 async fn viewer_token(state: &AppState) -> anyhow::Result<Option<(i64, String)>> {
     let Some(token) = state.token().await else { return Ok(None) };
+    state.check_online().await?;
     if state.viewer.read().await.is_none() {
         crate::sync::refresh_viewer(state).await?;
     }

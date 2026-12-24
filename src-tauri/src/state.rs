@@ -102,7 +102,7 @@ impl AppState {
         Ok(self.sources.get(id)?)
     }
 
-    /// Offline mode means no requests to sources either.
+    /// Fails in offline mode. Call it before asking anything online.
     pub async fn check_online(&self) -> anyhow::Result<()> {
         if self.settings().await.offline_mode {
             anyhow::bail!("Offline mode is on. Turn it off in Settings → Data.");

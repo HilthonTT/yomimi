@@ -37,6 +37,7 @@ async fn fresh(state: &AppState) -> anyhow::Result<Option<Session>> {
 }
 
 pub async fn login(state: &AppState, email: &str, password: &str) -> anyhow::Result<KitsuUser> {
+    state.check_online().await?;
     let tokens = state.kitsu.login(email, password).await?;
     let user = state.kitsu.me(&tokens.access).await?;
     save(state, &Session { tokens, user: user.clone() }).await?;

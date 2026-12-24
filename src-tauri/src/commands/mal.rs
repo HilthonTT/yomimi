@@ -24,6 +24,7 @@ pub async fn mal_state(state: State<'_, AppState>) -> Result<MalState> {
 }
 
 async fn start(state: &AppState) -> Result<String> {
+    state.check_online().await?;
     let id = state.settings().await.mal_client_id;
     if id.trim().is_empty() {
         return err("Set your MyAnimeList client ID in Settings first.");

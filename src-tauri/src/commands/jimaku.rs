@@ -24,6 +24,7 @@ struct File {
 }
 
 async fn get<T: serde::de::DeserializeOwned>(state: &AppState, key: &str, path: &str, query: &[(&str, String)]) -> anyhow::Result<T> {
+    state.check_online().await?;
     let res = state
         .http
         .get(format!("{BASE}{path}"))
@@ -107,6 +108,7 @@ pub async fn jimaku_load(state: State<'_, AppState>, session: String, url: Strin
     if !url.starts_with("https://jimaku.cc/") || !is_subtitle(&name) {
         return err("That isn't a Jimaku subtitle file.");
     }
+    state.check_online().await?;
     let key = key(&state).await?;
     let res = state.http.get(&url).header(reqwest::header::AUTHORIZATION, key).timeout(std::time::Duration::from_secs(30)).send().await?.error_for_status()?;
     let bytes = res.bytes().await?;

@@ -22,6 +22,7 @@ pub async fn list_extensions(state: State<'_, AppState>) -> Result<Vec<Extension
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn install_extension_url(state: State<'_, AppState>, url: String) -> Result<ExtensionInfo> {
+    state.check_online().await?;
     let info = state.sources.install_url(url.trim()).await?;
     record(&state, &info).await?;
     Ok(info)
@@ -69,6 +70,7 @@ pub async fn repo_index(state: State<'_, AppState>, url: Option<String>) -> Resu
     if url.trim().is_empty() {
         return err("Add an extension repository URL in Settings.");
     }
+    state.check_online().await?;
     let mut list = state.sources.fetch_index(url.trim()).await?;
     if !state.settings().await.show_adult {
         list.retain(|e| !e.nsfw);

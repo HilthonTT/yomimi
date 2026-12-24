@@ -9,6 +9,7 @@ use crate::error::{Result, err};
 #[tauri::command]
 pub async fn debrid_set_key(state: State<'_, AppState>, provider: String, key: String) -> Result<DebridAccount> {
     let Some(user) = crate::debrid::key_name(&provider) else { return err("Choose a debrid service first.") };
+    state.check_online().await?;
     let account = yomimi_debrid::Debrid::new(&provider, &key)?.account().await?;
     crate::token::save_secret(&state.paths.data, user, key.trim()).await?;
     Ok(account)
@@ -52,7 +53,8 @@ pub async fn debrid_delete(state: State<'_, AppState>, id: String) -> Result<()>
 }
 
 #[tauri::command]
-pub async fn debrid_fetch(app: AppHandle, id: String) -> Result<()> {
+pub async fn debrid_fetch(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    state.check_online().await?;
     crate::debrid::fetch(app, id);
     Ok(())
 }

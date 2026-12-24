@@ -241,9 +241,20 @@ Les **Visionnages en groupe** se lancent depuis le menu du lecteur. Toutes les p
 | --- | --- | --- |
 | Langue | English | English, Français ou 日本語. L'interface se recharge pour l'appliquer. |
 | Afficher le contenu pour adultes | Désactivé | Affiche les titres pour adultes et les entrées de dépôt marquées comme pour adultes. |
-| Mode hors ligne | Désactivé | Uniquement les chapitres téléchargés et les fichiers locaux, sans aucune requête réseau. |
+| Mode hors ligne | Désactivé | Uniquement ce qui est sur cet ordinateur. Voir [Mode hors ligne](#offline-mode). |
 | Mode incognito | Désactivé | Lire et regarder sans rien enregistrer. Voir [Mode incognito](./history#incognito-mode). |
 | Réduire dans la zone de notification | Désactivé | Application de bureau uniquement. Fermer la fenêtre laisse yomimi tourner dans la zone de notification, si bien que les téléchargements et la recherche de nouveaux épisodes continuent. Cliquez sur l'icône pour faire revenir la fenêtre, ou choisissez **Quitter** dans son menu. |
+
+### Mode hors ligne {#offline-mode}
+
+Quand le mode hors ligne est activé, yomimi ne fait aucune recherche, synchronisation, connexion à un compte ou recherche de mise à jour, et ne démarre aucun téléchargement. Ce qui a besoin d'Internet indique que le mode hors ligne est activé. Les chapitres téléchargés, les fichiers locaux et les listes enregistrées restent utilisables, et les changements de votre bibliothèque sont synchronisés une fois le mode désactivé.
+
+Certaines choses utilisent encore le réseau :
+
+- Les chapitres et vidéos déjà ouverts, et les téléchargements déjà en cours. Les chapitres en file d'attente attendent, tout comme les téléchargements debrid entre deux fichiers.
+- Les torrents déjà présents dans **Téléchargements**. Mettez-les en pause sur cette page.
+- Les couvertures qui ne sont pas encore enregistrées.
+- L'accès à distance, la diffusion sur un téléviseur, le statut Discord et votre propre client torrent, si vous les avez configurés.
 
 ### Verrouillage de l'application {#app-lock}
 

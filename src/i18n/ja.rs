@@ -458,7 +458,7 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("settings.language_hint", "適用するとインターフェースが再読み込みされます。"),
     ("settings.show_adult", "成人向けコンテンツを表示"),
     ("settings.offline", "オフラインモード"),
-    ("settings.offline_hint", "ダウンロード済みのチャプターとローカルファイルのみを使い、ネットワークには接続しません。"),
+    ("settings.offline_hint", "このコンピューターにあるものだけを使います。新しい検索、同期、ダウンロードは行いません。"),
     ("settings.incognito", "シークレットモード"),
     ("settings.incognito_hint", "オフにするまで、読んだり見たりした内容は履歴、進捗、リスト、Discordのステータスに反映されません。"),
     ("lock.title", "yomimi はロックされています"),

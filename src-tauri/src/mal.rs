@@ -55,6 +55,7 @@ pub async fn access(state: &AppState) -> anyhow::Result<Option<String>> {
 }
 
 pub async fn refresh_user(state: &AppState) -> anyhow::Result<()> {
+    state.check_online().await?;
     let Some(a) = access(state).await? else { return Ok(()) };
     let user = state.mal.me(&a).await?;
     *state.mal_user.write().await = Some(user);
@@ -62,6 +63,7 @@ pub async fn refresh_user(state: &AppState) -> anyhow::Result<()> {
 }
 
 pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<yomimi_mal::MalUser> {
+    state.check_online().await?;
     let (code, returned_state) = yomimi_mal::code_from_redirect(input).context(
         "That isn't a MyAnimeList login code. Paste the whole yomimi://mal?code=… address MyAnimeList sent you to.",
     )?;
@@ -141,6 +143,7 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
 }
 
 pub async fn import(state: &AppState) -> anyhow::Result<usize> {
+    state.check_online().await?;
     let _guard = state.mal_lock.lock().await;
     let access = access(state).await?.context("Log in to MyAnimeList first.")?;
     let mut n = 0;

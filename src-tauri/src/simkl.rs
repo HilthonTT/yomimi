@@ -69,6 +69,7 @@ fn still_waiting(state: &AppState, id: u64) -> bool {
 /// Asks Simkl for a code and waits in the background for the person to approve it.
 pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
     let state = app.state::<AppState>();
+    state.check_online().await?;
     let client = client_id(&state).await?;
     let code = state.simkl.device_code(&client).await?;
     let shown = SimklLogin {
@@ -91,6 +92,9 @@ pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
             }
             if Instant::now() >= deadline {
                 break Err(anyhow::anyhow!("The Simkl code expired before it was approved. Start the login again."));
+            }
+            if state.check_online().await.is_err() {
+                continue;
             }
             match state.simkl.poll(&client, &code.device_code).await {
                 Ok(Poll::Pending) => {}

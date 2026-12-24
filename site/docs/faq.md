@@ -71,7 +71,7 @@ In your system keychain. On Linux sessions without a secret service, it's kept i
 
 ### Does it work offline?
 
-Yes. Your library, history, downloaded chapters and local files are on your computer, and changes are synced to AniList when you're back online. Home and the Anime and Manga pages show the lists they last loaded. **Settings → Data → Offline mode** stops all network requests.
+Yes. Your library, history, downloaded chapters and local files are on your computer, and changes are synced to AniList when you're back online. Home and the Anime and Manga pages show the lists they last loaded. **Settings → Data → Offline mode** stops new searches, syncs and downloads. See [what still uses the network](./guides/settings#offline-mode).
 
 ### Can I back up my library?
 

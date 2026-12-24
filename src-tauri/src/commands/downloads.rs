@@ -36,6 +36,7 @@ pub async fn add_torrent(
     media_id: Option<i64>,
     episode: Option<f64>,
 ) -> Result<usize> {
+    state.check_online().await?;
     let season = super::anime::season_of(&state, media_id).await;
     let added = state.hub.torrents.add(&url, Want { hint: file_hint.as_deref(), episode, season }).await?;
     state.store.tag_torrent(&added.handle.info_hash().as_string(), media_id, episode).await?;
@@ -47,6 +48,7 @@ pub async fn candidate_files(state: State<'_, AppState>, candidate: StreamCandid
     if candidate.kind == StreamKind::Direct {
         return err("This release isn't a torrent.");
     }
+    state.check_online().await?;
     let files = state.hub.torrents.files(&candidate.url).await?;
     Ok(files.into_iter().map(|f| CandidateFile { name: f.name, size: f.len }).collect())
 }
@@ -56,7 +58,10 @@ pub async fn torrent_action(state: State<'_, AppState>, id: usize, action: Strin
     let t = &state.hub.torrents;
     match action.as_str() {
         "pause" => t.pause(id).await?,
-        "resume" => t.resume(id).await?,
+        "resume" => {
+            state.check_online().await?;
+            t.resume(id).await?
+        }
         "remove" | "delete" => {
             let hash = t.get(id)?.info_hash().as_string();
             t.remove(id, action == "delete").await?;

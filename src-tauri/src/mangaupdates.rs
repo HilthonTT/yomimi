@@ -26,6 +26,7 @@ pub async fn session(state: &AppState) -> Option<Session> {
 }
 
 pub async fn login(state: &AppState, username: &str, password: &str) -> anyhow::Result<()> {
+    state.check_online().await?;
     let token = state.mangaupdates.login(username, password).await?;
     let user = state.mangaupdates.me(&token).await?;
     token::save_secret(&state.paths.data, SECRET, &serde_json::to_string(&Session { token, user })?).await?;
@@ -35,6 +36,7 @@ pub async fn login(state: &AppState, username: &str, password: &str) -> anyhow::
 
 pub async fn logout(state: &AppState) {
     if let Some(s) = session(state).await
+        && state.check_online().await.is_ok()
         && let Err(e) = state.mangaupdates.logout(&s.token).await
     {
         tracing::debug!("MangaUpdates logout failed: {e:#}");
@@ -48,6 +50,7 @@ pub async fn link(state: &AppState, media_id: i64, url: &str) -> anyhow::Result<
     let Some(series) = parse_link(url) else {
         bail!("Paste the address of a series on MangaUpdates, like https://www.mangaupdates.com/series/….");
     };
+    state.check_online().await?;
     if state.mangaupdates.series_title(series).await?.is_none() {
         bail!("MangaUpdates has no series at that address.");
     }

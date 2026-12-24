@@ -57,6 +57,7 @@ async fn client(state: &AppState) -> anyhow::Result<App> {
 
 /// Starts a login and returns the page where the person allows it.
 pub async fn start_login(state: &AppState) -> anyhow::Result<String> {
+    state.check_online().await?;
     let app = client(state).await?;
     let pending = PendingLogin::new();
     let url = authorize_url(&app.id, &pending.verifier, &pending.state);
@@ -65,6 +66,7 @@ pub async fn start_login(state: &AppState) -> anyhow::Result<String> {
 }
 
 pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<ShikimoriUser> {
+    state.check_online().await?;
     let (code, returned) = yomimi_mal::code_from_redirect(input)
         .context("That isn't a Shikimori login code. Paste the whole yomimi://shikimori?code=… address Shikimori sent you to.")?;
     let pending = {

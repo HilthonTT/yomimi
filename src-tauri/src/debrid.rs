@@ -37,14 +37,23 @@ pub fn key_name(provider: &str) -> Option<&'static str> {
     }
 }
 
+/// The service that's set up. Fails in offline mode, since it's only wanted to ask it something.
 pub async fn service(state: &AppState) -> anyhow::Result<Option<Debrid>> {
     let cfg = state.settings().await.debrid;
     if !cfg.enabled() {
         return Ok(None);
     }
     let Some(user) = key_name(&cfg.provider) else { return Ok(None) };
+    state.check_online().await?;
     let key = crate::token::load_secret(&state.paths.data, user).await.unwrap_or_default();
     Ok(Some(Debrid::new(&cfg.provider, &key)?))
+}
+
+/// Holds a running download while offline mode is on.
+async fn wait_online(state: &AppState) {
+    while state.settings().await.offline_mode {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
 }
 
 async fn require(state: &AppState) -> anyhow::Result<Debrid> {
@@ -101,6 +110,7 @@ pub fn download(app: AppHandle, magnet: String, hint: Option<String>, episode: O
             let deadline = Instant::now() + Duration::from_secs(12 * 3600);
             let mut misses = 0;
             let torrent = loop {
+                wait_online(&state).await;
                 let t = match d.info(&id).await {
                     Ok(t) => {
                         misses = 0;
@@ -166,6 +176,7 @@ async fn fetch_files(
     let dir = state.paths.downloads.join("anime").join(safe_name(folder));
     let mut saved = Saved { last: String::new(), done: 0, total: ids.len(), failed: None };
     for id in ids {
+        wait_online(state).await;
         let file = t.files.iter().find(|f| f.id == id).expect("picked file exists");
         let name = file.name.rsplit(['/', '\\']).next().unwrap_or(&file.name).to_string();
         let result = async {

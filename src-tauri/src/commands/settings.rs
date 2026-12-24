@@ -191,7 +191,8 @@ pub async fn detect_encoder(state: State<'_, AppState>) -> Result<Option<String>
 }
 
 #[tauri::command]
-pub async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>> {
+pub async fn check_update(app: AppHandle, state: State<'_, AppState>) -> Result<Option<UpdateInfo>> {
+    state.check_online().await?;
     Ok(app.updater()?.check().await.map_err(update_error)?.as_ref().map(crate::updates::info))
 }
 
@@ -209,7 +210,8 @@ fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
 }
 
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<bool> {
+pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Result<bool> {
+    state.check_online().await?;
     let Some(update) = app.updater()?.check().await.map_err(update_error)? else { return Ok(false) };
     let mut downloaded = 0u64;
     let mut sent: Option<std::time::Instant> = None;
@@ -390,7 +392,8 @@ pub async fn prune_downloads(state: State<'_, AppState>) -> Result<usize> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn test_dns(dns: Dns, host: Option<String>) -> Result<DnsTest> {
+pub async fn test_dns(state: State<'_, AppState>, dns: Dns, host: Option<String>) -> Result<DnsTest> {
+    state.check_online().await?;
     let host = host.filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "graphql.anilist.co".into());
     let start = std::time::Instant::now();
     let (addresses, via_doh) = match crate::dns::endpoint(&dns) {

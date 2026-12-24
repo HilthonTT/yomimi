@@ -112,6 +112,7 @@ pub(crate) async fn summary(state: &AppState, id: i64) -> Result<MediaSummary> {
     if let Some(m) = state.store.cached_media(id).await? {
         return Ok(m);
     }
+    state.check_online().await?;
     let d = state.anilist.details(id, None).await?;
     state.store.cache_details(&d).await?;
     Ok(d.summary)
@@ -120,7 +121,10 @@ pub(crate) async fn summary(state: &AppState, id: i64) -> Result<MediaSummary> {
 pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64) -> Result<EpisodeQuery> {
     let details = match state.store.cached_details(media_id).await? {
         Some(d) => d,
-        None => state.anilist.details(media_id, None).await?,
+        None => {
+            state.check_online().await?;
+            state.anilist.details(media_id, None).await?
+        }
     };
     let s = &details.summary;
     let mut titles: Vec<String> = [s.title.romaji.clone(), s.title.english.clone()].into_iter().flatten().collect();
@@ -165,6 +169,7 @@ pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f6
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn test_torrent_site(state: State<'_, AppState>, site: TorrentSite) -> Result<usize> {
+    state.check_online().await?;
     let source = yomimi_builtin::torrents::SiteSource::new(&site, state.http.clone())?;
     let items = source.search("").await?;
     if items.is_empty() {
@@ -196,6 +201,7 @@ pub async fn play_episode(
     episode: f64,
     candidate: StreamCandidate,
 ) -> Result<PlaybackSession> {
+    state.check_online().await?;
     let title = state
         .store
         .cached_media(media_id)
@@ -276,6 +282,9 @@ struct AniSkipInterval {
 /// Opening/ending timestamps from the AniSkip community database.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn skip_times(state: State<'_, AppState>, mal_id: i64, episode: f64, duration: f64) -> Result<SkipTimes> {
+    if state.settings().await.offline_mode {
+        return Ok(SkipTimes { op: None, ed: None });
+    }
     let url = format!(
         "https://api.aniskip.com/v2/skip-times/{mal_id}/{}?types=op&types=ed&episodeLength={}",
         episode.floor() as i64,
@@ -319,6 +328,9 @@ pub async fn filler_episodes(state: State<'_, AppState>, mal_id: i64) -> Result<
         return Ok(info.clone());
     }
     let mut info = FillerInfo::default();
+    if state.settings().await.offline_mode {
+        return Ok(info);
+    }
     for page in 1..=25 {
         if page > 1 {
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;

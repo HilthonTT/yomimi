@@ -346,7 +346,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             #[derive(Deserialize)]
             struct A { id: String }
             let A { id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            to_json(crate::commands::debrid::debrid_fetch(app.clone(), id).await)
+            to_json(crate::commands::debrid::debrid_fetch(app.clone(), app.state(), id).await)
         }
         "debrid_play" => {
             #[derive(Deserialize)]
@@ -567,7 +567,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
         "set_lock_password" => Err(HOST_ONLY.into()),
         "clear_page_cache" => to_json(crate::commands::settings::clear_page_cache(app.state()).await),
         "detect_encoder" => Err(HOST_ONLY.into()),
-        "check_update" => to_json(crate::commands::settings::check_update(app.clone()).await),
+        "check_update" => to_json(crate::commands::settings::check_update(app.clone(), app.state()).await),
         "install_update" => Err(HOST_ONLY.into()),
         "whats_new" => to_json(crate::commands::settings::whats_new(app.clone()).await),
         "dismiss_whats_new" => to_json(crate::commands::settings::dismiss_whats_new(app.clone()).await),

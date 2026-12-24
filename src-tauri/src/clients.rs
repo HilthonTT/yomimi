@@ -28,6 +28,7 @@ pub async fn send(state: &AppState, url: &str, media_id: Option<i64>, episode: O
     let Some(c) = client(state).await? else {
         anyhow::bail!("No torrent client is set up. Add one in Settings → Playback.");
     };
+    state.check_online().await?;
     let cfg = state.settings().await.torrent_client;
     let hash = c.add(url, cfg.category.trim(), cfg.save_path.trim()).await?;
     if let Some(h) = hash {
