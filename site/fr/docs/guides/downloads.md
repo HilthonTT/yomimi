@@ -14,7 +14,7 @@ Cette page explique ce que yomimi télécharge, où ces fichiers sont enregistr�
 - **Torrents :** les épisodes en cours de téléchargement ou de partage dans yomimi. Mettez chacun en pause, reprenez-le ou supprimez-le, et choisissez de garder ou de supprimer ses fichiers quand vous le supprimez. Un avis en haut indique quand yomimi envoie des données à d'autres pairs.
 - **Chapitres de manga :** les téléchargements de manga en file d'attente, en cours, en pause, terminés et en échec. Chaque ligne affiche la série, les chapitres qu'elle contient (`Ch 12`, `Ch 1-10` ou `Vol. 03`), le format, s'il s'agit d'un chapitre seul, d'un lot ou d'un volume, et sa progression. Mettez en pause un téléchargement en attente ou en cours pour le reprendre plus tard, relancez un téléchargement en échec, ou supprimez-le. Supprimer un téléchargement terminé supprime aussi son fichier ou son dossier.
 - **qBittorrent** ou **Transmission :** affiché quand vous avez configuré un [client torrent](./watching#torrent-clients-and-debrid). Liste les torrents de la catégorie de yomimi.
-- **Real-Debrid**, **TorBox** ou **AllDebrid :** affiché quand vous avez configuré un service debrid. Liste les torrents de votre compte, avec **Télécharger sur cet ordinateur**.
+- **Real-Debrid**, **TorBox** ou **AllDebrid :** affiché quand vous avez configuré un service debrid. Liste les torrents de votre compte, avec **Télécharger sur cet ordinateur**. Les dossiers à l'intérieur d'un torrent sont conservés.
 
 **Ouvrir le dossier** ouvre le dossier de téléchargement dans votre gestionnaire de fichiers.
 

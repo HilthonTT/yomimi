@@ -1,10 +1,12 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use anyhow::bail;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
-use yomimi_core::DebridTorrent;
+use yomimi_core::{DebridFile, DebridTorrent};
 use yomimi_debrid::Debrid;
 use yomimi_media::torrent::{FileEntry, Want};
 
@@ -159,6 +161,39 @@ pub fn fetch(app: AppHandle, id: String) {
     });
 }
 
+/// Where to save each file of a torrent, inside its folder. The torrent's own folders are kept, so
+/// "Season 1/01.mkv" and "Season 2/01.mkv" don't replace each other. Folders around everything are
+/// left out.
+fn targets(names: &[&str]) -> Vec<PathBuf> {
+    let split = |name: &str| name.split(['/', '\\']).filter(|p| !p.is_empty() && *p != ".").map(safe_name).collect::<Vec<_>>();
+    let paths: Vec<Vec<String>> = names.iter().map(|n| split(n)).collect();
+    let folders = |p: &[String]| p.len().saturating_sub(1);
+    let mut shared = paths.iter().map(|p| folders(p)).min().unwrap_or(0);
+    if let Some(first) = paths.first() {
+        for p in &paths {
+            shared = p.iter().zip(first).take(shared).take_while(|(a, b)| a == b).count();
+        }
+    }
+    let mut used = HashSet::new();
+    paths
+        .into_iter()
+        .map(|p| {
+            let path: PathBuf = p.into_iter().skip(shared).collect();
+            let path = if path.as_os_str().is_empty() { PathBuf::from("untitled") } else { path };
+            let mut unique = path.clone();
+            let mut n = 2;
+            // Names that only differ in case are the same file on Windows and macOS.
+            while !used.insert(unique.to_string_lossy().to_lowercase()) {
+                let part = |s: Option<&std::ffi::OsStr>| s.unwrap_or_default().to_string_lossy().into_owned();
+                let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+                unique = path.with_file_name(format!("{} ({n}){ext}", part(path.file_stem())));
+                n += 1;
+            }
+            unique
+        })
+        .collect()
+}
+
 async fn fetch_files(
     state: &AppState,
     d: &Debrid,
@@ -166,22 +201,25 @@ async fn fetch_files(
     want: Want<'_>,
     folder: &str,
 ) -> anyhow::Result<Saved> {
-    let ids: Vec<String> = match want.episode {
-        Some(_) => vec![pick(t, want)?],
-        None => t.files.iter().filter(|f| yomimi_core::is_video_name(&f.name)).map(|f| f.id.clone()).collect(),
+    let files: Vec<&DebridFile> = match want.episode {
+        Some(_) => {
+            let id = pick(t, want)?;
+            t.files.iter().filter(|f| f.id == id).take(1).collect()
+        }
+        None => t.files.iter().filter(|f| yomimi_core::is_video_name(&f.name)).collect(),
     };
-    if ids.is_empty() {
+    if files.is_empty() {
         bail!("No video file found in this torrent.");
     }
     let dir = state.paths.downloads.join("anime").join(safe_name(folder));
-    let mut saved = Saved { last: String::new(), done: 0, total: ids.len(), failed: None };
-    for id in ids {
+    let mut saved = Saved { last: String::new(), done: 0, total: files.len(), failed: None };
+    let targets = targets(&files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>());
+    for (file, target) in files.into_iter().zip(targets) {
         wait_online(state).await;
-        let file = t.files.iter().find(|f| f.id == id).expect("picked file exists");
         let name = file.name.rsplit(['/', '\\']).next().unwrap_or(&file.name).to_string();
         let result = async {
-            let url = d.link(t, &id).await?;
-            crate::airing::save_url(&state.http, &url, &Default::default(), &dir.join(safe_name(&name))).await
+            let url = d.link(t, &file.id).await?;
+            crate::airing::save_url(&state.http, &url, &Default::default(), &dir.join(target)).await
         }
         .await;
         match result {
@@ -226,4 +264,27 @@ fn notify_result(app: &AppHandle, result: anyhow::Result<Saved>) {
         }
     };
     let _ = app.notification().builder().title(title).body(body).show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn saved(names: &[&str]) -> Vec<String> {
+        targets(names).iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect()
+    }
+
+    #[test]
+    fn files_with_the_same_name_keep_their_folders() {
+        assert_eq!(saved(&["Show/S1/01.mkv", "Show/S2/01.mkv", "Show/movie.mkv"]), ["S1/01.mkv", "S2/01.mkv", "movie.mkv"]);
+        assert_eq!(saved(&["Show/S1/01.mkv", "Show/S1/02.mkv"]), ["01.mkv", "02.mkv"]);
+        assert_eq!(saved(&["Show/S1/01.mkv"]), ["01.mkv"]);
+        assert_eq!(saved(&["01.mkv", "01.MKV", "01.mkv"]), ["01.mkv", "01 (2).MKV", "01 (3).mkv"]);
+        assert_eq!(saved(&["a/01.mkv", "b\\01.mkv"]), ["a/01.mkv", "b/01.mkv"]);
+    }
+
+    #[test]
+    fn files_stay_inside_the_folder() {
+        assert_eq!(saved(&["../../x.mkv", "/etc/y.mkv", ""]), ["untitled/untitled/x.mkv", "etc/y.mkv", "untitled"]);
+    }
 }

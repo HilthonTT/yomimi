@@ -14,7 +14,7 @@ This page covers what yomimi downloads, where it goes and how to free up space.
 - **Torrents:** episodes downloading or seeding inside yomimi. Pause, resume or remove each one, and choose whether to keep or delete its files when you remove it. A notice at the top shows when yomimi is uploading to other peers.
 - **Manga chapters:** queued, downloading, paused, finished and failed manga downloads. Each row shows the series, which chapters it holds (`Ch 12`, `Ch 1-10` or `Vol. 03`), the format, whether it's a single chapter, a bundle or a volume, and its progress. Pause a queued or running download and resume it later, retry a failed one, or remove it. Removing a finished download also deletes its file or folder.
 - **qBittorrent** or **Transmission:** shown when you've set up a [torrent client](./watching#torrent-clients-and-debrid). Lists the torrents in yomimi's category.
-- **Real-Debrid**, **TorBox** or **AllDebrid:** shown when you've set up a debrid service. Lists the torrents in your account, with **Download to this computer**.
+- **Real-Debrid**, **TorBox** or **AllDebrid:** shown when you've set up a debrid service. Lists the torrents in your account, with **Download to this computer**. Folders inside a torrent are kept.
 
 **Open folder** opens the download folder in your file manager.
 
