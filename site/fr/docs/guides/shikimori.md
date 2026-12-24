@@ -59,4 +59,4 @@ yomimi ne fait qu'envoyer des changements à Shikimori. Il n'importe pas votre l
 
 ## Se déconnecter {#log-out}
 
-Cliquez sur **Se déconnecter** dans la carte Shikimori. yomimi oublie la connexion. Votre liste reste telle quelle.
+Cliquez sur **Se déconnecter** dans la carte Shikimori. yomimi oublie la connexion. Votre liste reste telle quelle. Les changements faits entre-temps sont envoyés quand vous vous reconnectez au même compte.

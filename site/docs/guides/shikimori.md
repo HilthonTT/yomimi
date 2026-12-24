@@ -59,4 +59,4 @@ yomimi only sends changes to Shikimori. It doesn't import your list, and removin
 
 ## Log out
 
-Click **Log out** on the Shikimori card. yomimi forgets the login. Your list stays as it is.
+Click **Log out** on the Shikimori card. yomimi forgets the login. Your list stays as it is. Changes you make while logged out are sent when you log in to the same account again.

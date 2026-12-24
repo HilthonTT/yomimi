@@ -85,9 +85,8 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<Shiki
     let tokens = state.shikimori.exchange(&app, &code, &pending.verifier).await?;
     let user = state.shikimori.me(&tokens.access).await?;
     let _guard = state.shikimori_lock.lock().await;
+    state.store.account_connected(yomimi_store::ListService::Shikimori, &user.id.to_string()).await?;
     save(state, &Session { tokens, user: user.clone() }).await?;
-    // Only changes made from now on are sent; "Copy library" sends the rest.
-    state.store.shikimori_mark_all_pushed().await?;
     Ok(user)
 }
 

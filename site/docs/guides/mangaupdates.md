@@ -41,4 +41,4 @@ yomimi finds each manga on MangaUpdates by its title, type and year, and only ac
 
 ## Log out
 
-Click **Log out** on the MangaUpdates card. yomimi forgets the token. Your lists stay as they are.
+Click **Log out** on the MangaUpdates card. yomimi forgets the token. Your lists stay as they are. Changes you make while logged out are sent when you log in to the same account again.

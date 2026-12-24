@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use yomimi_core::{LibraryEntry, MediaKind};
 use yomimi_mal::Tokens;
+use yomimi_store::ListService;
 
 use crate::sync::Service;
 use crate::{AppState, token};
@@ -83,8 +84,8 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<yomim
     let id = state.settings().await.mal_client_id;
     let tokens = state.mal.exchange(id.trim(), &code, &pending.verifier).await?;
     let user = state.mal.me(&tokens.access).await?;
+    state.store.account_connected(ListService::MyAnimeList, &user.name).await?;
     save(state, &tokens).await?;
-    state.store.mal_mark_all_pushed().await?;
     *state.mal_user.write().await = Some(user.clone());
     Ok(user)
 }

@@ -4,6 +4,7 @@ use anyhow::bail;
 use serde::{Deserialize, Serialize};
 use yomimi_core::LibraryEntry;
 use yomimi_mangaupdates::{Change, MuUser, Wanted, parse_link};
+use yomimi_store::ListService;
 
 use crate::sync::Service;
 use crate::{AppState, token};
@@ -29,9 +30,8 @@ pub async fn login(state: &AppState, username: &str, password: &str) -> anyhow::
     state.check_online().await?;
     let token = state.mangaupdates.login(username, password).await?;
     let user = state.mangaupdates.me(&token).await?;
-    token::save_secret(&state.paths.data, SECRET, &serde_json::to_string(&Session { token, user })?).await?;
-    // Only changes made from now on are sent; "Copy library" sends the rest.
-    state.store.mangaupdates_mark_all_pushed().await
+    state.store.account_connected(ListService::MangaUpdates, &user.name).await?;
+    token::save_secret(&state.paths.data, SECRET, &serde_json::to_string(&Session { token, user })?).await
 }
 
 pub async fn logout(state: &AppState) {

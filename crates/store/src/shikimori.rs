@@ -60,7 +60,7 @@ impl Store {
     }
 
     /// Treats the whole library as sent, so logging in doesn't push everything.
-    pub async fn shikimori_mark_all_pushed(&self) -> anyhow::Result<()> {
+    pub(crate) async fn shikimori_mark_all_pushed(&self) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO shikimori_sync (media_id, status, progress, score)
              SELECT l.media_id, l.status, CAST(l.progress AS INTEGER), l.score

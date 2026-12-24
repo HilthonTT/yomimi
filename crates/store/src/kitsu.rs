@@ -59,7 +59,7 @@ impl Store {
         Ok(())
     }
 
-    pub async fn kitsu_mark_all_pushed(&self) -> anyhow::Result<()> {
+    pub(crate) async fn kitsu_mark_all_pushed(&self) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO kitsu_sync (media_id, status, progress, score)
              SELECT media_id, status, CAST(progress AS INTEGER), score FROM library WHERE true

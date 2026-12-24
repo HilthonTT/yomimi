@@ -78,7 +78,7 @@ If you're also logged in to AniList, imported titles are sent to AniList on the 
 
 ## Logging out
 
-**Log out** in the MyAnimeList card removes the login from this computer. Your MyAnimeList list isn't changed. To revoke yomimi's access entirely, delete the API client on [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig).
+**Log out** in the MyAnimeList card removes the login from this computer. Your MyAnimeList list isn't changed. Changes you make while logged out are sent when you log in to the same account again. To revoke yomimi's access entirely, delete the API client on [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig).
 
 ## Troubleshooting
 

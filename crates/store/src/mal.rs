@@ -61,7 +61,7 @@ impl Store {
         Ok(())
     }
 
-    pub async fn mal_mark_all_pushed(&self) -> anyhow::Result<()> {
+    pub(crate) async fn mal_mark_all_pushed(&self) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO mal_sync (media_id, status, progress, score)
              SELECT media_id, status, CAST(progress AS INTEGER), score FROM library WHERE true

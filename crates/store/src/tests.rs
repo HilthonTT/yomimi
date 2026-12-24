@@ -747,3 +747,45 @@ async fn a_saved_place_belongs_to_one_chapter() {
     s.set_progress(&m, 11.0, None).await.unwrap();
     assert_eq!(place(s.entry(1).await.unwrap().unwrap()), (None, None));
 }
+
+#[tokio::test]
+async fn logging_in_again_keeps_waiting_changes() {
+    use crate::ListService::*;
+    let s = Store::in_memory().await.unwrap();
+    let show = MediaSummary { kind: MediaKind::Anime, ..manga(2, None) };
+    s.set_progress(&manga(1, None), 3.0, None).await.unwrap();
+    s.set_progress(&show, 3.0, None).await.unwrap();
+    let services = [MyAnimeList, Kitsu, Simkl, MangaUpdates, Shikimori];
+    let waiting = async || {
+        [
+            s.mal_pending_count().await.unwrap(),
+            s.kitsu_pending_count().await.unwrap(),
+            s.simkl_pending_count().await.unwrap(),
+            s.mangaupdates_pending_count().await.unwrap(),
+            s.shikimori_pending_count().await.unwrap(),
+        ]
+    };
+    for l in services {
+        s.account_connected(l, "ann").await.unwrap();
+    }
+    assert_eq!(waiting().await, [0; 5], "a first login sends nothing");
+
+    s.set_progress(&manga(1, None), 4.0, None).await.unwrap();
+    s.set_progress(&show, 4.0, None).await.unwrap();
+    for l in services {
+        s.account_connected(l, "ann").await.unwrap();
+    }
+    assert_eq!(waiting().await, [2, 2, 1, 1, 2]);
+
+    // Logged in with a version that didn't remember the account.
+    sqlx::query("DELETE FROM settings").execute(&s.pool).await.unwrap();
+    for l in services {
+        s.account_connected(l, "ann").await.unwrap();
+    }
+    assert_eq!(waiting().await, [2, 2, 1, 1, 2]);
+
+    for l in services {
+        s.account_connected(l, "ben").await.unwrap();
+    }
+    assert_eq!(waiting().await, [0; 5], "another account starts fresh");
+}

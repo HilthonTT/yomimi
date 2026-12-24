@@ -43,4 +43,4 @@ yomimi ne fait qu'envoyer des changements à Simkl. Il n'importe pas votre liste
 
 ## Se déconnecter {#log-out}
 
-Cliquez sur **Se déconnecter** dans la carte Simkl. yomimi oublie le jeton. Votre liste Simkl reste telle quelle. Pour retirer complètement l'accès de yomimi, révoquez-le dans les applications connectées de Simkl.
+Cliquez sur **Se déconnecter** dans la carte Simkl. yomimi oublie le jeton. Votre liste Simkl reste telle quelle. Les changements faits entre-temps sont envoyés quand vous vous reconnectez au même compte. Pour retirer complètement l'accès de yomimi, révoquez-le dans les applications connectées de Simkl.

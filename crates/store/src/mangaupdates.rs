@@ -62,7 +62,7 @@ impl Store {
     }
 
     /// Treats the whole manga library as sent, so logging in doesn't push everything.
-    pub async fn mangaupdates_mark_all_pushed(&self) -> anyhow::Result<()> {
+    pub(crate) async fn mangaupdates_mark_all_pushed(&self) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO mangaupdates_sync (media_id, status, progress, score)
              SELECT l.media_id, l.status, CAST(l.progress AS INTEGER), l.score

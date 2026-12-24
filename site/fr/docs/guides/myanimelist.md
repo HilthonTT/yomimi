@@ -78,7 +78,7 @@ Si vous êtes aussi connecté à AniList, les titres importés sont envoyés à 
 
 ## Se déconnecter {#logging-out}
 
-**Se déconnecter** dans la carte MyAnimeList supprime la connexion de cet ordinateur. Votre liste MyAnimeList n'est pas modifiée. Pour retirer complètement l'accès de yomimi, supprimez le client API sur [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig).
+**Se déconnecter** dans la carte MyAnimeList supprime la connexion de cet ordinateur. Votre liste MyAnimeList n'est pas modifiée. Les changements faits entre-temps sont envoyés quand vous vous reconnectez au même compte. Pour retirer complètement l'accès de yomimi, supprimez le client API sur [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig).
 
 ## Dépannage {#troubleshooting}
 

@@ -1,3 +1,4 @@
+mod account;
 mod airing;
 mod anilist;
 mod backup;
@@ -26,6 +27,7 @@ use yomimi_core::{
     MediaSummary, OutputFormat, ReaderPrefs, Settings, SourceLink, num_str, range_label,
 };
 
+pub use account::ListService;
 pub use local::ScannedRow;
 
 pub fn lenient_settings(json: &str) -> (Settings, bool) {

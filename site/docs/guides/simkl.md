@@ -43,4 +43,4 @@ yomimi only sends changes to Simkl. It doesn't import your Simkl list.
 
 ## Log out
 
-Click **Log out** on the Simkl card. yomimi forgets the token. Your Simkl list stays as it is. To remove yomimi's access completely, revoke it in Simkl's connected apps settings.
+Click **Log out** on the Simkl card. yomimi forgets the token. Your Simkl list stays as it is. Changes you make while logged out are sent when you log in to the same account again. To remove yomimi's access completely, revoke it in Simkl's connected apps settings.

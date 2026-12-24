@@ -1,6 +1,7 @@
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use yomimi_kitsu::{KitsuUser, Tokens};
+use yomimi_store::ListService;
 
 use crate::sync::Service;
 use crate::{AppState, token};
@@ -40,8 +41,8 @@ pub async fn login(state: &AppState, email: &str, password: &str) -> anyhow::Res
     state.check_online().await?;
     let tokens = state.kitsu.login(email, password).await?;
     let user = state.kitsu.me(&tokens.access).await?;
+    state.store.account_connected(ListService::Kitsu, &user.id).await?;
     save(state, &Session { tokens, user: user.clone() }).await?;
-    state.store.kitsu_mark_all_pushed().await?;
     Ok(user)
 }
 

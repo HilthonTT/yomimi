@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use yomimi_core::SimklLogin;
 use yomimi_simkl::{Change, Poll, SimklUser, Tokens};
+use yomimi_store::ListService;
 
 use crate::sync::Service;
 use crate::{AppState, token};
@@ -123,9 +124,8 @@ pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
 
 async fn finish_login(state: &AppState, client: &str, tokens: Tokens) -> anyhow::Result<SimklUser> {
     let user = state.simkl.me(client, &tokens.access).await?;
+    state.store.account_connected(ListService::Simkl, &user.name).await?;
     save(state, &Session { tokens, user: user.clone() }).await?;
-    // Only changes made from now on are sent; "Copy library" sends the rest.
-    state.store.simkl_mark_all_pushed().await?;
     Ok(user)
 }
 

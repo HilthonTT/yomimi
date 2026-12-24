@@ -27,4 +27,4 @@ yomimi ne fait qu'envoyer des changements à Kitsu. Il n'importe pas votre liste
 
 ## Se déconnecter {#log-out}
 
-Cliquez sur **Se déconnecter** dans la carte Kitsu. yomimi oublie le jeton. Votre liste Kitsu reste telle quelle.
+Cliquez sur **Se déconnecter** dans la carte Kitsu. yomimi oublie le jeton. Votre liste Kitsu reste telle quelle. Les changements faits entre-temps sont envoyés quand vous vous reconnectez au même compte.

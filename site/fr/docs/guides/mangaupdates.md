@@ -41,4 +41,4 @@ yomimi trouve chaque manga sur MangaUpdates grâce à son titre, son type et son
 
 ## Se déconnecter {#log-out}
 
-Cliquez sur **Se déconnecter** dans la carte MangaUpdates. yomimi oublie le jeton. Vos listes restent telles quelles.
+Cliquez sur **Se déconnecter** dans la carte MangaUpdates. yomimi oublie le jeton. Vos listes restent telles quelles. Les changements faits entre-temps sont envoyés quand vous vous reconnectez au même compte.
