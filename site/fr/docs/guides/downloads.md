@@ -95,7 +95,7 @@ La file traite plusieurs fichiers à la fois et récupère plusieurs pages de ch
 
 Définissez les valeurs par défaut dans **Paramètres → Téléchargements**. Sous **Plus d'options**, la page Téléchargeur permet de changer les pages simultanées, les tentatives, **Ignorer les fichiers déjà présents** et **Placer les fichiers dans un dossier au nom de la série** pour un seul lot ; le nombre de fichiers simultanés est toujours celui du réglage.
 
-Avec **Ignorer les fichiers déjà présents** activé (par défaut), un téléchargement dont le fichier existe déjà est marqué comme terminé sans rien télécharger. Un fichier qui attend déjà dans la file n'y est pas ajouté deux fois.
+Avec **Ignorer les fichiers déjà présents** activé (par défaut), un téléchargement dont le fichier existe déjà est marqué comme terminé sans rien télécharger. Un fichier qui attend déjà dans la file n'y est pas ajouté deux fois. Quand un fichier du même nom contient d'autres chapitres, le nouveau est enregistré à côté sous `Nom (2)`.
 
 ### Favoris {#bookmarks}
 

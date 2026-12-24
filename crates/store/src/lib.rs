@@ -67,6 +67,19 @@ pub struct DownloadJob {
     pub options: DownloadSettings,
 }
 
+impl DownloadJob {
+    /// Whether this holds exactly `items`. The same chapter numbers of a title count as the same
+    /// on any source, but 0 stands for "no number", so those need the same chapter.
+    pub fn holds(&self, media_id: Option<i64>, source_id: &str, items: &[JobItem]) -> bool {
+        let other_title = matches!((self.download.media_id, media_id), (Some(a), Some(b)) if a != b);
+        !other_title
+            && self.items.len() == items.len()
+            && self.items.iter().zip(items).all(|(a, b)| {
+                (self.source_id == source_id && a.chapter_id == b.chapter_id) || (a.number == b.number && a.number != 0.0)
+            })
+    }
+}
+
 pub struct NewJob<'a> {
     pub id: &'a str,
     pub media_id: Option<i64>,
@@ -517,10 +530,6 @@ impl Store {
         Ok(DownloadJob { download, source_id: source_id.unwrap_or_default(), volume, items, options })
     }
 
-    fn download_row(r: &SqliteRow) -> anyhow::Result<MangaDownload> {
-        Ok(Self::job_row(r)?.download)
-    }
-
     pub async fn queue_job(&self, job: &NewJob<'_>) -> anyhow::Result<()> {
         let first = job.items.first().context("a download needs at least one chapter")?;
         sqlx::query(
@@ -548,9 +557,13 @@ impl Store {
     }
 
     pub async fn downloads(&self) -> anyhow::Result<Vec<MangaDownload>> {
+        Ok(self.jobs().await?.into_iter().map(|j| j.download).collect())
+    }
+
+    pub async fn jobs(&self) -> anyhow::Result<Vec<DownloadJob>> {
         let sql = format!("{} ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
         let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
-        rows.iter().map(Self::download_row).collect()
+        rows.iter().map(Self::job_row).collect()
     }
 
     pub async fn download(&self, id: &str) -> anyhow::Result<Option<MangaDownload>> {

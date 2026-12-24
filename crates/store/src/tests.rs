@@ -831,3 +831,26 @@ async fn new_titles_are_compared_with_anilist_before_they_are_sent() {
     s.compare_again().await.unwrap();
     assert!(s.uncompared(9).await.unwrap().contains(&1));
 }
+
+#[tokio::test]
+async fn a_download_is_the_same_only_with_the_same_chapters() {
+    let s = Store::in_memory().await.unwrap();
+    let items = [item("c1", 1.0), item("c0", 0.0), item("c3", 3.0)];
+    s.queue_job(&NewJob {
+        id: "a", media_id: Some(3), title: "Series", series: "Series", source_id: "src",
+        path: "/tmp/Series - 0-3.cbz", kind: Grouping::Bundle, volume: None, items: &items, options: &DownloadSettings::default(),
+    })
+    .await
+    .unwrap();
+    let job = s.jobs().await.unwrap().remove(0);
+    assert!(job.holds(Some(3), "src", &items));
+    assert!(job.holds(None, "src", &items), "the Downloader page doesn't know the title");
+    assert!(!job.holds(Some(4), "src", &items));
+    assert!(!job.holds(Some(3), "src", &[item("c1", 1.0), item("c0", 0.0), item("c2", 2.0), item("c3", 3.0)]));
+    let elsewhere = |n: f64| [item("x1", 1.0), item("x0", n), item("x3", 3.0)];
+    assert!(!job.holds(Some(3), "other", &elsewhere(0.0)), "two chapters without a number can be different");
+
+    let numbered = [item("c1", 1.0)];
+    let job = DownloadJob { items: numbered.to_vec(), ..job };
+    assert!(job.holds(Some(3), "other", &[item("x1", 1.0)]));
+}

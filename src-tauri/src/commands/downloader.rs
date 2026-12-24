@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tauri::{AppHandle, Emitter, State};
 use yomimi_builtin::UrlTarget;
@@ -6,7 +6,7 @@ use yomimi_core::{
     BatchRequest, Chapter, DownloadPreview, DownloadSettings, OutputFormat, ResolvedUrl, SourceEntry, TemplateVars, output_name, parse_ranges,
     plan_jobs, safe_name, select_chapters, unique_name,
 };
-use yomimi_store::NewJob;
+use yomimi_store::{DownloadJob, NewJob};
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -91,24 +91,30 @@ pub(crate) async fn queue_chapters(
     } else {
         state.paths.manga_dir()
     };
-    let waiting: HashSet<String> = state
-        .store
-        .downloads()
-        .await?
-        .into_iter()
-        .filter(|d| matches!(d.state.as_str(), "queued" | "active" | "paused"))
-        .map(|d| d.path)
-        .collect();
+    // Names that only differ in case are the same file on Windows and macOS.
+    let key = |name: &str| dir.join(name).to_string_lossy().to_lowercase();
+    let mut known: HashMap<String, Vec<DownloadJob>> = HashMap::new();
+    for j in state.store.jobs().await? {
+        known.entry(j.download.path.to_lowercase()).or_default().push(j);
+    }
     let mut n = 0;
     // Chapters with the same number, or a template without one, would all save to one file.
     let mut used = HashSet::new();
     for job in jobs {
         let vars = TemplateVars::for_job(series, job.kind, job.volume.as_deref(), &job.items);
-        let name = unique_name(&mut used, output_name(&options, job.kind, &vars), options.format);
-        let path = dir.join(name).to_string_lossy().into_owned();
-        if waiting.contains(&path) {
+        // A file with other chapters in it doesn't count as this download.
+        let name = unique_name(output_name(&options, job.kind, &vars), options.format, |name| {
+            let key = key(name);
+            used.contains(&key) || known.get(&key).is_some_and(|all| !all.iter().all(|j| j.holds(media_id, source_id, &job.items)))
+        });
+        let key = key(&name);
+        let waiting = |j: &DownloadJob| matches!(j.download.state.as_str(), "queued" | "active" | "paused");
+        let queued = known.get(&key).is_some_and(|all| all.iter().any(waiting));
+        used.insert(key);
+        if queued {
             continue;
         }
+        let path = dir.join(name).to_string_lossy().into_owned();
         let id = uuid::Uuid::new_v4().to_string();
         state
             .store

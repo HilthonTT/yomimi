@@ -88,7 +88,9 @@ pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file
         if d.state == "active" || state.jobs.is_running(&id) {
             return err("This download is running; pause it first, then delete it.");
         }
-        if delete_file && Path::new(&d.path).exists() {
+        // Another finished download can use the same file. It goes with the last one.
+        let shared = state.store.downloads().await?.iter().any(|o| o.id != d.id && o.path == d.path && o.state == "done");
+        if delete_file && !shared && Path::new(&d.path).exists() {
             let Some(path) = removable(&state, Path::new(&d.path)) else {
                 return err(format!(
                     "This file is outside yomimi's current download folder, so yomimi left it at {}. Delete it from your file manager, or untick \"Delete file\" to remove only the entry.",

@@ -95,7 +95,7 @@ The queue works on several files at once and fetches several pages of each at on
 
 Set the defaults in **Settings → Downloads**. Under **More options**, the Downloader page can change pages at once, retries, **Skip files that already exist** and **Put files in a folder named after the series** for one batch; files at once is always the setting's value.
 
-With **Skip files that already exist** on (the default), a download whose file is already there is marked finished without downloading anything. A file that is already waiting in the queue isn't queued twice.
+With **Skip files that already exist** on (the default), a download whose file is already there is marked finished without downloading anything. A file that is already waiting in the queue isn't queued twice. When a file with the same name holds other chapters, the new one is saved next to it as `Name (2)`.
 
 ### Bookmarks {#bookmarks}
 

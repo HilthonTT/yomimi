@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -323,6 +323,9 @@ fn tidy(s: &str) -> String {
     }
 }
 
+/// The most characters in a file or folder name, without its number or extension.
+const MAX_NAME: usize = 120;
+
 pub fn safe_name(s: &str) -> String {
     let cleaned: String = s
         .chars()
@@ -334,12 +337,12 @@ pub fn safe_name(s: &str) -> String {
         .map(|(_, e)| e)
         .filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()));
     let mut out = match ext {
-        Some(ext) if trimmed.chars().count() > 120 => {
-            let stem: String = trimmed.chars().take(120 - ext.len() - 1).collect();
+        Some(ext) if trimmed.chars().count() > MAX_NAME => {
+            let stem: String = trimmed.chars().take(MAX_NAME - ext.len() - 1).collect();
             format!("{}.{ext}", stem.trim_end().trim_end_matches('.').trim_end())
         }
         _ => {
-            let cut: String = trimmed.chars().take(120).collect();
+            let cut: String = trimmed.chars().take(MAX_NAME).collect();
             cut.trim_end().trim_end_matches('.').trim_end().to_string()
         }
     };
@@ -350,21 +353,35 @@ pub fn safe_name(s: &str) -> String {
 }
 
 pub fn output_name(options: &DownloadSettings, kind: Grouping, vars: &TemplateVars) -> String {
-    let stem = safe_name(&render_template(options.template(kind), vars));
+    let template = options.template(kind);
+    let mut vars = vars.clone();
+    // Cutting the end off a long name could cut the chapter number, so the title and series give way.
+    let mut stem = render_template(template, &vars);
+    while stem.chars().count() > MAX_NAME {
+        let over = stem.chars().count() - MAX_NAME;
+        let long_title = vars.title.as_ref().is_some_and(|t| !t.is_empty()) && template.contains("{title}");
+        let field = if long_title { vars.title.get_or_insert_default() } else { &mut vars.series };
+        let keep = field.chars().count().saturating_sub(over);
+        if field.is_empty() || (!long_title && keep == 0) {
+            break;
+        }
+        *field = field.chars().take(keep).collect::<String>().trim_end().to_string();
+        stem = render_template(template, &vars);
+    }
+    let stem = safe_name(&stem);
     match options.format.extension() {
         Some(ext) => format!("{stem}.{ext}"),
         None => stem,
     }
 }
 
-/// `name` for a file of a batch, numbered like "Name (2).cbz" when `used` already has it, and
-/// added to `used`. Names that only differ in case are the same file on Windows and macOS.
-pub fn unique_name(used: &mut HashSet<String>, name: String, format: OutputFormat) -> String {
+/// `name`, numbered like "Name (2).cbz" while `taken` says another file has it.
+pub fn unique_name(name: String, format: OutputFormat, taken: impl Fn(&str) -> bool) -> String {
     let ext = format.extension().map(|e| format!(".{e}")).unwrap_or_default();
     let stem = name.strip_suffix(&ext).unwrap_or(&name).to_string();
     let mut unique = name;
     let mut n = 2;
-    while !used.insert(unique.to_lowercase()) {
+    while taken(&unique) {
         unique = format!("{stem} ({n}){ext}");
         n += 1;
     }
@@ -516,9 +533,26 @@ mod tests {
     }
 
     #[test]
+    fn long_names_keep_their_number() {
+        let o = DownloadSettings { chapter_template: "{series} - {title} - Ch {number}".into(), ..Default::default() };
+        let v = TemplateVars { series: "S".repeat(100), title: Some("T".repeat(300)), number: Some(12.0), ..Default::default() };
+        let name = output_name(&o, Grouping::Chapter, &v);
+        assert!(name.starts_with(&"S".repeat(100)) && name.ends_with(" - Ch 0012.cbz"), "{name}");
+        let v = TemplateVars { series: "S".repeat(300), ..v };
+        let name = output_name(&o, Grouping::Chapter, &v);
+        assert_eq!(name, format!("{} - Ch 0012.cbz", "S".repeat(110)));
+        let o = DownloadSettings { chapter_template: "x".repeat(200), ..o };
+        assert_eq!(output_name(&o, Grouping::Chapter, &v).len(), 124);
+    }
+
+    #[test]
     fn names_in_a_batch_are_unique() {
-        let mut used = HashSet::new();
-        let mut name = |n: &str, f| unique_name(&mut used, n.to_string(), f);
+        let mut used = std::collections::HashSet::new();
+        let mut name = |n: &str, f| {
+            let name = unique_name(n.to_string(), f, |n| used.contains(&n.to_lowercase()));
+            used.insert(name.to_lowercase());
+            name
+        };
         assert_eq!(name("A - Ch 0000.cbz", OutputFormat::Cbz), "A - Ch 0000.cbz");
         assert_eq!(name("A - Ch 0000.cbz", OutputFormat::Cbz), "A - Ch 0000 (2).cbz");
         assert_eq!(name("a - ch 0000.cbz", OutputFormat::Cbz), "a - ch 0000 (3).cbz");
