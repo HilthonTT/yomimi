@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
-use yomimi_core::{AppInfo, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
+use yomimi_core::{AppInfo, BackupStatus, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -44,6 +44,7 @@ fn keep_host_settings(new: &mut Settings, current: Settings) {
     new.extension_repo = current.extension_repo;
     new.remote = current.remote;
     new.dns = current.dns;
+    new.auto_backup = current.auto_backup;
     new.discord = current.discord;
     new.anilist_client_id = current.anilist_client_id;
     new.mal_client_id = current.mal_client_id;
@@ -133,6 +134,25 @@ pub async fn import_data(app: AppHandle, state: State<'_, AppState>) -> Result<O
     crate::remote::apply(&app).await;
     let _ = app.emit("library-changed", ());
     Ok(Some(n))
+}
+
+#[tauri::command]
+pub async fn backup_status(state: State<'_, AppState>) -> Result<BackupStatus> {
+    Ok(crate::backup::status(&state).await?)
+}
+
+/// Returns the file it wrote, or None when there's nothing to back up yet.
+#[tauri::command]
+pub async fn backup_now(state: State<'_, AppState>) -> Result<Option<String>> {
+    Ok(crate::backup::run(&state).await?.map(|p| p.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub async fn open_backups_folder(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    let dir = crate::backup::folder(&state, &state.settings().await);
+    tokio::fs::create_dir_all(&dir).await?;
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>)?;
+    Ok(())
 }
 
 #[tauri::command]

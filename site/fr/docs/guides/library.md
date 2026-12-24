@@ -90,3 +90,5 @@ yomimi peut aussi envoyer vos changements à [Kitsu](./kitsu).
 ## Sauvegardes {#backups}
 
 **Paramètres → Données → Sauvegarde** exporte votre bibliothèque, votre progression, votre historique, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres dans un fichier JSON, et permet de les réimporter. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus : reconnectez-vous après une restauration sur un autre ordinateur. Voir la [référence des paramètres](./settings#data).
+
+yomimi enregistre aussi une sauvegarde par jour tant qu'il est ouvert, et garde les 7 dernières. Pour en restaurer une, cliquez sur **Importer** et choisissez un fichier `yomimi-auto-….json` dans le dossier des sauvegardes indiqué dans **Paramètres → Données**. La date et l'heure du nom sont en UTC. Vous pouvez changer leur fréquence, leur nombre et leur emplacement, ou les désactiver.

@@ -78,7 +78,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 - **History:** recently read and watched titles, grouped by day, with resume.
 - **Remote access:** use yomimi from a browser on your network, start watch parties, and read your local library in KOReader, Panels, Chunky or any OPDS app, with page streaming for CBZ files.
 - **Extensions:** sandboxed Lua 5.4 scripts for any other site, installed from a URL, a file or a repository index. See [extensions/README.md](extensions/README.md).
-- **Other:** an incognito mode that leaves history, progress and lists alone, a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, backup export and import, English, French and Japanese UI, in-app updates with release notes and a check at startup, keyboard shortcuts you can change for the player and reader, and an option to keep running in the system tray when the window is closed.
+- **Other:** an incognito mode that leaves history, progress and lists alone, a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, automatic backups, backup export and import, English, French and Japanese UI, in-app updates with release notes and a check at startup, keyboard shortcuts you can change for the player and reader, and an option to keep running in the system tray when the window is closed.
 
 ## Keyboard shortcuts
 

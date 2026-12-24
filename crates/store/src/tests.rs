@@ -534,6 +534,7 @@ async fn backup_restores_everything_but_passwords() {
     st.torrent_client.url = "http://nas:8080".into();
     st.torrent_client.password = "hunter22".into();
     st.incognito = true;
+    st.auto_backup.folder = Some("/mnt/nas".into());
     s.save_settings(&st).await.unwrap();
     let m = manga(5, None);
     s.record_history(&m, 2.0, Some(3.0), Some(20.0)).await.unwrap();
@@ -558,6 +559,7 @@ async fn backup_restores_everything_but_passwords() {
     assert!(t.reader_prefs(5).await.unwrap().is_some());
     assert!(t.cached_media(5).await.unwrap().is_some());
     assert!(!t.settings().await.unwrap().incognito);
+    assert_eq!(t.settings().await.unwrap().auto_backup.folder, None);
 
     s.import_json(&dump).await.unwrap();
     assert!(s.settings().await.unwrap().incognito, "importing must not turn incognito off");

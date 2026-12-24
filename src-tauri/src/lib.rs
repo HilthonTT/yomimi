@@ -1,4 +1,5 @@
 mod airing;
+mod backup;
 mod commands;
 mod clients;
 mod debrid;
@@ -75,6 +76,7 @@ pub fn run() {
             sync::spawn(handle.clone());
             worker::spawn(handle.clone());
             airing::spawn(handle.clone());
+            backup::spawn(handle.clone());
             remote::forward_events(&handle);
             let h = handle.clone();
             tauri::async_runtime::spawn(async move { remote::apply(&h).await });
@@ -235,6 +237,9 @@ pub fn run() {
             commands::settings::save_settings,
             commands::settings::export_data,
             commands::settings::import_data,
+            commands::settings::backup_status,
+            commands::settings::backup_now,
+            commands::settings::open_backups_folder,
             commands::settings::clear_page_cache,
             commands::settings::detect_encoder,
             commands::settings::check_update,

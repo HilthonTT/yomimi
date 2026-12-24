@@ -86,6 +86,8 @@ impl Store {
             let current = self.settings().await?;
             // Restoring a backup must not start or stop recording behind the person's back.
             s.incognito = current.incognito;
+            // The folder may not exist on this computer.
+            s.auto_backup.folder = current.auto_backup.folder;
             let current = current.torrent_client;
             let client = &mut s.torrent_client;
             // Backups have no password. Keep the saved one if it's for the same client.

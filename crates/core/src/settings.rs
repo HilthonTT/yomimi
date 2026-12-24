@@ -266,6 +266,33 @@ impl Default for Notifications {
     }
 }
 
+/// Backups yomimi makes on its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoBackup {
+    pub enabled: bool,
+    pub every_hours: u32,
+    /// How many to keep. Older ones are deleted.
+    pub keep: u32,
+    /// None for the backups folder next to the database.
+    pub folder: Option<String>,
+}
+
+impl Default for AutoBackup {
+    fn default() -> Self {
+        Self { enabled: true, every_hours: 24, keep: 7, folder: None }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BackupStatus {
+    pub folder: String,
+    /// Unix time of the last automatic backup that worked.
+    pub last: Option<i64>,
+    /// Why the latest one failed. None once one works again.
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -305,6 +332,7 @@ pub struct Settings {
     pub debrid: DebridSettings,
     pub remote: RemoteAccess,
     pub dns: Dns,
+    pub auto_backup: AutoBackup,
     pub downloads: crate::DownloadSettings,
     pub mangadex: crate::MangaDexSettings,
     pub torrent_search: crate::TorrentSearch,
@@ -350,6 +378,7 @@ impl Default for Settings {
             debrid: DebridSettings::default(),
             remote: RemoteAccess::default(),
             dns: Dns::default(),
+            auto_backup: AutoBackup::default(),
             downloads: crate::DownloadSettings::default(),
             mangadex: crate::MangaDexSettings::default(),
             torrent_search: crate::TorrentSearch::default(),

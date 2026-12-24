@@ -78,6 +78,7 @@ pub(super) fn DataSection() -> impl IntoView {
                 <button class=BTN on:click=export>{t("settings.export")}</button>
                 <button class=BTN on:click=import>{t("settings.import")}</button>
             </Row>
+            {ipc::is_tauri().then(|| view! { <AutoBackupRows/> })}
             <Row label=t("settings.page_cache") hint=t("settings.page_cache_hint")>
                 <span class="text-xs tabular-nums text-muted">{move || cache.get().and_then(|r| r.ok()).map(fmt_bytes).unwrap_or_default()}</span>
                 <select class=SELECT on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(2048); update_settings(move |s| s.page_cache_mb = v) }>
@@ -90,6 +91,78 @@ pub(super) fn DataSection() -> impl IntoView {
         </Card>
         <StorageCard on_clear_cache=Callback::new(move |_| cache.refetch()) cache_cleared=cache_cleared/>
         <DnsCard/>
+    }
+}
+
+#[component]
+fn AutoBackupRows() -> impl IntoView {
+    let toast = toasts();
+    let status = LocalResource::new(ipc::backup_status);
+    let auto = setting(|s| s.auto_backup.clone());
+    let busy = RwSignal::new(false);
+    let run = move |_| {
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::backup_now().await {
+                Ok(Some(path)) => toast.info(tf("settings.saved_to", &[&path])),
+                Ok(None) => toast.info(t("settings.backup_empty")),
+                Err(e) => toast.error(e),
+            }
+            status.refetch();
+            busy.set(false);
+        });
+    };
+    let set_folder = move |folder: Option<String>| update_settings_then(move |s| s.auto_backup.folder = folder, move || status.refetch());
+    let choose = move |_| {
+        leptos::task::spawn_local_scoped(async move {
+            match ipc::choose_folder().await {
+                Ok(Some(folder)) => set_folder(Some(folder)),
+                Ok(None) => {}
+                Err(e) => toast.error(e),
+            }
+        });
+    };
+    let open = move |_| {
+        leptos::task::spawn_local(async move {
+            if let Err(e) = ipc::open_backups_folder().await {
+                toast.error(e);
+            }
+        });
+    };
+    let known = move || status.get().and_then(|r| r.ok()).unwrap_or_default();
+    let every = [(12u32, "settings.every_12h"), (24, "settings.every_day"), (72, "settings.every_3d"), (168, "settings.every_week")];
+    view! {
+        <SwitchRow label=t("settings.auto_backup") hint=t("settings.auto_backup_hint") value=setting(|s| s.auto_backup.enabled) set=|s, v| s.auto_backup.enabled = v/>
+        <Show when=move || auto.get().enabled>
+            <Row label=t("settings.backup_schedule")>
+                <select class=SELECT aria-label=t("settings.backup_schedule") on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(24); update_settings(move |s| s.auto_backup.every_hours = v) }>
+                    {every.into_iter().map(|(hours, label)| view! {
+                        <option value=hours.to_string() selected=move || auto.get().every_hours == hours>{t(label)}</option>
+                    }).collect_view()}
+                </select>
+                <select class=SELECT aria-label=t("settings.backup_keep") on:change=move |e| { let v = event_target_value(&e).parse().unwrap_or(7); update_settings(move |s| s.auto_backup.keep = v) }>
+                    {[3u32, 7, 14, 30].into_iter().map(|n| view! {
+                        <option value=n.to_string() selected=move || auto.get().keep == n>{tf("settings.keep_n", &[&n.to_string()])}</option>
+                    }).collect_view()}
+                </select>
+            </Row>
+        </Show>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-sm">{t("settings.backup_folder")}</p>
+                <p class="mt-0.5 break-all text-xs text-faint">{move || known().folder}</p>
+                <p class="mt-0.5 text-xs text-faint">{move || known().last.map(|at| tf("settings.last_backup", &[&ago(at)]))}</p>
+                {move || known().error.map(|e| view! { <p class="mt-0.5 text-xs text-danger">{e}</p> })}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button class=BTN disabled=move || busy.get() on:click=run>{t("settings.backup_now")}</button>
+                <button class=BTN on:click=choose>{t("settings.change_ellipsis")}</button>
+                <Show when=move || auto.get().folder.is_some()>
+                    <button class=BTN_GHOST on:click=move |_| set_folder(None)>{t("settings.use_default")}</button>
+                </Show>
+                <button class=BTN_GHOST title=t("settings.open_folder") aria-label=t("settings.open_folder") on:click=open><Icon name="folder" class="h-4 w-4"/></button>
+            </div>
+        </div>
     }
 }
 

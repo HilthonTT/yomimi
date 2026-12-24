@@ -532,6 +532,18 @@ pub async fn import_data() -> Result<Option<usize>, String> {
     call0("import_data").await
 }
 
+pub async fn backup_status() -> Result<BackupStatus, String> {
+    call0("backup_status").await
+}
+
+pub async fn backup_now() -> Result<Option<String>, String> {
+    call0("backup_now").await
+}
+
+pub async fn open_backups_folder() -> Result<(), String> {
+    call0("open_backups_folder").await
+}
+
 pub async fn clear_page_cache() -> Result<(), String> {
     call0("clear_page_cache").await
 }

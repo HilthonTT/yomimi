@@ -51,6 +51,8 @@ pub struct AppState {
     pub client: tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
     pub remote: crate::remote::Remote,
     pub sync: crate::sync::SyncHealth,
+    /// Why the last automatic backup failed. Held while one is written, so two never overlap.
+    pub backup_error: tokio::sync::Mutex<Option<String>>,
     /// Held while talking to AniList about the list, so a pull never sees a half-finished push.
     pub anilist_lock: tokio::sync::Mutex<()>,
     pub mal: yomimi_mal::Mal,
@@ -240,6 +242,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         client: Default::default(),
         remote: Default::default(),
         sync: Default::default(),
+        backup_error: Default::default(),
         anilist_lock: tokio::sync::Mutex::new(()),
         mal: yomimi_mal::Mal::new(http_mal),
         mal_login: Default::default(),

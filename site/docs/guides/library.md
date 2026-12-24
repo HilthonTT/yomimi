@@ -90,3 +90,5 @@ yomimi can also send your changes to [Kitsu](./kitsu).
 ## Backups
 
 **Settings → Data → Backup** exports your library, progress, history, playlists, bookmarks, auto-download rules, source links, reader options and settings to a JSON file, and imports them again. Passwords, API keys and account logins aren't included, so log in again after restoring on another computer. See the [settings reference](./settings#data).
+
+yomimi also saves a backup every day while it's running and keeps the last 7. To restore one, click **Import** and pick a `yomimi-auto-….json` file from the backup folder shown in **Settings → Data**. The date and time in the name are in UTC. You can change how often they're made, how many are kept and where they go, or turn them off.

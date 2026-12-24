@@ -235,6 +235,9 @@ When it's running, the card lists the addresses to open on the other device, and
 | Option | Default | Description |
 | --- | --- | --- |
 | Backup | | **Export** saves your library, progress, history, playlists, bookmarks, auto-download rules, source links, reader options and settings as JSON. **Import** loads such a file. Passwords, API keys and account logins are not included. |
+| Automatic backups | On | Saves the same file as **Export** while yomimi is running: every 12 hours, day, 3 days or week. |
+| Backups to keep | 7 | 3, 7, 14 or 30. Older automatic backups are deleted. |
+| Backup folder | `backups` in the data folder | Where automatic backups go. **Back up now** makes one straight away. Pick a synced folder or another drive to be safe if this one fails. |
 | Page cache | 2 GB | Manga pages kept on disk for faster re-reading: 512 MB, 1, 2, 4 or 8 GB. **Clear** empties it. |
 
 ### Storage

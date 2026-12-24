@@ -80,6 +80,7 @@ fn sensitive_commands_stay_on_the_computer() {
     for name in [
         "install_update", "install_extension_url", "uninstall_extension", "debrid_set_key", "jimaku_set_key",
         "anilist_set_token", "kitsu_login", "set_post_download_command", "remote_set_password", "remote_sign_out_all", "open_logs_folder",
+        "backup_now", "open_backups_folder",
     ] {
         assert!(dispatch.contains(&format!("\"{name}\" => Err(HOST_ONLY.into())")), "{name} can be called remotely");
     }
