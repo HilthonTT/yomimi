@@ -133,6 +133,40 @@ pub struct Bookmark {
     pub added_at: i64,
 }
 
+/// A source and how many titles are matched or bookmarked on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceUsage {
+    pub source_id: String,
+    pub source_name: String,
+    pub titles: i64,
+}
+
+/// A title on one source: a library title matched to it, or a bookmark when there's no `media_id`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceTitle {
+    pub media_id: Option<i64>,
+    pub entry: SourceEntry,
+    /// The last chapter read, or for a bookmark the newest one seen.
+    pub chapter: Option<f64>,
+}
+
+/// What another source has for a title, closest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TitleMatch {
+    pub entries: Vec<SourceEntry>,
+    /// The first entry has the same name, or was picked for this title before.
+    pub sure: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceMove {
+    pub media_id: Option<i64>,
+    pub entry_id: String,
+    pub to: SourceEntry,
+    /// The newest chapter on the new source, when it's known.
+    pub latest: Option<f64>,
+}
+
 /// What the person wrote about a title.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Note {

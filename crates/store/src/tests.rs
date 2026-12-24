@@ -587,6 +587,38 @@ async fn notes_are_saved_deleted_and_not_overwritten_by_older_backups() {
 }
 
 #[tokio::test]
+async fn moves_titles_between_sources() {
+    use yomimi_core::{SourceEntry, SourceMove};
+    let s = Store::in_memory().await.unwrap();
+    let entry = |id: &str| SourceEntry { id: id.into(), title: id.to_uppercase(), cover: None };
+    let link = |media_id, source: &str, id: &str| SourceLink { media_id, source_id: source.into(), entry_id: id.into(), entry_title: id.to_uppercase() };
+    s.set_progress(&manga(1, None), 7.0, None).await.unwrap();
+    s.set_source_link(&link(1, "old", "a")).await.unwrap();
+    s.set_source_link(&link(1, "new", "wrong")).await.unwrap();
+    s.set_source_link(&link(2, "old", "b")).await.unwrap();
+    s.add_bookmark("old", &SourceEntry { cover: Some("c.jpg".into()), ..entry("m") }, Some(10.0)).await.unwrap();
+    s.add_bookmark("old", &entry("n"), Some(5.0)).await.unwrap();
+    s.add_bookmark("new", &entry("n2"), Some(3.0)).await.unwrap();
+    assert_eq!(s.source_usage().await.unwrap(), [("old".to_string(), 4), ("new".to_string(), 2)]);
+    let titles = s.titles_on_source("old").await.unwrap();
+    assert_eq!(titles.iter().map(|t| (t.media_id, t.chapter)).collect::<Vec<_>>(), [(Some(1), Some(7.0)), (Some(2), None), (None, Some(10.0)), (None, Some(5.0))]);
+
+    let go = |media_id, from: &str, to: &str, latest| SourceMove { media_id, entry_id: from.into(), to: entry(to), latest };
+    let moves = [go(Some(1), "a", "a2", None), go(None, "m", "m2", Some(12.0)), go(None, "n", "n2", None), go(None, "gone", "x", None)];
+    assert!(s.move_titles("old", "old", &moves).await.is_err());
+    assert_eq!(s.move_titles("old", "new", &moves).await.unwrap(), 3);
+
+    assert_eq!(s.source_links(1).await.unwrap(), [link(1, "new", "a2")]);
+    assert_eq!(s.source_links(2).await.unwrap(), [link(2, "old", "b")], "titles that weren't picked stay");
+    assert_eq!(s.entry(1).await.unwrap().unwrap().progress, 7.0);
+    let b = s.bookmarks().await.unwrap();
+    assert_eq!(b.len(), 2);
+    assert_eq!((b[0].entry.id.as_str(), b[0].seen, b[0].latest, b[0].entry.cover.as_deref()), ("m2", Some(10.0), Some(12.0), Some("c.jpg")));
+    assert_eq!((b[1].entry.id.as_str(), b[1].seen, b[1].latest), ("n2", Some(5.0), Some(5.0)), "merged with the bookmark already there");
+    assert!(b.iter().all(|b| b.source_id == "new"));
+}
+
+#[tokio::test]
 async fn damaged_or_newer_backups_change_nothing() {
     let s = Store::in_memory().await.unwrap();
     let settings = Settings { language: "fr".into(), ..Default::default() };

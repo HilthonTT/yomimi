@@ -59,6 +59,17 @@ Une fois installée, une extension apparaît dans le menu **Source** des pages d
 
 La première fois que vous ouvrez un manga avec une source, yomimi y cherche le titre et peut vous demander **Laquelle de ces séries est la bonne ?** Votre choix est mémorisé. Utilisez **Changer de correspondance** pour choisir un autre résultat.
 
+## Déplacer des titres vers une autre source {#moving-titles}
+
+Quand un site ferme ou qu'une extension ne marche plus, **Paramètres → Extensions → Déplacer des titres vers une autre source** bascule vos manga en une fois :
+
+1. Choisissez la source de départ. Elle peut être déjà désactivée ou désinstallée. Le nombre indique combien de titres de la bibliothèque et de [favoris](./downloads#bookmarks) y sont associés.
+2. Choisissez la source d'arrivée et cliquez sur **Chercher les correspondances**. yomimi y cherche chaque titre.
+3. Vérifiez la liste. Les titres portant exactement le même nom sont cochés ; pour les autres, choisissez la bonne série dans le menu. La ligne en dessous indique jusqu'où va la nouvelle source, en rouge si elle est en retard sur vous.
+4. Cliquez sur **Déplacer**. Les titres non cochés restent où ils sont.
+
+Votre progression, votre historique et vos chapitres téléchargés ne changent pas.
+
 ## Ce que peuvent faire les extensions {#what-extensions-can-do}
 
 Le bac à sable limite les extensions :

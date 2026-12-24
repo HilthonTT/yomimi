@@ -127,6 +127,25 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { link } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::manga::link_source(app.state(), link).await)
         }
+        "source_usage" => to_json(crate::commands::moving::source_usage(app.state()).await),
+        "titles_on_source" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String }
+            let A { source_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::moving::titles_on_source(app.state(), source_id).await)
+        }
+        "match_title" => {
+            #[derive(Deserialize)]
+            struct A { source_id: String, title: SourceTitle }
+            let A { source_id, title } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::moving::match_title(app.state(), source_id, title).await)
+        }
+        "move_titles" => {
+            #[derive(Deserialize)]
+            struct A { from: String, to: String, moves: Vec<SourceMove> }
+            let A { from, to, moves } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::moving::move_titles(app.state(), from, to, moves).await)
+        }
         "open_chapter" => {
             #[derive(Deserialize)]
             struct A { media_id: Option<i64>, source_id: String, chapter_id: String, chapter: f64 }

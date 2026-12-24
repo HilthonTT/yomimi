@@ -131,6 +131,7 @@ pub(super) fn ExtensionsSection() -> impl IntoView {
                 }
             }}
         </Card>
+        <super::moving::MoveCard installed=installed/>
     }
 }
 

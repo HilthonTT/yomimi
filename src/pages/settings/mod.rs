@@ -20,6 +20,7 @@ mod reader;
 mod downloads;
 mod appearance;
 mod extensions;
+mod moving;
 mod data;
 mod shortcuts;
 mod about;

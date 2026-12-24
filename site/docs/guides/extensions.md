@@ -59,6 +59,17 @@ Once an extension is installed, it appears in the **Source** menu on details pag
 
 The first time you open a manga with a source, yomimi searches it by title and may ask **Which of these is the right series?** Your choice is remembered. Use **Change match** to pick a different result.
 
+## Moving titles to another source {#moving-titles}
+
+When a site closes or an extension stops working, **Settings → Extensions → Move titles to another source** switches your manga over together:
+
+1. Choose the source to move from. It can be one you've already turned off or uninstalled. The number is how many library titles and [bookmarks](./downloads#bookmarks) are matched to it.
+2. Choose the source to move to and click **Find matches**. yomimi searches it for each title.
+3. Check the list. Titles with exactly the same name are ticked; for the others, pick the right series from the menu. The line underneath shows how far the new source goes, in red when that's behind where you are.
+4. Click **Move**. Titles you leave unticked stay where they are.
+
+Your progress, history and downloaded chapters don't change.
+
 ## What extensions can do
 
 The sandbox keeps extensions limited:

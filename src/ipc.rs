@@ -272,6 +272,22 @@ pub async fn reader_prefs(media_id: Option<i64>) -> Result<ReaderPrefs, String> 
     call("reader_prefs", &json!({ "media_id": media_id })).await
 }
 
+pub async fn source_usage() -> Result<Vec<SourceUsage>, String> {
+    call0("source_usage").await
+}
+
+pub async fn titles_on_source(source_id: &str) -> Result<Vec<SourceTitle>, String> {
+    call("titles_on_source", &json!({ "source_id": source_id })).await
+}
+
+pub async fn match_title(source_id: &str, title: &SourceTitle) -> Result<TitleMatch, String> {
+    call("match_title", &json!({ "source_id": source_id, "title": title })).await
+}
+
+pub async fn move_titles(from: &str, to: &str, moves: &[SourceMove]) -> Result<usize, String> {
+    call("move_titles", &json!({ "from": from, "to": to, "moves": moves })).await
+}
+
 pub async fn custom_covers() -> Result<Vec<(i64, String)>, String> {
     call0("custom_covers").await
 }
