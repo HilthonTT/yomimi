@@ -72,7 +72,17 @@ Les changements s'appliquent immédiatement et valent pour tous les livres. **No
 
 ## Plein écran {#fullscreen}
 
-Cliquez sur le bouton plein écran ou appuyez sur <kbd>F</kbd>. <kbd>Esc</kbd> ferme le sommaire ou le menu du texte s'il est ouvert, et sinon revient en arrière.
+Cliquez sur le bouton plein écran ou appuyez sur <kbd>F</kbd>. <kbd>Esc</kbd> ferme le sommaire ou le menu du texte s'il est ouvert, puis arrête la [lecture à voix haute](#reading-aloud), et sinon revient en arrière.
+
+## Lecture à voix haute {#reading-aloud}
+
+Cliquez sur le bouton haut-parleur dans la barre d'outils ou appuyez sur <kbd>R</kbd> pour que le livre vous soit lu, à partir du haut de l'écran. La phrase lue est surlignée, la page la suit et le chapitre suivant commence tout seul. Si vous faites défiler ailleurs, la page reste où vous l'avez mise.
+
+La barre du bas met en pause, avance ou recule d'un paragraphe, et change la vitesse et la voix. <kbd>R</kbd> met en pause et reprend, et <kbd>Esc</kbd> arrête. La voix choisie est retenue pour chaque langue sur cet appareil.
+
+yomimi utilise les voix fournies par votre système ou votre navigateur, et en choisit une dans la langue du livre qui fonctionne sur votre appareil. Les voix marquées **(en ligne)** envoient le texte à l'entreprise qui les fournit. Pour avoir plus de voix, ou une voix dans une autre langue, ajoutez-les dans les paramètres de synthèse vocale de votre système.
+
+Sous Linux, les voix dépendent de la façon dont votre distribution compile WebKitGTK, et il peut n'y en avoir aucune. Dans ce cas, ouvrez yomimi dans un navigateur avec l'[accès à distance](./remote).
 
 ## Progression {#progress}
 

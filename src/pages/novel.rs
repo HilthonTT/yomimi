@@ -3,13 +3,16 @@ use std::time::Duration;
 use leptos::html;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::Closure;
 use yomimi_core::{BookInfo, NovelPrefs, NovelTheme};
 
 use crate::app::{AppSettings, ReaderCtx, ReaderState};
 use crate::components::icons::Icon;
+use crate::components::toasts::toasts;
 use crate::components::ui::{ErrorBox, Spinner};
 use crate::i18n::{t, tf};
 use crate::ipc;
+use crate::pages::read_aloud::{self, Aloud, AloudBar};
 use crate::pages::settings::update_settings;
 use crate::util::fmt_num;
 
@@ -27,6 +30,8 @@ const STYLE: &str = r#"
 .novel-body rt { font-size: 0.55em; }
 .novel-body .novel-link { color: var(--novel-link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .novel-body pre { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 0.85em; }
+.novel-body .novel-speaking { background: rgba(110,140,255,0.28); }
+::highlight(yomimi-speech) { background-color: rgba(110,140,255,0.28); }
 "#;
 
 pub fn is_book(s: &ReaderState) -> bool {
@@ -173,6 +178,69 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
         );
     };
 
+    let toast = toasts();
+    let aloud = RwSignal::new(Aloud::Off);
+    // Set when the voice reaches the end of a chapter.
+    let chapter_read = RwSignal::new(0u32);
+    let lang = StoredValue::new(book.language.clone().unwrap_or_default());
+    // Browsers only start loading their voices when asked for them.
+    read_aloud::has_voices();
+    let on_speech = StoredValue::new_local(Closure::<dyn Fn(String)>::new(move |event: String| match event.as_str() {
+        "end" => chapter_read.update(|n| *n += 1),
+        "paused" => aloud.set(Aloud::Paused),
+        _ => {
+            read_aloud::stop();
+            aloud.set(Aloud::Off);
+            toast.error(t("novel.aloud_failed"));
+        }
+    }));
+    let speak_from_here = move || {
+        if let Some(el) = scroller.get_untracked() {
+            let rate = prefs.with_untracked(|p| p.speech_rate);
+            on_speech.with_value(|cb| read_aloud::start(&el, &lang.get_value(), rate, cb));
+        }
+    };
+    // After a jump, the voice goes on from the new place.
+    let follow_jump = move || match aloud.get_untracked() {
+        Aloud::Playing => speak_from_here(),
+        Aloud::Paused => read_aloud::stop(),
+        Aloud::Off => {}
+    };
+    let stop_aloud = move || {
+        read_aloud::stop();
+        aloud.set(Aloud::Off);
+    };
+    let toggle_aloud = move || match aloud.get_untracked() {
+        Aloud::Playing => {
+            read_aloud::pause();
+            aloud.set(Aloud::Paused);
+        }
+        Aloud::Paused => {
+            aloud.set(Aloud::Playing);
+            if !read_aloud::resume() {
+                speak_from_here();
+            }
+        }
+        Aloud::Off if read_aloud::has_voices() => {
+            aloud.set(Aloud::Playing);
+            speak_from_here();
+        }
+        Aloud::Off => leptos::task::spawn_local(async move {
+            let found = read_aloud::wait_voices().await;
+            // The book may have been closed, or the button clicked again.
+            if aloud.try_get_untracked() != Some(Aloud::Off) {
+                return;
+            }
+            if found {
+                aloud.set(Aloud::Playing);
+                speak_from_here();
+            } else {
+                toast.error(t("novel.aloud_missing"));
+            }
+        }),
+    };
+    on_cleanup(read_aloud::stop);
+
     let go_to = move |ch: usize, how: Restore| {
         if ch >= total {
             return;
@@ -181,11 +249,29 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
         if ch == chapter.get_untracked() {
             apply_restore(scroller, how);
             locate();
+            follow_jump();
         } else {
+            read_aloud::stop();
             offset.set(0.0);
             chapter.set(ch);
         }
     };
+
+    Effect::new(move |_| {
+        if chapter_read.get() == 0 {
+            return;
+        }
+        let ch = chapter.get_untracked();
+        if ch + 1 < total {
+            go_to(ch + 1, Restore::Top);
+            return;
+        }
+        stop_aloud();
+        if !finished.get_value() {
+            finished.set_value(true);
+            report(ch, true);
+        }
+    });
 
     Effect::new(move |_| {
         if let Some(Ok(_)) = html.get() {
@@ -193,6 +279,7 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
             request_animation_frame(move || {
                 apply_restore(scroller, how);
                 locate();
+                follow_jump();
             });
             restore.set_value(Restore::Top);
             report(chapter.get_untracked(), false);
@@ -304,6 +391,8 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
             "t" | "T" | "c" | "C" => { panel.update(|v| *v = !*v); true }
             "f" | "F" => { toggle_fullscreen(); true }
             "Escape" if panel.get_untracked() || menu.get_untracked() => { panel.set(false); menu.set(false); true }
+            "r" | "R" => { toggle_aloud(); true }
+            "Escape" if aloud.get_untracked() != Aloud::Off => { stop_aloud(); true }
             "Escape" => { let _ = window().history().map(|h| h.back()); true }
             _ => false,
         };
@@ -366,6 +455,16 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
                     <p class="truncate text-sm font-medium">{series_label}</p>
                     <p class="truncate text-xs" style=muted_style>{move || if same_title { current_toc() } else { format!("{title_label} · {}", current_toc()) }}</p>
                 </div>
+                <button
+                    class=BTN
+                    style=button_style
+                    title=t("novel.aloud")
+                    aria-label=t("novel.aloud")
+                    aria-pressed=move || (aloud.get() != Aloud::Off).to_string()
+                    on:click=move |_| if aloud.get_untracked() == Aloud::Off { toggle_aloud() } else { stop_aloud() }
+                >
+                    <Icon name="volume" class="h-4 w-4"/>
+                </button>
                 <button class=BTN style=button_style title=t("novel.contents") aria-label=t("novel.contents") aria-expanded=move || panel.get().to_string() on:click=move |_| { menu.set(false); panel.update(|v| *v = !*v) }>
                     <Icon name="list" class="h-4 w-4"/>
                 </button>
@@ -450,6 +549,19 @@ fn NovelView(state: ReaderState, book: BookInfo) -> impl IntoView {
                     </div>
                 </div>
             </div>
+
+            <Show when=move || aloud.get() != Aloud::Off>
+                <AloudBar
+                    state=aloud
+                    lang=lang.get_value()
+                    rate=Signal::derive(move || prefs.get().speech_rate)
+                    on_rate=Callback::new(move |r| save(Box::new(move |p| p.speech_rate = r)))
+                    on_toggle=Callback::new(move |()| toggle_aloud())
+                    on_stop=Callback::new(move |()| stop_aloud())
+                    chrome=Signal::derive(chrome_style)
+                    button=Signal::derive(button_style)
+                />
+            </Show>
 
             <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1" style=move || format!("background:{};", colors().rule)>
                 <div class="h-full bg-accent transition-[width] duration-150" style=move || format!("width:{:.2}%;", progress())></div>

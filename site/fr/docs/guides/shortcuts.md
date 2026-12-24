@@ -53,7 +53,8 @@ Le menu des réglages de la liseuse contient la même liste sous **Raccourcis**.
 | <kbd>[</kbd> / <kbd>]</kbd> | Chapitre précédent ou suivant |
 | <kbd>T</kbd> ou <kbd>C</kbd> | Ouvrir ou fermer le sommaire |
 | <kbd>F</kbd> | Plein écran |
-| <kbd>Esc</kbd> | Fermer le sommaire ou le menu du texte, ou revenir en arrière |
+| <kbd>R</kbd> | Lire à voix haute, mettre en pause ou reprendre |
+| <kbd>Esc</kbd> | Fermer le sommaire ou le menu du texte, arrêter la lecture à voix haute, ou revenir en arrière |
 
 ## Lecteur {#player}
 

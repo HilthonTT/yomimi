@@ -164,8 +164,10 @@ pub fn LockWatch() -> impl IntoView {
     });
 }
 
+/// Whether a video plays or a book is read aloud, which takes no input.
 fn watching() -> bool {
-    document()
+    let aloud = document().query_selector("[data-reading-aloud]").ok().flatten().is_some();
+    aloud || document()
         .query_selector("video")
         .ok()
         .flatten()

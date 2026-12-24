@@ -67,7 +67,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Lower the page brightness, or show pages in sepia, grey or inverted colors for reading at night.
   - A list of new chapters for the manga you're reading and your bookmarks, with notifications.
   - Select chapters to mark them read or unread, or to download them together. A Continue button picks up where you stopped.
-- **Novels:** EPUB books and light novels from your folders open in a reader made for text, with a table of contents, adjustable size, spacing and width, serif or sans fonts, and dark, black, sepia and light themes. Your position is saved down to the paragraph.
+- **Novels:** EPUB books and light novels from your folders open in a reader made for text, with a table of contents, adjustable size, spacing and width, serif or sans fonts, and dark, black, sepia and light themes. Books can be read aloud with your system's voices. Your position is saved down to the paragraph.
 - **Manga downloader**
   - Paste a MangaDex link or a link to any site your extensions support, or search any manga source, then pick chapters with ranges like `1-10`, `1,3,5-8` or `100-`.
   - Save as CBZ (with ComicInfo.xml), fixed-layout EPUB 3, PDF or a folder of images, right-to-left or left-to-right.

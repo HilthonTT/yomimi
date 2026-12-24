@@ -236,7 +236,7 @@ Application de bureau uniquement. Choisissez un mot de passe d'au moins 4 caract
 
 | Option | Par défaut | Description |
 | --- | --- | --- |
-| Verrouiller après | 15 min | Jamais, ou 1, 5, 15, 30 ou 60 minutes sans souris ni clavier. La lecture d'une vidéo compte comme une activité. |
+| Verrouiller après | 15 min | Jamais, ou 1, 5, 15, 30 ou 60 minutes sans souris ni clavier. La lecture d'une vidéo ou d'un roman à voix haute compte comme une activité. |
 
 Le verrouillage empêche les autres utilisateurs de votre ordinateur d'ouvrir l'application. Il ne chiffre ni votre bibliothèque ni vos téléchargements, qui restent accessibles depuis le gestionnaire de fichiers. Les téléchargements, la recherche de nouveaux épisodes et leurs notifications continuent pendant le verrouillage, et l'[accès à distance](./remote) garde son propre mot de passe.
 

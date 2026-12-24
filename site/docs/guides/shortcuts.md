@@ -53,7 +53,8 @@ The reader's settings menu has the same list under **Shortcuts**.
 | <kbd>[</kbd> / <kbd>]</kbd> | Previous or next chapter |
 | <kbd>T</kbd> or <kbd>C</kbd> | Open or close the contents |
 | <kbd>F</kbd> | Fullscreen |
-| <kbd>Esc</kbd> | Close the contents or the text menu, or go back |
+| <kbd>R</kbd> | Read aloud, pause or resume |
+| <kbd>Esc</kbd> | Close the contents or the text menu, stop reading aloud, or go back |
 
 ## Player {#player}
 

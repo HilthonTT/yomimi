@@ -477,11 +477,13 @@ pub struct NovelPrefs {
     pub width: u32,
     pub theme: NovelTheme,
     pub serif: bool,
+    /// How fast books are read aloud. 1 is the voice's own speed.
+    pub speech_rate: f64,
 }
 
 impl Default for NovelPrefs {
     fn default() -> Self {
-        Self { font_size: 19, line_height: 1.7, width: 720, theme: NovelTheme::Dark, serif: true }
+        Self { font_size: 19, line_height: 1.7, width: 720, theme: NovelTheme::Dark, serif: true, speech_rate: 1.0 }
     }
 }
 

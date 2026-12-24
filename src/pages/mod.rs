@@ -10,6 +10,7 @@ pub mod local;
 pub mod novel;
 pub mod player;
 pub mod playlists;
+pub mod read_aloud;
 pub mod reader;
 pub mod schedule;
 pub mod settings;

@@ -72,7 +72,17 @@ Changes apply straight away and are kept for every book. **Black** uses a pure b
 
 ## Fullscreen
 
-Click the fullscreen button or press <kbd>F</kbd>. <kbd>Esc</kbd> closes the contents panel or the text menu if one is open, and otherwise goes back.
+Click the fullscreen button or press <kbd>F</kbd>. <kbd>Esc</kbd> closes the contents panel or the text menu if one is open, then stops [reading aloud](#reading-aloud), and otherwise goes back.
+
+## Reading aloud {#reading-aloud}
+
+Click the speaker button in the toolbar or press <kbd>R</kbd> to have the book read to you, starting from the top of the screen. The sentence being read is highlighted, the page follows it, and the next chapter starts on its own. If you scroll away, the page stays where you put it.
+
+The bar at the bottom pauses, moves by a paragraph, and changes the speed and the voice. <kbd>R</kbd> pauses and resumes, and <kbd>Esc</kbd> stops. The voice you pick is remembered for each language on that device.
+
+yomimi uses the voices your system or browser provides, and picks one in the book's language that runs on your device. Voices marked **(online)** send the text to the company that makes them. To get more voices, or one for another language, add them in your system's text-to-speech settings.
+
+On Linux, voices depend on how your distribution builds WebKitGTK, and there may be none. In that case, open yomimi in a browser through [remote access](./remote).
 
 ## Progress
 

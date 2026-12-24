@@ -236,7 +236,7 @@ Desktop app only. Set a password of at least 4 characters and yomimi asks for it
 
 | Option | Default | Description |
 | --- | --- | --- |
-| Lock after | 15 min | Never, or 1, 5, 15, 30 or 60 minutes without mouse or keyboard input. Playing a video counts as activity. |
+| Lock after | 15 min | Never, or 1, 5, 15, 30 or 60 minutes without mouse or keyboard input. Playing a video or having a novel read aloud counts as activity. |
 
 The lock keeps other people who use your computer out of the app. It doesn't encrypt your library or downloads, which can still be opened from the file manager. Downloads, new-episode checks and their notifications carry on while it's locked, and [remote access](./remote) keeps using its own password.
 
