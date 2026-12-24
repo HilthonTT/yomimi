@@ -39,6 +39,7 @@ const PLAYER: &[(&str, &[&str])] = &[
     ("screenshot", &["c"]),
     ("pip", &["p"]),
     ("sleep_timer", &["t"]),
+    ("upscaling", &["u"]),
 ];
 
 const READER: &[(&str, &[&str])] = &[

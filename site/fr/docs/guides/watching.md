@@ -104,6 +104,16 @@ Votre position est enregistrée toutes les quelques secondes, et l'épisode repr
 - Le bouton appareil photo, ou <kbd>C</kbd>, enregistre l'image en cours au format PNG dans le dossier **Screenshots** de votre dossier de téléchargement.
 - Le bouton image dans l'image, ou <kbd>P</kbd>, continue la lecture dans une petite fenêtre au-dessus des autres applications. Il n'apparaît que si votre système le permet.
 
+### Amélioration de l'image {#upscaling}
+
+Le bouton aux étincelles, ou <kbd>U</kbd>, affine les traits et agrandit la vidéo à la taille de votre écran avec [Anime4K](https://github.com/bloc97/Anime4K), des shaders conçus pour les animes. C'est surtout utile pour les épisodes en 480p et 720p sur un écran plus grand. Quand la vidéo est déjà à peu près aussi grande que le lecteur, les traits sont seulement affinés.
+
+- **Légère**, **Moyenne** et **Forte** utilisent des réseaux de neurones de plus en plus grands. Si la vidéo saccade, choisissez plus léger.
+- Le calcul se fait sur votre carte graphique, qui consomme donc davantage. Il s'arrête quand la vidéo est en pause.
+- Le choix est gardé sur cet appareil pour les épisodes suivants. Si la carte graphique ne peut pas l'exécuter, yomimi le signale et lit la vidéo normalement.
+- L'image dans l'image, les captures d'écran et les lecteurs externes montrent la vidéo d'origine.
+- Les couleurs peuvent paraître un peu plus saturées dans les vidéos en définition standard.
+
 ### Manette {#gamepad}
 
 Une manette connectée contrôle le lecteur : **A** ou **Start** lit et met en pause, **B** revient en arrière, **X** change de sous-titres, **Y** passe en plein écran ou en sort, les gâchettes hautes avancent ou reculent de 30 secondes, la croix directionnelle avance ou recule de 5 secondes et règle le volume, et la gâchette droite lance l'épisode suivant.

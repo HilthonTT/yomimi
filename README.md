@@ -57,6 +57,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
   - A second subtitle track at the top of the video, to read along in two languages.
+  - Upscaling with Anime4K, for sharper lines on a large screen.
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
   - Filler and recap episodes are marked, and Next episode can skip filler.
   - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).
@@ -100,6 +101,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 | <kbd>Z</kbd> <kbd>X</kbd>       | Subtitles earlier / later | <kbd>Esc</kbd>                              | Reset zoom, close panels or back |
 | <kbd>C</kbd>                    | Screenshot      |                                                       |                                  |
 | <kbd>P</kbd>                    | Picture-in-picture |                                                    |                                  |
+| <kbd>U</kbd>                    | Upscaling          |                                                    |                                  |
 
 A gamepad works in the player too: <kbd>A</kbd> or <kbd>Start</kbd> plays and pauses, the D-pad seeks 5 s and changes the volume, the bumpers seek 30 s, <kbd>X</kbd> cycles subtitles, <kbd>Y</kbd> toggles fullscreen, <kbd>RT</kbd> plays the next episode and <kbd>B</kbd> goes back.
 

@@ -43,12 +43,14 @@ mod format;
 mod menu;
 mod second;
 mod sleep;
+mod upscale;
 
 use external::ExternalView;
 use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content, track_label};
 use menu::{DelayRow, MenuItem};
 use second::{SecondSubs, TrackKey, TrackPair};
 use sleep::{Sleep, SleepTimer, Slept, same_choice, sleep_choices, sleep_label};
+use upscale::{Upscaling, run_upscaling, save_upscaling, saved_upscaling};
 
 #[component]
 pub fn Player() -> impl IntoView {
@@ -273,6 +275,13 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             subs_set_offset(&r, offset.get_untracked() - d);
         }
         flash(tf("player.sub_delay_n", &[&fmt_delay(d)]));
+    };
+    let upscaling = RwSignal::new(saved_upscaling());
+    run_upscaling(video, upscaling);
+    let set_upscaling = move |u: Upscaling| {
+        save_upscaling(u);
+        upscaling.set(u);
+        flash(tf("player.upscaling_n", &[u.label()]));
     };
     let set_sleep = move |choice: Option<Sleep>| {
         let choice = match choice {
@@ -680,6 +689,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 Some("screenshot") => { screenshot(); true }
                 Some("pip") if pip => { toggle_pip(); true }
                 Some("sleep_timer") => { cycle_sleep(); true }
+                Some("upscaling") => { set_upscaling(upscaling.get_untracked().next()); true }
                 _ => false,
             };
             if handled {
@@ -1008,6 +1018,26 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                         let label = if s == 1.0 { format!("{} ({})", fmt_speed(s), t("player.normal")) } else { fmt_speed(s) };
                                         view! { <MenuItem label=label active=Signal::derive(move || (speed.get() - s).abs() < 0.01) on_click=Callback::new(move |_| { menu.set(None); set_speed(s); })/> }
                                     }).collect_view()}
+                                </div>
+                            </Show>
+                        </div>
+
+                        <div class="relative">
+                            <button
+                                class=move || if upscaling.get() == Upscaling::Off { "grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" } else { "grid h-10 w-10 place-items-center rounded-full bg-white/10 text-accent-fg hover:bg-white/15" }
+                                title=move || app_settings.titled(t("player.upscaling"), ShortcutGroup::Player, "upscaling")
+                                aria-label=t("player.upscaling")
+                                on:click=move |_| menu.update(|m| *m = if *m == Some("upscaling") { None } else { Some("upscaling") })
+                            >
+                                <Icon name="sparkles" class="h-5 w-5"/>
+                            </button>
+                            <Show when=move || menu.get() == Some("upscaling")>
+                                <div class="absolute right-0 bottom-12 w-60 rounded-xl bg-[#18191b]/95 p-1.5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
+                                    <p class="px-3 pt-1.5 pb-1 text-xs font-medium text-white/50">{t("player.upscaling")}</p>
+                                    {Upscaling::ALL.into_iter().map(|u| view! {
+                                        <MenuItem label=u.label().to_string() active=Signal::derive(move || upscaling.get() == u) on_click=Callback::new(move |_| { menu.set(None); set_upscaling(u); })/>
+                                    }).collect_view()}
+                                    <p class="px-3 pt-1 pb-1.5 text-xs text-white/50">{t("player.upscaling_hint")}</p>
                                 </div>
                             </Show>
                         </div>

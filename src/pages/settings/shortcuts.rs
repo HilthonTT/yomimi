@@ -18,6 +18,7 @@ pub(super) fn shortcut_label(action: &str) -> &'static str {
         "screenshot" => "shortcut.screenshot",
         "pip" => "shortcut.pip",
         "sleep_timer" => "shortcut.sleep_timer",
+        "upscaling" => "shortcut.upscaling",
         "left" => "shortcut.left",
         "right" => "shortcut.right",
         "next_page" => "shortcut.next_page",

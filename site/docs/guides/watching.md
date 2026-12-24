@@ -104,6 +104,16 @@ Your position is saved every few seconds, and the episode resumes there next tim
 - The camera button, or <kbd>C</kbd>, saves the current frame as a PNG in the **Screenshots** folder inside your downloads folder.
 - The picture-in-picture button, or <kbd>P</kbd>, keeps the video playing in a small window on top of other apps. It only shows when your system supports it.
 
+### Upscaling {#upscaling}
+
+The sparkles button, or <kbd>U</kbd>, sharpens lines and enlarges the video to your screen with [Anime4K](https://github.com/bloc97/Anime4K), a set of shaders made for anime. It helps most with 480p and 720p episodes on a larger screen. When the video is already about as large as the player, it only sharpens.
+
+- **Light**, **Medium** and **Strong** use larger and larger neural networks. If the video stutters, pick a lighter one.
+- It runs on your graphics card, so it uses more power. It does nothing while the video is paused.
+- The choice is kept on this device for the next episodes. If the graphics card can't run it, yomimi says so and plays the video as usual.
+- Picture-in-picture, screenshots and external players show the original video.
+- Colors can look slightly more saturated in standard-definition videos.
+
 ### Gamepad
 
 A connected gamepad controls the player: **A** or **Start** plays and pauses, **B** goes back, **X** cycles subtitles, **Y** toggles fullscreen, the shoulder buttons seek 30 seconds, the d-pad seeks 5 seconds and changes the volume, and the right trigger starts the next episode.
