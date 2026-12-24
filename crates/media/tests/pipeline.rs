@@ -167,6 +167,19 @@ async fn copy_and_transcode_pipeline() {
     let mp4 = fetch_bytes(&format!("{}?t={k}", s.play_url), 4096).await;
     assert_eq!(&mp4[4..8], b"ftyp", "not an MP4 stream");
 
+    // People in a watch party share a session. Only the viewer's own stream is replaced.
+    let video = hub.play(&s.id, Some("host"), 0.0, 0).await.unwrap();
+    let guest = hub.play(&s.id, Some("guest"), 0.0, 0).await.unwrap();
+    let replaced = hub.play(&s.id, Some("guest"), 0.0, 0).await.unwrap();
+    let size = async |stream: std::pin::Pin<Box<dyn futures::Stream<Item = std::io::Result<bytes::Bytes>> + Send>>| {
+        use futures::StreamExt;
+        stream.fold(0, async |n, chunk| n + chunk.unwrap().len()).await
+    };
+    let whole = size(Box::pin(video)).await;
+    assert!(whole > 10_000, "the host's stream was cut off at {whole} bytes");
+    assert!(size(Box::pin(guest)).await < whole);
+    assert_eq!(size(Box::pin(replaced)).await, whole);
+
     // 10-bit HEVC → transcoded to H.264.
     let hevc = make_video(&dir, &["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error"], "hevc.mkv");
     let s2 = hub.open(Input::File(hevc), "hevc".into(), None, None, None).await.unwrap();

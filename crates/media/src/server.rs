@@ -116,6 +116,8 @@ async fn raw(State(hub): State<Arc<MediaHub>>, Path((id, file)): Path<(usize, us
 
 #[derive(Deserialize)]
 struct PlayQuery {
+    /// Who is watching, so people sharing a session don't stop each other's stream.
+    client: Option<String>,
     #[serde(default)]
     t: f64,
     #[serde(default)]
@@ -123,7 +125,7 @@ struct PlayQuery {
 }
 
 async fn play(State(hub): State<Arc<MediaHub>>, Path(id): Path<String>, Query(q): Query<PlayQuery>) -> Res {
-    let stream = hub.play(&id, q.t, q.audio).await?;
+    let stream = hub.play(&id, q.client.as_deref(), q.t, q.audio).await?;
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "video/mp4")
         .header(header::CACHE_CONTROL, "no-store")

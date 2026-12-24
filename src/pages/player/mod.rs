@@ -204,7 +204,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     subs_set_offset(&r, start - sub_delay.get_untracked());
                 }
                 if let Some(v) = video.get_untracked() {
-                    v.set_src(&format!("{play_url}?t={start:.3}&audio={}", audio.get_untracked()));
+                    v.set_src(&format!("{play_url}?t={start:.3}&audio={}&client={}", audio.get_untracked(), client_id()));
                     let _ = v.play();
                 }
             });

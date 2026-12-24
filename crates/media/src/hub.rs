@@ -57,7 +57,8 @@ pub struct PlaySession {
     pub input: Input,
     pub subs: Arc<SubtitleStore>,
     cancel_subs: Arc<AtomicBool>,
-    current: Mutex<Option<CancellationToken>>,
+    /// The running stream of each viewer. Guests of a watch party share the session.
+    streams: Mutex<HashMap<String, CancellationToken>>,
 }
 
 pub struct MediaHub {
@@ -174,7 +175,7 @@ impl MediaHub {
             input,
             subs,
             cancel_subs,
-            current: Mutex::new(None),
+            streams: Default::default(),
         });
         self.sessions.write().unwrap().insert(id, session);
         Ok(info)
@@ -224,7 +225,7 @@ impl MediaHub {
     pub fn close(&self, id: &str) {
         if let Some(s) = self.sessions.write().unwrap().remove(id) {
             s.cancel_subs.store(true, Ordering::Relaxed);
-            if let Some(t) = s.current.lock().unwrap().take() {
+            for (_, t) in s.streams.lock().unwrap().drain() {
                 t.cancel();
             }
         }
@@ -247,18 +248,27 @@ impl MediaHub {
         Ok(transcode::keyframe_before(&self.tools.ffprobe, &url, &headers, t).await)
     }
 
-    /// Spawns ffmpeg for `t` and returns its fMP4 output. Any previous stream of the
-    /// same session is cancelled, which kills its ffmpeg.
+    /// Spawns ffmpeg for `t` and returns its fMP4 output. The viewer's previous stream of the
+    /// same session is cancelled, which kills its ffmpeg. Without a viewer, all of them are.
     pub async fn play(
         &self,
         id: &str,
+        viewer: Option<&str>,
         t: f64,
         audio: usize,
     ) -> anyhow::Result<impl Stream<Item = std::io::Result<Bytes>> + Send + 'static> {
         let s = self.session(id)?;
         let token = CancellationToken::new();
-        if let Some(old) = s.current.lock().unwrap().replace(token.clone()) {
-            old.cancel();
+        {
+            let mut streams = s.streams.lock().unwrap();
+            streams.retain(|v, old| {
+                let replaced = viewer.is_none_or(|viewer| viewer == v);
+                if replaced {
+                    old.cancel();
+                }
+                !replaced
+            });
+            streams.insert(viewer.unwrap_or_default().to_string(), token.clone());
         }
         let (url, headers) = self.input_url(&s.input);
         let encoder = s.info.encoder.clone();

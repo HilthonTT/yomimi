@@ -80,7 +80,7 @@ pub struct PlaybackSession {
     pub episode: Option<f64>,
     pub torrent_id: Option<usize>,
     pub probe: ProbeInfo,
-    /// `{base}/play/{id}`; append `?t=SECONDS&audio=N`.
+    /// `{base}/play/{id}`; append `?t=SECONDS&audio=N&client=ID`.
     pub play_url: String,
     /// `{base}/subs/{id}`; returns subtitle tracks and their ASS content.
     pub subs_url: String,

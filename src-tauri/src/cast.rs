@@ -39,7 +39,7 @@ impl Source for HubSource {
     }
 
     async fn video(&self, session: &str, t: f64, audio: usize) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>> {
-        Ok(self.0.play(session, t, audio).await?.boxed())
+        Ok(self.0.play(session, None, t, audio).await?.boxed())
     }
 
     fn subtitles(&self, session: &str, track: u64) -> Option<(Vec<String>, bool)> {
