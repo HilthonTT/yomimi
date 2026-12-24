@@ -5,7 +5,9 @@ use super::*;
 #[wasm_bindgen(module = "/src/js/upscale.js")]
 extern "C" {
     #[wasm_bindgen(js_name = upscaleStart, catch)]
-    async fn upscale_start(video: &web_sys::HtmlVideoElement, files: Vec<String>, on_lost: &JsValue) -> Result<JsValue, JsValue>;
+    async fn upscale_start(video: &web_sys::HtmlVideoElement, files: Vec<String>, on_lost: &JsValue, on_slow: &JsValue) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_name = upscaleTooSlow)]
+    fn upscale_too_slow(error: &JsValue) -> bool;
     #[wasm_bindgen(js_name = upscaleStop)]
     fn upscale_stop(upscaler: &JsValue);
 }
@@ -89,6 +91,7 @@ pub(super) fn save_upscaling(u: Upscaling) {
 pub(super) fn run_upscaling(video: NodeRef<html::Video>, upscaling: RwSignal<Upscaling>) {
     let toast = toasts();
     let failed = t("player.upscaling_failed");
+    let too_slow = t("player.upscaling_slow");
     let running = StoredValue::new_local(None::<JsValue>);
     let started = StoredValue::new(0u32);
     let stop = move || {
@@ -105,21 +108,25 @@ pub(super) fn run_upscaling(video: NodeRef<html::Video>, upscaling: RwSignal<Ups
         if choice == Upscaling::Off {
             return;
         }
-        // The saved choice is left alone, for the next episode.
-        let give_up = move |why: &str| {
+        let give_up = move |why: &str, slow: bool| {
             leptos::logging::warn!("upscaling stopped: {why}");
             if started.try_get_value() == Some(n) {
                 running.set_value(None);
                 upscaling.set(Upscaling::Off);
-                toast.error(failed);
+                // Other problems may be gone by the next episode, so they leave the saved choice alone.
+                if slow {
+                    save_upscaling(Upscaling::Off);
+                }
+                toast.error(if slow { too_slow } else { failed });
             }
         };
-        let on_lost = Closure::once_into_js(move || give_up("the graphics card was reset"));
+        let on_lost = Closure::once_into_js(move || give_up("the graphics card was reset", false));
+        let on_slow = Closure::once_into_js(move || give_up("it can't keep up with the video", true));
         leptos::task::spawn_local(async move {
-            match upscale_start(&v, choice.files(), &on_lost).await {
+            match upscale_start(&v, choice.files(), &on_lost, &on_slow).await {
                 Ok(u) if started.try_get_value() == Some(n) => running.set_value(Some(u)),
                 Ok(u) => upscale_stop(&u),
-                Err(e) => give_up(&format!("{e:?}")),
+                Err(e) => give_up(&format!("{e:?}"), upscale_too_slow(&e)),
             }
         });
     });

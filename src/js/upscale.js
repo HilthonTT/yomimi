@@ -1,6 +1,14 @@
 // Runs Anime4K's shaders on the video with WebGL. The files in public/anime4k are the originals,
 // written for mpv: each is a list of passes, with "//!" lines saying what a pass reads and writes.
 
+// A frame has to be ready within this many milliseconds, or the upscaling isn't worth starting.
+const FRAME_BUDGET = 150;
+// While playing, how often the pace is looked at, and how few frames are needed to judge it.
+const PACE_WINDOW = 3000;
+const PACE_FRAMES = 24;
+
+const TOO_SLOW = "too slow";
+
 const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 
 const VERTEX = `#version 300 es
@@ -110,8 +118,9 @@ function plan(passes, source, output) {
 }
 
 class Upscaler {
-  constructor(video, onLost) {
+  constructor(video, onLost, onSlow) {
     this.video = video;
+    this.onSlow = onSlow;
     this.canvas = document.createElement("canvas");
     // Before the video in the page but drawn over it, and under the subtitles that come after it.
     this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;visibility:hidden";
@@ -216,44 +225,119 @@ class Upscaler {
     }
   }
 
-  draw() {
-    const { video, canvas, gl } = this;
-    if (this.stopped || video.readyState < 2 || !video.videoWidth || !video.clientWidth) return;
+  // Whether there's a picture to work on. Loads it and fits the textures to it when there is.
+  ready() {
+    const { video, gl } = this;
+    if (this.stopped || video.readyState < 2 || !video.videoWidth || !video.clientWidth) return false;
     this.fit();
-    const { steps, slotOf, result } = this.plan;
-    const textureOf = (id) => slotOf.get(id)?.texture ?? this.source;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.source);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, video);
-    for (const { pass, reads, target } of steps) {
-      gl.useProgram(pass.program);
-      reads.forEach((t, i) => {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, textureOf(t.id));
-        gl.uniform2f(pass.sizes[i], t.w, t.h);
-      });
-      gl.bindFramebuffer(gl.FRAMEBUFFER, slotOf.get(target.id).buffer);
-      gl.viewport(0, 0, target.w, target.h);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
+  }
+
+  textureOf(id) {
+    return this.plan.slotOf.get(id)?.texture ?? this.source;
+  }
+
+  step({ pass, reads, target }, w = target.w, h = target.h) {
+    const gl = this.gl;
+    gl.useProgram(pass.program);
+    reads.forEach((t, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, this.textureOf(t.id));
+      gl.uniform2f(pass.sizes[i], t.w, t.h);
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.plan.slotOf.get(target.id).buffer);
+    gl.viewport(0, 0, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // Makes one frame a pass at a time and gives up as soon as it has taken too long. Without a
+  // fast graphics card, a whole frame can take seconds, and nothing else in the app runs meanwhile.
+  async measure() {
+    const gl = this.gl;
+    if (!this.ready()) return;
+    const pixel = new Float32Array(4);
+    // Reading a pixel back waits until the drawing is done.
+    const finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, pixel);
+    let spent = 0;
+    for (const s of this.plan.steps) {
+      // Drivers finish compiling a shader when it's first used, which isn't part of a frame's cost.
+      this.step(s, 1, 1);
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+      if (this.stopped) return;
+      const start = performance.now();
+      this.step(s);
+      finish();
+      spent += performance.now() - start;
+      if (spent > FRAME_BUDGET) throw new Error(TOO_SLOW);
     }
+  }
+
+  draw() {
+    const { canvas, gl } = this;
+    if (!this.ready()) return;
+    for (const s of this.plan.steps) this.step(s);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(this.present);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, textureOf(result));
+    gl.bindTexture(gl.TEXTURE_2D, this.textureOf(this.plan.result));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     canvas.style.visibility = "visible";
+    this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  }
+
+  busy() {
+    const gl = this.gl;
+    if (!this.fence) return false;
+    if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) return true;
+    gl.deleteSync(this.fence);
+    this.fence = null;
+    return false;
+  }
+
+  // Draws the current picture once the graphics card is done with the last one. Pictures that
+  // come meanwhile are skipped, so work never piles up.
+  update() {
+    if (this.stopped) return;
+    if (!this.busy()) {
+      this.drawn += 1;
+      this.draw();
+    } else if (!this.retry) {
+      this.retry = setTimeout(() => {
+        this.retry = null;
+        this.update();
+      }, 5);
+    }
+  }
+
+  // A new picture is on screen.
+  frameShown() {
+    const now = performance.now();
+    this.shown += 1;
+    this.update();
+    if (this.stopped || now - this.since < PACE_WINDOW) return;
+    const slow = this.shown >= PACE_FRAMES && this.drawn < this.shown / 2;
+    [this.since, this.shown, this.drawn] = [now, 0, 0];
+    if (!slow) return;
+    this.stop();
+    this.onSlow();
   }
 
   run() {
     const { video, canvas } = this;
     video.parentNode.insertBefore(canvas, video);
-    this.resize = new ResizeObserver(() => this.draw());
+    [this.since, this.shown, this.drawn] = [performance.now(), 0, 0];
+    this.resize = new ResizeObserver(() => this.update());
     this.resize.observe(video);
     // WebKitGTK's requestVideoFrameCallback never fires.
     if (!linux && video.requestVideoFrameCallback) {
       const next = () => {
-        this.draw();
+        this.frameShown();
         if (!this.stopped) this.frame = video.requestVideoFrameCallback(next);
       };
       this.frame = video.requestVideoFrameCallback(next);
@@ -264,7 +348,7 @@ class Upscaler {
         const now = `${video.currentTime} ${video.currentSrc} ${video.readyState >= 2}`;
         if (now !== shown) {
           shown = now;
-          this.draw();
+          this.frameShown();
         }
         if (!this.stopped) this.frame = requestAnimationFrame(next);
       };
@@ -275,6 +359,7 @@ class Upscaler {
 
   stop() {
     this.stopped = true;
+    clearTimeout(this.retry);
     this.cancel?.();
     this.resize?.disconnect();
     this.canvas.remove();
@@ -282,18 +367,23 @@ class Upscaler {
   }
 }
 
-export async function upscaleStart(video, files, onLost) {
-  const u = new Upscaler(video, onLost);
+export async function upscaleStart(video, files, onLost, onSlow) {
+  const u = new Upscaler(video, onLost, onSlow);
   try {
     await u.load(files);
     // Try a frame now, so a card that can't do it is noticed here.
-    u.draw();
+    await u.measure();
+    if (!u.stopped) u.draw();
   } catch (e) {
     u.stop();
     throw e;
   }
   u.run();
   return u;
+}
+
+export function upscaleTooSlow(error) {
+  return error?.message === TOO_SLOW;
 }
 
 export function upscaleStop(u) {

@@ -942,6 +942,7 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("player.upscaling_n", "アップスケーリング: {0}"),
     ("player.upscaling_hint", "Anime4K で線をくっきりさせます。カクつく場合は軽めを選んでください。"),
     ("player.upscaling_failed", "このグラフィックカードではアップスケーリングを実行できないため、オフにしました。"),
+    ("player.upscaling_slow", "このアップスケーリングはこのコンピューターでは遅すぎるため、オフにしました。軽めのものを試してください。"),
     ("cast.title", "テレビで再生"),
     ("cast.searching", "テレビを探しています…"),
     ("cast.none", "テレビが見つかりません。テレビまたは Chromecast の電源が入っていて、このパソコンと同じネットワークにあるか確認してください。"),

@@ -942,6 +942,7 @@ pub(super) const FR: &[(&str, &str)] = &[
     ("player.upscaling_n", "Amélioration : {0}"),
     ("player.upscaling_hint", "Des traits plus nets avec Anime4K. Choisissez plus léger si la vidéo saccade."),
     ("player.upscaling_failed", "Votre carte graphique ne peut pas appliquer cette amélioration : elle est désactivée."),
+    ("player.upscaling_slow", "Cette amélioration est trop lente sur cet ordinateur : elle est désactivée. Essayez-en une plus légère."),
     ("cast.title", "Lire sur une TV"),
     ("cast.searching", "Recherche de TV…"),
     ("cast.none", "Aucune TV trouvée. Vérifiez que la TV ou le Chromecast est allumé et sur le même réseau que cet ordinateur."),

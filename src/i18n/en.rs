@@ -942,6 +942,7 @@ pub(super) const EN: &[(&str, &str)] = &[
     ("player.upscaling_n", "Upscaling: {0}"),
     ("player.upscaling_hint", "Sharper lines with Anime4K. Pick a lighter one if the video stutters."),
     ("player.upscaling_failed", "Your graphics card can't run this upscaling, so it's off."),
+    ("player.upscaling_slow", "That upscaling is too slow on this computer, so it's off. Try a lighter one."),
     ("cast.title", "Play on a TV"),
     ("cast.searching", "Looking for TVs…"),
     ("cast.none", "No TVs found. Check that the TV or Chromecast is on and on the same network as this computer."),

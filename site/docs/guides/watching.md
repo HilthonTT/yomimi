@@ -110,7 +110,8 @@ The sparkles button, or <kbd>U</kbd>, sharpens lines and enlarges the video to y
 
 - **Light**, **Medium** and **Strong** use larger and larger neural networks. If the video stutters, pick a lighter one.
 - It runs on your graphics card, so it uses more power. It does nothing while the video is paused.
-- The choice is kept on this device for the next episodes. If the graphics card can't run it, yomimi says so and plays the video as usual.
+- The choice is kept on this device for the next episodes. If it's too slow, or the graphics card can't run it, yomimi says so, turns it off and plays the video as usual.
+- Under WSL, yomimi draws without the graphics card, so upscaling is usually too slow there.
 - Picture-in-picture, screenshots and external players show the original video.
 - Colors can look slightly more saturated in standard-definition videos.
 

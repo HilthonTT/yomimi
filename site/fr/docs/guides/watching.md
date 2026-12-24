@@ -110,7 +110,8 @@ Le bouton aux étincelles, ou <kbd>U</kbd>, affine les traits et agrandit la vid
 
 - **Légère**, **Moyenne** et **Forte** utilisent des réseaux de neurones de plus en plus grands. Si la vidéo saccade, choisissez plus léger.
 - Le calcul se fait sur votre carte graphique, qui consomme donc davantage. Il s'arrête quand la vidéo est en pause.
-- Le choix est gardé sur cet appareil pour les épisodes suivants. Si la carte graphique ne peut pas l'exécuter, yomimi le signale et lit la vidéo normalement.
+- Le choix est gardé sur cet appareil pour les épisodes suivants. Si c'est trop lent, ou si la carte graphique ne peut pas l'exécuter, yomimi le signale, désactive l'amélioration et lit la vidéo normalement.
+- Sous WSL, yomimi affiche l'image sans la carte graphique : l'amélioration y est donc généralement trop lente.
 - L'image dans l'image, les captures d'écran et les lecteurs externes montrent la vidéo d'origine.
 - Les couleurs peuvent paraître un peu plus saturées dans les vidéos en définition standard.
 
