@@ -64,6 +64,8 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("player.normal", "標準"),
     ("player.sub_timing", "タイミング"),
     ("player.sub_delay_n", "字幕 {0}"),
+    ("player.second_subs", "第 2 字幕"),
+    ("player.second_delay_n", "第 2 字幕 {0}"),
     ("player.earlier", "早く"),
     ("player.later", "遅く"),
     ("player.reset", "リセット"),

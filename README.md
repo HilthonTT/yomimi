@@ -56,6 +56,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Searches the torrent sites you add (Nyaa-style or Tokyo Toshokan-style feeds) and ranks releases by resolution, preferred groups and seeders. **Play best release** starts the top one.
   - Videos the webview can't decode are converted on the fly by a bundled ffmpeg (hardware encoders when available).
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
+  - A second subtitle track at the top of the video, to read along in two languages.
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
   - Filler and recap episodes are marked, and Next episode can skip filler.
   - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).

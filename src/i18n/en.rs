@@ -73,6 +73,8 @@ pub(super) const EN: &[(&str, &str)] = &[
     ("player.normal", "normal"),
     ("player.sub_timing", "Timing"),
     ("player.sub_delay_n", "Subtitles {0}"),
+    ("player.second_subs", "Second subtitles"),
+    ("player.second_delay_n", "Second subtitles {0}"),
     ("player.earlier", "Earlier"),
     ("player.later", "Later"),
     ("player.reset", "Reset"),

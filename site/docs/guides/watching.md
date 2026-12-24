@@ -84,6 +84,7 @@ Your position is saved every few seconds, and the episode resumes there next tim
 
 - The **Subtitles** menu lists the subtitle tracks in the file, **Off**, and **Load file…** to add your own `.ass`, `.ssa`, `.srt` or `.vtt` file. Press <kbd>S</kbd> to cycle through tracks.
 - **Timing** in the same menu moves subtitles earlier or later in steps of 0.1 seconds, for subtitles that don't line up with the video. <kbd>Z</kbd> and <kbd>X</kbd> do the same from the keyboard. Click the value to reset it.
+- **Second subtitles…** shows another track at the same time, at the top of the video, for example Japanese below and English above. It's plain text without the track's styling, and leaves out signs. It has its own timing. yomimi keeps both tracks for the next episodes when they have the same languages, until you leave the player. To use a file you load as the main track, load it, then pick the other one here.
 - ASS and SSA subtitles are rendered with their original styling and the fonts embedded in the video, using JASSUB.
 - The **Audio** menu switches between the audio tracks in the file, for example Japanese and English.
 

@@ -41,11 +41,13 @@ extern "C" {
 mod external;
 mod format;
 mod menu;
+mod second;
 mod sleep;
 
 use external::ExternalView;
-use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content};
-use menu::MenuItem;
+use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content, track_label};
+use menu::{DelayRow, MenuItem};
+use second::{SecondSubs, TrackKey, TrackPair};
 use sleep::{Sleep, SleepTimer, Slept, same_choice, sleep_choices, sleep_label};
 
 #[component]
@@ -55,6 +57,7 @@ pub fn Player() -> impl IntoView {
     let navigate = use_navigate();
     immersive.set(true);
     provide_context(SleepTimer(RwSignal::new(None)));
+    provide_context(TrackPair(RwSignal::new(None)));
     on_cleanup(move || {
         immersive.set(false);
         leptos::task::spawn_local(async {
@@ -111,6 +114,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let tracks = RwSignal::new(Vec::<SubtitleTrack>::new());
     let track = RwSignal::new(None::<u64>);
     let track_chosen = RwSignal::new(false);
+    let second = RwSignal::new(None::<u64>);
+    let second_delay = RwSignal::new(0.0f64);
+    let pair = expect_context::<TrackPair>();
     let downloaded = RwSignal::new(None::<f64>);
     let skip = RwSignal::new(None::<SkipTimes>);
     let next_loading = RwSignal::new(false);
@@ -331,17 +337,39 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         sub_fonts.set_value(vec![]);
     };
 
+    let remember_pair = move || {
+        let key = |id: Option<u64>| id.and_then(|id| tracks.with_untracked(|l| TrackKey::of(l, id)));
+        pair.0.set(key(second.get_untracked()).map(|s| (key(track.get_untracked()), s)));
+    };
     let choose_track = move |id: Option<u64>| {
         track_chosen.set(true);
         if track.get_untracked() != id {
             reset_subs();
             track.set(id);
+            if id.is_some() && second.get_untracked() == id {
+                second.set(None);
+            }
+            remember_pair();
         }
         menu.set(None);
     };
+    let choose_second = move |id: Option<u64>| {
+        if second.get_untracked() != id {
+            second_delay.set(0.0);
+            second.set(id);
+            remember_pair();
+        }
+        menu.set(None);
+    };
+    let set_second_delay = Callback::new(move |d: f64| {
+        let d = (d * 10.0).round() / 10.0;
+        second_delay.set(d);
+        flash(tf("player.second_delay_n", &[&fmt_delay(d)]));
+    });
 
     let cycle_subs = move || {
-        let list = tracks.get_untracked();
+        let mut list = tracks.get_untracked();
+        list.retain(|t| Some(t.id) != second.get_untracked());
         let cur = track.get_untracked();
         let next = match cur.and_then(|c| list.iter().position(|t| t.id == c)) {
             None => list.first().map(|t| t.id),
@@ -471,7 +499,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 tracks.set(snap.tracks.clone());
             }
             if !track_chosen.get_untracked() && tr.is_none() {
-                if let Some(id) = pick_default_track(&snap.tracks) {
+                if let Some((main, other)) = pair.find(&snap.tracks) {
+                    track_chosen.set(true);
+                    second.set(Some(other));
+                    track.set(main);
+                } else if let Some(id) = pick_default_track(&snap.tracks) {
                     track_chosen.set(true);
                     track.set(Some(id));
                 }
@@ -853,6 +885,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 on:ended=on_ended
                 on:error=move |_| { buffering.set(false); toast.error(t("player.playback_failed")); }
             ></video>
+            <SecondSubs video offset controls track=second delay=second_delay subs_url=session.subs_url.clone()/>
 
             {move || osd.get().map(|msg| view! {
                 <div class="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 rounded-pill bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-xl backdrop-blur-md">{msg}</div>
@@ -992,21 +1025,18 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                     <MenuItem label=t("player.off").to_string() active=Signal::derive(move || track.get().is_none()) on_click=Callback::new(move |_| choose_track(None))/>
                                     {move || tracks.get().into_iter().map(|tr| {
                                         let id = tr.id;
-                                        let label = [tr.title.clone(), tr.language.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-                                        let label = if label.is_empty() { tf("player.track_n", &[&id.to_string()]) } else { label };
-                                        view! { <MenuItem label=label active=Signal::derive(move || track.get() == Some(id)) on_click=Callback::new(move |_| choose_track(Some(id)))/> }
+                                        view! { <MenuItem label=track_label(&tr) active=Signal::derive(move || track.get() == Some(id)) on_click=Callback::new(move |_| choose_track(Some(id)))/> }
                                     }).collect_view()}
                                     <div class="my-1 h-px bg-white/10"></div>
-                                    <div class="flex items-center gap-1 px-3 py-1.5 text-sm text-white/80">
-                                        <span class="flex-1 truncate">{t("player.sub_timing")}</span>
-                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.earlier"), ShortcutGroup::Player, "sub_earlier") aria-label=t("player.earlier") on:click=move |_| set_delay(sub_delay.get_untracked() - 0.1)>
-                                            <Icon name="minus" class="h-3.5 w-3.5"/>
-                                        </button>
-                                        <button class="w-14 rounded-md py-0.5 text-center tabular-nums hover:bg-white/10" title=t("player.reset") on:click=move |_| set_delay(0.0)>{move || fmt_delay(sub_delay.get())}</button>
-                                        <button class="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.later"), ShortcutGroup::Player, "sub_later") aria-label=t("player.later") on:click=move |_| set_delay(sub_delay.get_untracked() + 0.1)>
-                                            <Icon name="plus" class="h-3.5 w-3.5"/>
-                                        </button>
-                                    </div>
+                                    <DelayRow
+                                        delay=sub_delay
+                                        set=Callback::new(set_delay)
+                                        earlier=Signal::derive(move || app_settings.titled(t("player.earlier"), ShortcutGroup::Player, "sub_earlier"))
+                                        later=Signal::derive(move || app_settings.titled(t("player.later"), ShortcutGroup::Player, "sub_later"))
+                                    />
+                                    <Show when=move || { tracks.with(|l| l.len() > 1) }>
+                                        <MenuItem label=format!("{}…", t("player.second_subs")) active=Signal::derive(move || second.get().is_some()) on_click=Callback::new(move |_| menu.set(Some("subs2")))/>
+                                    </Show>
                                     <div class="my-1 h-px bg-white/10"></div>
                                     <MenuItem label=t("player.load_file").to_string() active=Signal::derive(|| false) on_click=Callback::new({
                                         let id = session_id.clone();
@@ -1035,6 +1065,25 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                                 jimaku.try_set(Some(res));
                                             });
                                         })/>
+                                    </Show>
+                                </div>
+                            </Show>
+                            <Show when=move || menu.get() == Some("subs2")>
+                                <div class="absolute right-0 bottom-12 w-72 rounded-xl bg-[#18191b]/95 p-1.5 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
+                                    <div class="flex items-center gap-2 px-3 py-2">
+                                        <button class="grid h-7 w-7 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white" aria-label=t("novel.back") on:click=move |_| menu.set(Some("subs"))>
+                                            <Icon name="left" class="h-4 w-4"/>
+                                        </button>
+                                        <span class="text-sm font-medium">{t("player.second_subs")}</span>
+                                    </div>
+                                    <MenuItem label=t("player.off").to_string() active=Signal::derive(move || second.get().is_none()) on_click=Callback::new(move |_| choose_second(None))/>
+                                    {move || tracks.get().into_iter().filter(|tr| Some(tr.id) != track.get()).map(|tr| {
+                                        let id = tr.id;
+                                        view! { <MenuItem label=track_label(&tr) active=Signal::derive(move || second.get() == Some(id)) on_click=Callback::new(move |_| choose_second(Some(id)))/> }
+                                    }).collect_view()}
+                                    <Show when=move || second.get().is_some()>
+                                        <div class="my-1 h-px bg-white/10"></div>
+                                        <DelayRow delay=second_delay set=set_second_delay earlier=t("player.earlier").to_string() later=t("player.later").to_string()/>
                                     </Show>
                                 </div>
                             </Show>

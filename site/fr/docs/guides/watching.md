@@ -84,6 +84,7 @@ Votre position est enregistrée toutes les quelques secondes, et l'épisode repr
 
 - Le menu **Sous-titres** liste les pistes de sous-titres du fichier, **Désactivés**, et **Charger un fichier…** pour ajouter votre propre fichier `.ass`, `.ssa`, `.srt` ou `.vtt`. Appuyez sur <kbd>S</kbd> pour passer d'une piste à l'autre.
 - **Décalage**, dans le même menu, avance ou retarde les sous-titres par pas de 0,1 seconde, pour les sous-titres qui ne sont pas calés sur la vidéo. <kbd>Z</kbd> et <kbd>X</kbd> font la même chose au clavier. Cliquez sur la valeur pour la remettre à zéro.
+- **Seconds sous-titres…** affiche une autre piste en même temps, en haut de la vidéo, par exemple le japonais en bas et l'anglais en haut. C'est du texte simple, sans le style de la piste ni les traductions de panneaux. Elle a son propre décalage. yomimi garde les deux pistes pour les épisodes suivants quand ils ont les mêmes langues, jusqu'à ce que vous quittiez le lecteur. Pour avoir un fichier comme piste principale, chargez-le, puis choisissez l'autre piste ici.
 - Les sous-titres ASS et SSA sont affichés avec leur style d'origine et les polices intégrées à la vidéo, grâce à JASSUB.
 - Le menu **Audio** permet de changer de piste audio dans le fichier, par exemple entre le japonais et l'anglais.
 

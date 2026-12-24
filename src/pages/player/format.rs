@@ -22,6 +22,11 @@ pub(super) fn subs_content(header: &str, events: &[String]) -> String {
     s
 }
 
+pub(super) fn track_label(tr: &SubtitleTrack) -> String {
+    let label = [tr.title.clone(), tr.language.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    if label.is_empty() { tf("player.track_n", &[&tr.id.to_string()]) } else { label }
+}
+
 pub(super) fn pick_default_track(tracks: &[SubtitleTrack]) -> Option<u64> {
     let eng = |t: &&SubtitleTrack| t.language.as_deref().is_some_and(|l| l.starts_with("en"));
     tracks
