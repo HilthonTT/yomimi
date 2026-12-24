@@ -712,6 +712,26 @@ pub async fn presence_clear() -> Result<(), String> {
     call0("presence_clear").await
 }
 
+pub async fn cast_devices() -> Result<Vec<CastDevice>, String> {
+    call0("cast_devices").await
+}
+
+pub async fn cast_start(request: &CastRequest) -> Result<(), String> {
+    call("cast_start", &json!({ "request": request })).await
+}
+
+pub async fn cast_action(action: &CastAction) -> Result<(), String> {
+    call("cast_action", &json!({ "action": action })).await
+}
+
+pub async fn cast_stop() -> Result<(), String> {
+    call0("cast_stop").await
+}
+
+pub async fn cast_now() -> Result<Option<CastNow>, String> {
+    call0("cast_now").await
+}
+
 pub async fn stop_external() -> Result<(), String> {
     call0("stop_external").await
 }

@@ -4,7 +4,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use wasm_bindgen::prelude::*;
-use yomimi_core::{PlaybackSession, ShortcutGroup, SkipTimes, SubtitleSnapshot, SubtitleTrack};
+use yomimi_core::{CastAction, CastDevice, CastRequest, CastState, CastStatus, PlaybackSession, ShortcutGroup, SkipTimes, SubtitleSnapshot, SubtitleTrack};
 
 use crate::app::{AppSettings, ExternalEnded, Immersive, PartyCtx, Playback, client_id};
 use crate::components::icons::Icon;
@@ -38,16 +38,21 @@ extern "C" {
     fn gamepad_buttons() -> u32;
 }
 
+mod cast;
 mod external;
 mod format;
 mod menu;
+mod next;
 mod second;
 mod sleep;
 mod upscale;
 
+use cast::{CastMenu, CastSetup, CastView};
+pub use cast::{CastCtx, CastPill};
 use external::ExternalView;
 use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content, track_label};
 use menu::{DelayRow, MenuItem};
+use next::{NextEpisode, next_episode};
 use second::{SecondSubs, TrackKey, TrackPair};
 use sleep::{Sleep, SleepTimer, Slept, same_choice, sleep_choices, sleep_label};
 use upscale::{Upscaling, run_upscaling, save_upscaling, saved_upscaling};
@@ -56,6 +61,8 @@ use upscale::{Upscaling, run_upscaling, save_upscaling, saved_upscaling};
 pub fn Player() -> impl IntoView {
     let playback = expect_context::<Playback>().0;
     let immersive = expect_context::<Immersive>().0;
+    let setup = expect_context::<CastCtx>().setup;
+    let casting = Memo::new(move |_| setup.with(|s| s.is_some()));
     let navigate = use_navigate();
     immersive.set(true);
     provide_context(SleepTimer(RwSignal::new(None)));
@@ -71,6 +78,7 @@ pub fn Player() -> impl IntoView {
         <div class="fixed inset-0 z-50 bg-black">
             {move || match playback.get() {
                 Some(s) if s.external.is_some() => view! { <ExternalView session=s/> }.into_any(),
+                Some(s) if casting.get() && !s.party => view! { <CastView session=s/> }.into_any(),
                 Some(s) => view! { <PlayerView session=s/> }.into_any(),
                 None => {
                     let navigate = navigate.clone();
@@ -121,7 +129,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let pair = expect_context::<TrackPair>();
     let downloaded = RwSignal::new(None::<f64>);
     let skip = RwSignal::new(None::<SkipTimes>);
-    let next_loading = RwSignal::new(false);
+    let NextEpisode { run: next_episode, loading: next_loading, available: has_next } = next_episode(&session);
     let hide_timer = StoredValue::new(0u32);
     let seek_gen = StoredValue::new(0u32);
     let party = expect_context::<PartyCtx>().0;
@@ -171,6 +179,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     }
 
     // ---- playback control -------------------------------------------------------
+    let cast_setup = expect_context::<CastCtx>().setup;
     let start_at = {
         let base = base.clone();
         let id = session.id.clone();
@@ -388,80 +397,6 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         choose_track(next);
     };
 
-    let total_eps = RwSignal::new(None::<i64>);
-    let fillers = StoredValue::new(None::<yomimi_core::FillerInfo>);
-    let skipped_filler = t("player.skipped_filler");
-    if let Some(media) = session.media_id.filter(|_| session.playlist.is_none()) {
-        leptos::task::spawn_local(async move {
-            if let Ok(d) = ipc::media_details(media).await {
-                total_eps.set(d.summary.episodes.filter(|n| *n > 0));
-            }
-        });
-    }
-
-    let last_in_playlist = t("player.last_in_playlist");
-    let last_episode = t("player.last_episode");
-    let no_streams = t("details.no_streams");
-    let next_episode = {
-        let s = session.clone();
-        Callback::new(move |_: ()| {
-            if next_loading.get_untracked() {
-                return;
-            }
-            if s.playlist.is_some() {
-                next_loading.set(true);
-                leptos::task::spawn_local(async move {
-                    let res = ipc::playlist_next().await;
-                    next_loading.set(false);
-                    match res {
-                        Ok(Some(new)) => playback.set(Some(new)),
-                        Ok(None) => toast.info(last_in_playlist),
-                        Err(e) => toast.error(e),
-                    }
-                });
-                return;
-            }
-            let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
-            if total_eps.get_untracked().is_some_and(|t| ep >= t as f64) {
-                toast.info(last_episode);
-                return;
-            }
-            next_loading.set(true);
-            let prefs = settings
-                .get_untracked()
-                .map(|s| yomimi_core::ReleasePrefs::new(&s.preferred_resolution, &s.torrent_search))
-                .unwrap_or_default();
-            let prefer_local = settings.get_untracked().is_none_or(|s| s.local.prefer_local);
-            let skip_filler = settings.get_untracked().is_some_and(|s| s.skip_filler);
-            let next = fillers
-                .get_value()
-                .filter(|_| skip_filler)
-                .map(|f| f.next_canon(ep, total_eps.get_untracked().map(|t| t as f64)))
-                .unwrap_or(ep + 1.0);
-            if next > ep + 1.0 {
-                toast.info(skipped_filler.replace("{0}", &(next - ep - 1.0).to_string()));
-            }
-            leptos::task::spawn_local(async move {
-                let local = if prefer_local { ipc::play_local_episode(media, next).await.ok() } else { None };
-                let res = match local {
-                    Some(s) => Ok(s),
-                    None => match ipc::find_streams(media, next).await {
-                        Ok(groups) => match yomimi_core::best_candidate(&groups, &prefs) {
-                            Some(c) => ipc::play_episode(media, next, &c).await,
-                            None => Err(no_streams.to_string()),
-                        },
-                        Err(e) => Err(e),
-                    },
-                };
-                next_loading.set(false);
-                match res {
-                    Ok(new) => playback.set(Some(new)),
-                    Err(e) => toast.error(e),
-                }
-            });
-        })
-    };
-
     let show_controls = move || {
         controls.set(true);
         let n = hide_timer.get_value() + 1;
@@ -619,15 +554,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         leptos::task::spawn_local(async move {
             if let Ok(d) = ipc::media_details(media).await
                 && let Some(mal) = d.id_mal
+                && let Ok(s) = ipc::skip_times(mal, ep, duration).await
             {
-                if let Ok(s) = ipc::skip_times(mal, ep, duration).await {
-                    skip.set(Some(s));
-                }
-                if settings.get_untracked().is_some_and(|s| s.skip_filler)
-                    && let Ok(f) = ipc::filler_episodes(mal).await
-                {
-                    fillers.set_value(Some(f));
-                }
+                skip.set(Some(s));
             }
         });
     }
@@ -776,11 +705,13 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             save();
             reset_subs();
             let was_hosting = hosting.get_untracked();
+            let to_tv = cast_setup.with_untracked(|s| s.is_some());
             leptos::task::spawn_local(async move {
                 if was_hosting {
                     let _ = ipc::party_stop(&client_id()).await;
                 }
-                if !guest {
+                // The TV goes on with the same session.
+                if !guest && !to_tv {
                     let _ = ipc::close_session(&id).await;
                     let _ = ipc::presence_clear().await;
                 }
@@ -820,6 +751,26 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
         });
     }
+    let cast_to = {
+        let id = session.id.clone();
+        Callback::new(move |device: CastDevice| {
+            let position = offset.get_untracked() + current.get_untracked();
+            let chosen = track.get_untracked();
+            playback.update(|s| {
+                if let Some(s) = s {
+                    s.resume_at = Some(position);
+                }
+            });
+            cast_setup.set(Some(CastSetup {
+                device,
+                session: id.clone(),
+                audio: audio.get_untracked(),
+                track: chosen,
+                delay: sub_delay.get_untracked(),
+                key: chosen.and_then(|id| tracks.with_untracked(|l| TrackKey::of(l, id))),
+            }));
+        })
+    };
     let (party_ended, party_started) = (t("player.party_ended"), t("player.party_started"));
     let toggle_party = {
         let s = session.clone();
@@ -854,11 +805,6 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             .map(|a| (a.index, [a.title.clone(), a.language.clone(), Some(a.codec.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ")))
             .collect::<Vec<_>>(),
     );
-    let playlist_next = session.playlist.as_ref().map(|p| p.index + 1 < p.total);
-    let episode_now = session.episode.filter(|_| session.media_id.is_some());
-    let has_next = Memo::new(move |_| {
-        playlist_next.unwrap_or_else(|| episode_now.is_some_and(|ep| total_eps.get().is_none_or(|t| ep < t as f64)))
-    });
     let in_playlist = session.playlist.is_some();
     let on_ended = {
         move |_| {
@@ -1206,6 +1152,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                             </Show>
                         </div>
 
+                        {(!guest && ipc::is_tauri()).then(|| view! { <CastMenu menu on_choose=cast_to/> })}
                         {pip.then(|| view! {
                             <button class="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10" title=move || app_settings.titled(t("player.pip"), ShortcutGroup::Player, "pip") aria-label=t("player.pip") on:click=move |_| toggle_pip()>
                                 <Icon name="pip" class="h-5 w-5"/>

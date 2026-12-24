@@ -8,7 +8,7 @@ use crate::components::palette::Palette;
 use crate::components::rail::Rail;
 use crate::components::toasts::{Toasts, ToastHost};
 use crate::components::updates::{UpdateNotice, Updates, WhatsNew};
-use crate::pages::{browse::{Browse, BrowseStates}, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::{Library, LibraryFilters}, local::Local, player::Player, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History, stats::Stats};
+use crate::pages::{browse::{Browse, BrowseStates}, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::{Library, LibraryFilters}, local::Local, player::{CastCtx, CastPill, Player}, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History, stats::Stats};
 use crate::nav::{Nav, ScrollMemory};
 use crate::{i18n, ipc};
 
@@ -180,6 +180,7 @@ pub fn App() -> impl IntoView {
     provide_context(playback);
     let external_ended = ExternalEnded(RwSignal::new(None));
     provide_context(external_ended);
+    CastCtx::provide();
     let debrid_progress = DebridProgress(RwSignal::new(None));
     provide_context(debrid_progress);
     let party = PartyCtx(RwSignal::new(None));
@@ -315,6 +316,7 @@ pub fn App() -> impl IntoView {
                     <Palette/>
                 </Show>
                 <PartyJoin/>
+                <CastPill/>
                 <UpdateNotice/>
                 <WhatsNew/>
                 <ToastHost/>

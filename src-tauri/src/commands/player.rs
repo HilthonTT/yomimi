@@ -6,15 +6,19 @@ use crate::error::Result;
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn close_session(state: State<'_, AppState>, id: String) -> Result<()> {
-    let torrent = state.hub.session(&id).ok().and_then(|s| s.info.torrent_id);
-    state.hub.close(&id);
+    close(&state, &id).await;
+    Ok(())
+}
+
+pub async fn close(state: &AppState, id: &str) {
+    let torrent = state.hub.session(id).ok().and_then(|s| s.info.torrent_id);
+    state.hub.close(id);
     if let Some(t) = torrent
         && !state.torrent_in_use(t)
         && !state.settings().await.keep_torrents_after_watch
     {
         let _ = state.hub.torrents.remove(t, true).await;
     }
-    Ok(())
 }
 
 /// Saves where the user is. Past 85% the episode counts as watched.

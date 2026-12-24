@@ -1,5 +1,6 @@
 mod airing;
 mod backup;
+mod cast;
 mod chapters;
 mod commands;
 mod clients;
@@ -122,6 +123,11 @@ pub fn run() {
             commands::player::is_fullscreen,
             commands::player::media_server,
             commands::player::save_screenshot,
+            commands::cast::cast_devices,
+            commands::cast::cast_start,
+            commands::cast::cast_action,
+            commands::cast::cast_stop,
+            commands::cast::cast_now,
             commands::jimaku::jimaku_has_key,
             commands::jimaku::jimaku_set_key,
             commands::jimaku::jimaku_clear_key,
@@ -307,6 +313,7 @@ pub fn run() {
         if let RunEvent::ExitRequested { .. } = event
             && let Some(state) = handle.try_state::<AppState>()
         {
+            tauri::async_runtime::block_on(cast::stop(&state));
             state.hub.close_all();
             tauri::async_runtime::block_on(async {
                 if tokio::time::timeout(std::time::Duration::from_secs(8), sync::push_all(&state)).await.is_err() {

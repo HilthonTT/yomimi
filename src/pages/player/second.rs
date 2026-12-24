@@ -3,11 +3,13 @@
 //! JASSUB draws one track, with its styling. The second is for reading along in another language, so
 //! only its text is kept, and the page draws it with the system's fonts.
 
+use yomimi_core::{AssLine, placed_are_signs};
+
 use super::*;
 
 /// What a track is recognised by in the next episode.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct TrackKey {
+pub struct TrackKey {
     language: Option<String>,
     title: Option<String>,
 }
@@ -17,7 +19,7 @@ impl TrackKey {
         tracks.iter().find(|t| t.id == id).map(|t| Self { language: t.language.clone(), title: t.title.clone() })
     }
 
-    fn find(&self, tracks: &[SubtitleTrack]) -> Option<u64> {
+    pub(super) fn find(&self, tracks: &[SubtitleTrack]) -> Option<u64> {
         let language = |t: &&SubtitleTrack| self.language.is_some() && t.language == self.language;
         tracks
             .iter()
@@ -48,54 +50,8 @@ fn find_pair((main, second): &(Option<TrackKey>, TrackKey), tracks: &[SubtitleTr
     (main != Some(second)).then_some((main, second))
 }
 
-#[derive(Clone, Debug, PartialEq)]
-struct Line {
-    start: f64,
-    end: f64,
-    text: String,
-    /// Placed somewhere on the picture, like the translation of a sign.
-    placed: bool,
-}
-
-fn parse_time(s: &str) -> Option<f64> {
-    s.trim().split(':').try_fold(0.0, |total, part| Some(total * 60.0 + part.parse::<f64>().ok()?))
-}
-
-fn is_drawing(tags: &str) -> bool {
-    tags.split('\\').any(|t| t.strip_prefix('p').is_some_and(|n| n.starts_with(|c: char| ('1'..='9').contains(&c))))
-}
-
-/// The text of a `Dialogue:` line. None for drawings and empty lines.
-fn parse_line(line: &str) -> Option<Line> {
-    let mut fields = line.strip_prefix("Dialogue:")?.splitn(10, ',').skip(1);
-    let (start, end) = (parse_time(fields.next()?)?, parse_time(fields.next()?)?);
-    let mut rest = fields.nth(6)?;
-    let mut text = String::with_capacity(rest.len());
-    let mut placed = false;
-    while let Some((before, after)) = rest.split_once('{') {
-        let Some((tags, after)) = after.split_once('}') else { break };
-        if is_drawing(tags) {
-            return None;
-        }
-        placed |= tags.contains("\\pos(") || tags.contains("\\move(");
-        text.push_str(before);
-        rest = after;
-    }
-    text.push_str(rest);
-    let text = text.replace("\\N", "\n").replace("\\n", " ").replace("\\h", " ");
-    let text = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
-    (!text.is_empty()).then_some(Line { start, end, text, placed })
-}
-
-/// Whether placed lines are extras to leave out. Subtitles made from TV captions place every line,
-/// so there they are the dialogue.
-fn placed_are_signs(lines: &[Line]) -> bool {
-    let plain = lines.iter().filter(|l| !l.placed).count();
-    plain >= 100 || plain * 2 >= lines.len()
-}
-
 /// The texts to show at a time, without the copies some tracks layer for effects.
-fn shown_at(lines: &[Line], signs: bool, at: f64) -> Vec<String> {
+fn shown_at(lines: &[AssLine], signs: bool, at: f64) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for l in lines.iter().filter(|l| l.start <= at && at < l.end && !(signs && l.placed)) {
         if !out.contains(&l.text) {
@@ -115,7 +71,7 @@ pub(super) fn SecondSubs(
     delay: RwSignal<f64>,
     subs_url: String,
 ) -> impl IntoView {
-    let lines = StoredValue::new(Vec::<Line>::new());
+    let lines = StoredValue::new(Vec::<AssLine>::new());
     let signs = StoredValue::new(true);
     let cursor = StoredValue::new(0usize);
     let shown = RwSignal::new(Vec::<String>::new());
@@ -131,7 +87,7 @@ pub(super) fn SecondSubs(
                 return;
             }
             cursor.set_value(snap.cursor);
-            lines.update_value(|l| l.extend(snap.events.iter().filter_map(|e| parse_line(e))));
+            lines.update_value(|l| l.extend(snap.events.iter().filter_map(|e| AssLine::parse(e))));
             signs.set_value(lines.with_value(|l| placed_are_signs(l)));
         });
     };
@@ -183,23 +139,12 @@ pub(super) fn SecondSubs(
 mod tests {
     use super::*;
 
-    fn at(lines: &[Line], t: f64) -> Vec<String> {
+    fn at(lines: &[AssLine], t: f64) -> Vec<String> {
         shown_at(lines, placed_are_signs(lines), t)
     }
 
-    #[test]
-    fn keeps_only_the_text() {
-        let l = parse_line(r"Dialogue: 0,0:01:02.50,1:00:04.00,Default,,0,0,0,,{\i1\an8}Well,{\i0} hello\Nthere\hyou {\pub}").unwrap();
-        assert_eq!((l.start, l.end, l.text.as_str(), l.placed), (62.5, 3604.0, "Well, hello\nthere you", false));
-        assert!(parse_line(r"Dialogue: 0,0:00:01.00,0:00:02.00,S,,0,0,0,,{\pos(1,2)}SHOP").unwrap().placed);
-        assert_eq!(parse_line(r"Dialogue: 0,0:00:01.00,0:00:02.00,S,,0,0,0,,{\an7\p1}m 0 0 l 5 5"), None);
-        assert_eq!(parse_line(r"Dialogue: 0,0:00:01.00,0:00:02.00,S,,0,0,0,,{\an7}\N "), None);
-        assert_eq!(parse_line("Dialogue: 0,0:00:01.00"), None);
-        assert_eq!(parse_line("Dialogue: 0,0:00:01.00,0:00:02.00,S,,0,0,0,,a { b").unwrap().text, "a { b");
-    }
-
-    fn line(start: f64, text: &str, placed: bool) -> Line {
-        Line { start, end: start + 2.0, text: text.into(), placed }
+    fn line(start: f64, text: &str, placed: bool) -> AssLine {
+        AssLine { start, end: start + 2.0, text: text.into(), placed }
     }
 
     #[test]

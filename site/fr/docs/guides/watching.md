@@ -143,6 +143,21 @@ yomimi essaie les encodeurs dans cet ordre et utilise le premier qui fonctionne 
 
 **Paramètres → Lecture vidéo → Encodeur vidéo → Détecter** vérifie quel encodeur fonctionne sur votre ordinateur. **Paramètres → À propos → Chemins** affiche le ffmpeg utilisé et l'encodeur détecté.
 
+## Lire sur une TV {#casting}
+
+Le bouton de diffusion du lecteur lit l'épisode sur un Chromecast, une Google TV ou une TV avec Google Cast intégré. Choisissez la TV dans la liste. La lecture continue là où vous en êtes, avec le même son et les mêmes sous-titres, et le lecteur devient une télécommande : pause, avance, volume, sous-titres, son et épisode suivant.
+
+- La TV et l'ordinateur doivent être sur le même réseau, et yomimi doit rester ouvert, car c'est lui qui envoie la vidéo à la TV. Vous pouvez utiliser le reste de yomimi pendant ce temps. Un bouton dans le coin ramène aux commandes.
+- Votre progression est enregistrée pendant la lecture. L'épisode suivant démarre aussi sur la TV si la lecture automatique est activée et que les commandes sont ouvertes.
+- Les sous-titres s'affichent en texte simple, dans le style de la TV. Les polices, les couleurs, les positions et les traductions de panneaux ne sont pas reprises.
+- Avancer ou reculer prend quelques secondes, car la vidéo est préparée à nouveau à partir de la nouvelle position.
+- **Regarder ici** arrête la TV et continue sur l'ordinateur.
+- Les anciens Chromecast peuvent ne pas lire les vidéos au-delà de 1080p.
+
+Si aucune TV n'apparaît, vérifiez qu'un pare-feu ne bloque pas yomimi sur les réseaux privés (Windows peut poser la question la première fois) et qu'aucun VPN n'est actif. Sur macOS, autorisez yomimi dans **Réglages Système → Confidentialité et sécurité → Réseau local**. Les réseaux Wi-Fi invités empêchent souvent les appareils de se voir.
+
+Pendant la diffusion, yomimi ouvre sur votre réseau un port qui ne répond qu'à cette TV et ne contient que la vidéo et les sous-titres en cours. La diffusion fonctionne depuis l'application de bureau, pas depuis un navigateur en [accès à distance](./remote).
+
 ## Lecteurs externes {#external-players}
 
 Pour utiliser mpv, VLC ou MPC-HC / MPC-BE à la place du lecteur intégré, choisissez-en un dans **Paramètres → Lecture vidéo → Lecteur externe**. yomimi cherche aux emplacements d'installation habituels et dans votre PATH, ou vous pouvez lui indiquer le programme. Il suit votre progression et marque les épisodes comme vus quand vous les terminez.

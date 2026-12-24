@@ -143,6 +143,21 @@ yomimi tries encoders in this order and uses the first one that works: VideoTool
 
 **Settings → Playback → Video encoder → Detect** checks which encoder works on your computer. **Settings → About → Paths** shows the ffmpeg in use and the detected encoder.
 
+## Playing on a TV {#casting}
+
+The cast button in the player plays the episode on a Chromecast, a Google TV or a TV with Google Cast built in. Choose the TV from the list. It continues from where you are, with the same audio and subtitles, and the player turns into a remote control: pause, seek, volume, subtitles, audio and next episode.
+
+- The TV and the computer must be on the same network, and yomimi must stay open, because the TV gets the video from it. You can use the rest of yomimi meanwhile. A button in the corner brings you back to the controls.
+- Your progress is saved as you watch, and the next episode starts on the TV too when autoplay is on and the controls are open.
+- Subtitles are shown as plain text in the TV's own style. Fonts, colors, positions and translated signs are left out.
+- Seeking takes a few seconds, because the video is prepared again from the new position.
+- **Watch here** stops the TV and continues on the computer.
+- Older Chromecasts may not play videos above 1080p.
+
+If no TV shows up, check that a firewall isn't blocking yomimi on private networks (Windows may ask the first time) and that a VPN isn't on. On macOS, allow yomimi in **System Settings → Privacy & Security → Local Network**. Guest Wi-Fi networks often keep devices from seeing each other.
+
+While something is cast, yomimi opens a port on your network that only answers that TV and only has the video and subtitles it's playing. Casting works from the desktop app, not from a browser using [remote access](./remote).
+
 ## External players
 
 To use mpv, VLC or MPC-HC / MPC-BE instead of the built-in player, choose one in **Settings → Playback → External player**. yomimi looks in the usual install locations and your PATH, or you can point it at the program. It follows your progress and marks episodes watched when you finish them.

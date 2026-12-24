@@ -2,6 +2,7 @@ pub mod airing;
 pub mod anime;
 pub mod auth;
 pub mod bookmarks;
+pub mod cast;
 pub mod clients;
 pub mod debrid;
 pub mod downloader;

@@ -106,6 +106,9 @@ pub fn LockWatch() -> impl IntoView {
     let playback = expect_context::<Playback>().0;
     let external_ended = expect_context::<ExternalEnded>().0;
     let external = move || playback.with_untracked(|s| s.as_ref().is_some_and(|s| s.external.is_some())) && external_ended.with_untracked(|e| e.is_none());
+    let cast = expect_context::<crate::pages::player::CastCtx>();
+    // Watching somewhere else, where this window sees no input.
+    let elsewhere = move || external() || cast.active();
 
     let navigate = leptos_router::hooks::use_navigate();
     ipc::on_event("app-locked", move |_| {
@@ -146,7 +149,7 @@ pub fn LockWatch() -> impl IntoView {
     let held = send_wrapper::SendWrapper::new((handler, f));
     let tick = set_interval_with_handle(
         move || {
-            if watching() || external() {
+            if watching() || elsewhere() {
                 last.set_value(js_sys::Date::now());
             } else if expired() {
                 lock_now();

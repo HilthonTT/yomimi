@@ -2,6 +2,8 @@
 //! native-only dependencies so the IPC stays type-checked on both sides.
 
 pub mod airing;
+pub mod ass;
+pub mod cast;
 pub mod download;
 pub mod local;
 pub mod media;
@@ -14,6 +16,8 @@ pub mod stats;
 pub mod source;
 
 pub use airing::*;
+pub use ass::*;
+pub use cast::*;
 pub use download::*;
 pub use local::*;
 pub use media::*;

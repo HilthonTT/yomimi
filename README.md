@@ -58,6 +58,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Styled ASS/SSA subtitles with embedded fonts (JASSUB), and external subtitle files.
   - A second subtitle track at the top of the video, to read along in two languages.
   - Upscaling with Anime4K, for sharper lines on a large screen.
+  - Play on a Chromecast or a TV with Google Cast, with subtitles, and control it from yomimi.
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
   - Filler and recap episodes are marked, and Next episode can skip filler.
   - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).
@@ -166,6 +167,7 @@ The release workflow writes each release's notes from the `feat` and `fix` commi
 | `crates/simkl`   | Simkl client: device login and batched list updates                                                      |
 | `crates/mangaupdates` | MangaUpdates client: finding series and list updates                                               |
 | `crates/shikimori` | Shikimori client: OAuth login and list updates                                                          |
+| `crates/cast` | Google Cast: finding TVs, talking to them and serving them the video                                          |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

@@ -83,6 +83,7 @@ fn sensitive_commands_stay_on_the_computer() {
         "backup_now", "open_backups_folder",
         "lock_status", "lock_now", "unlock", "set_lock_password",
         "choose_cover", "clear_cover",
+        "cast_devices", "cast_start", "cast_action", "cast_stop", "cast_now",
     ] {
         assert!(dispatch.contains(&format!("\"{name}\" => Err(HOST_ONLY.into())")), "{name} can be called remotely");
     }

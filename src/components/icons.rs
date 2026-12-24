@@ -22,6 +22,7 @@ fn paths(name: &str) -> &'static str {
         "minimize" => r#"<path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/>"#,
         "captions" => r#"<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M10 10.5a2 2 0 1 0 0 3"/><path d="M17 10.5a2 2 0 1 0 0 3"/>"#,
         "sparkles" => r#"<path d="M10 4.5 11.8 10l5.7 2-5.7 2L10 19.5 8.2 14l-5.7-2 5.7-2z"/><path d="M19 3v4"/><path d="M17 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/>"#,
+        "cast" => r#"<path d="M3 8.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><path d="M3 12a7 7 0 0 1 7 7"/><path d="M3 15.5A3.5 3.5 0 0 1 6.5 19"/><circle cx="3.6" cy="18.6" r=".6" fill="currentColor"/>"#,
         "moon" => r#"<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>"#,
         "keyboard" => r#"<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1"/><path d="M10.5 10h1"/><path d="M14.5 10h1"/><path d="M18 10h-.5"/><path d="M7.5 14h9"/>"#,
         "camera" => r#"<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>"#,

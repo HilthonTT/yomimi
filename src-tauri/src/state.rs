@@ -54,6 +54,7 @@ pub struct AppState {
     pub queue: std::sync::Mutex<Option<crate::external::Queue>>,
     pub client: tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
     pub remote: crate::remote::Remote,
+    pub cast: crate::cast::Cast,
     pub sync: crate::sync::SyncHealth,
     pub lock: crate::lock::Lock,
     /// Held while looking for new chapters.
@@ -258,6 +259,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         queue: Default::default(),
         client: Default::default(),
         remote: Default::default(),
+        cast: Default::default(),
         sync: Default::default(),
         backup_error: Default::default(),
         anilist_lock: tokio::sync::Mutex::new(()),
