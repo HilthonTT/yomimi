@@ -141,6 +141,13 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     let scroll_timer = StoredValue::new(None::<IntervalHandle>);
 
     let info = move || data.get().and_then(|r| r.ok());
+    // The chapter can be shorter on another source. Starting on its last page would mark it read.
+    Effect::new(move |_| {
+        if start > 0.0 && info().is_some_and(|c| start.floor() as usize + 1 >= c.pages) && page.get_untracked() == start.floor() as usize {
+            page.set(0);
+            checkpoint.set(0.0);
+        }
+    });
     let pages = move || info().map(|c| c.pages).unwrap_or(0);
     let url = move |c: &ReaderChapter, i: usize| format!("{}/page/{}/{i}", c.base, c.key);
     let strip_mode = move || prefs.with_untracked(|p| p.mode == ReaderMode::Strip);

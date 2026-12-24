@@ -190,7 +190,7 @@ impl Store {
 
     // ---- library -----------------------------------------------------------
 
-    const LIBRARY_SELECT: &'static str = "SELECT m.summary, l.status, l.progress, l.position_s, l.score, l.synced, l.updated_at
+    const LIBRARY_SELECT: &'static str = "SELECT m.summary, l.status, l.progress, l.position_s, l.score, l.synced, l.updated_at, l.position_unit
          FROM library l JOIN media m ON m.id = l.media_id";
 
     fn library_row(row: &SqliteRow) -> anyhow::Result<LibraryEntry> {
@@ -204,6 +204,7 @@ impl Store {
             score: row.try_get(4)?,
             synced: row.try_get::<i64, _>(5)? != 0,
             updated_at: row.try_get(6)?,
+            position_unit: row.try_get(7)?,
         })
     }
 
@@ -220,12 +221,12 @@ impl Store {
     }
 
     pub async fn library_stats(&self) -> anyhow::Result<yomimi_core::LibraryStats> {
-        let sql = "SELECT m.summary, l.status, l.progress, l.position_s, l.score, l.synced, l.updated_at, m.details
+        let sql = "SELECT m.summary, l.status, l.progress, l.position_s, l.score, l.synced, l.updated_at, l.position_unit, m.details
              FROM library l JOIN media m ON m.id = l.media_id";
         let rows = sqlx::query(sql).fetch_all(&self.pool).await?;
         let mut entries = Vec::with_capacity(rows.len());
         for row in &rows {
-            let details: Option<String> = row.try_get(7)?;
+            let details: Option<String> = row.try_get(8)?;
             let details = details.and_then(|d| serde_json::from_str::<MediaDetails>(&d).ok());
             entries.push((Self::library_row(row)?, details));
         }
@@ -253,21 +254,22 @@ impl Store {
         row.as_ref().map(Self::library_row).transpose()
     }
 
-    /// Writes progress locally and marks the row for the next sync.
+    /// Writes progress locally and marks the row for the next sync. `place` is an episode or
+    /// chapter and how far into it the person is.
     pub async fn set_progress(
         &self,
         media: &MediaSummary,
         progress: f64,
-        position: Option<f64>,
+        place: Option<(f64, f64)>,
     ) -> anyhow::Result<LibraryEntry> {
         self.upsert_media(media).await?;
         let completed = media.total_units().is_some_and(|t| t > 0 && progress >= t as f64);
         let status = if completed { "COMPLETED" } else { "CURRENT" };
         sqlx::query(
-            "INSERT INTO library (media_id, status, progress, position_s, synced, updated_at)
-             VALUES (?1, ?2, ?3, ?4, 0, ?5)
+            "INSERT INTO library (media_id, status, progress, position_s, position_unit, synced, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?6, 0, ?5)
              ON CONFLICT(media_id) DO UPDATE SET
-               progress = ?3, position_s = ?4,
+               progress = ?3, position_s = ?4, position_unit = ?6,
                updated_at = CASE WHEN library.progress = ?3 AND library.status = ?2
                                  THEN MAX(?5, library.updated_at) ELSE MAX(?5, library.updated_at + 1) END,
                synced = CASE WHEN library.progress = ?3 AND library.status = ?2 THEN library.synced ELSE 0 END,
@@ -278,17 +280,19 @@ impl Store {
         .bind(media.id)
         .bind(status)
         .bind(progress)
-        .bind(position)
+        .bind(place.map(|p| p.1))
         .bind(now())
+        .bind(place.map(|p| p.0))
         .execute(&self.pool)
         .await?;
         self.entry(media.id).await?.context("library row missing")
     }
 
-    /// Saves the resume position without touching sync state.
-    pub async fn set_position(&self, media_id: i64, position: Option<f64>) -> anyhow::Result<()> {
-        sqlx::query("UPDATE library SET position_s = ?, updated_at = MAX(?, updated_at) WHERE media_id = ?")
+    /// Saves how far into an episode or chapter the person is, without touching sync state.
+    pub async fn set_position(&self, media_id: i64, unit: f64, position: f64) -> anyhow::Result<()> {
+        sqlx::query("UPDATE library SET position_s = ?, position_unit = ?, updated_at = MAX(?, updated_at) WHERE media_id = ?")
             .bind(position)
+            .bind(unit)
             .bind(now())
             .bind(media_id)
             .execute(&self.pool)

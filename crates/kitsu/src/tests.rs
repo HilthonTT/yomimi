@@ -40,6 +40,7 @@ fn entry(kind: MediaKind, status: ListStatus, progress: f64, score: Option<f64>)
         status,
         progress,
         position: None,
+        position_unit: None,
         score,
         synced: true,
         updated_at: 0,

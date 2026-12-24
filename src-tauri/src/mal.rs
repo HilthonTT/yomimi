@@ -162,6 +162,7 @@ pub async fn import(state: &AppState) -> anyhow::Result<usize> {
                     status: e.status,
                     progress: e.progress,
                     position: None,
+                    position_unit: None,
                     score: e.score,
                     synced: false,
                     updated_at: if e.updated_at > 0 { e.updated_at } else { yomimi_mal::now() },

@@ -56,10 +56,10 @@ pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, posit
     }
     if (progress + 1.0 - episode).abs() < f64::EPSILON {
         if entry.is_some() {
-            state.store.set_position(media_id, Some(position)).await?;
+            state.store.set_position(media_id, episode, position).await?;
         } else {
             let media = super::anime::summary(&state, media_id).await.map_err(|e| anyhow::anyhow!(e.0))?;
-            state.store.set_progress(&media, progress, Some(position)).await?;
+            state.store.set_progress(&media, progress, Some((episode, position))).await?;
             let _ = app.emit("library-changed", ());
         }
     }

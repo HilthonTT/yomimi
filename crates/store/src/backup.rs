@@ -112,10 +112,10 @@ impl Store {
         for e in &library {
             self.upsert_media(&e.media).await?;
             sqlx::query(
-                "INSERT INTO library (media_id, status, progress, position_s, score, synced, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO library (media_id, status, progress, position_s, position_unit, score, synced, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(media_id) DO UPDATE SET status = excluded.status, progress = excluded.progress,
-                   position_s = excluded.position_s, score = excluded.score, synced = excluded.synced,
+                   position_s = excluded.position_s, position_unit = excluded.position_unit, score = excluded.score, synced = excluded.synced,
                    updated_at = excluded.updated_at
                  WHERE excluded.updated_at >= library.updated_at",
             )
@@ -123,6 +123,7 @@ impl Store {
             .bind(e.status.as_str())
             .bind(e.progress)
             .bind(e.position)
+            .bind(e.position_unit)
             .bind(e.score)
             .bind(e.synced as i64)
             .bind(e.updated_at)
@@ -145,6 +146,16 @@ impl Store {
             .execute(&self.pool)
             .await?;
         }
+        // Older backups don't say which chapter a saved place is in, but the history may.
+        sqlx::query(
+            "UPDATE library SET position_unit = CASE
+                 WHEN (SELECT kind FROM media WHERE id = library.media_id) = 'anime' THEN progress + 1
+                 ELSE (SELECT h.unit FROM history h WHERE h.media_id = library.media_id AND h.unit > library.progress)
+               END
+             WHERE position_s IS NOT NULL AND position_unit IS NULL",
+        )
+        .execute(&self.pool)
+        .await?;
         // Ids belong to the other database, so a playlist counts as already here when its content matches.
         let existing = self.playlists().await?;
         for mut p in playlists.into_iter().rev() {

@@ -145,8 +145,11 @@ pub struct LibraryEntry {
     pub status: ListStatus,
     /// Episode or chapter number.
     pub progress: f64,
-    /// Seconds into the current episode, or page index in the current chapter.
+    /// Seconds into the episode or page index in the chapter `position_unit`.
     pub position: Option<f64>,
+    /// The episode or chapter `position` is in. None when that isn't known.
+    #[serde(default)]
+    pub position_unit: Option<f64>,
     pub score: Option<f64>,
     pub synced: bool,
     pub updated_at: i64,

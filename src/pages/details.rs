@@ -1095,14 +1095,9 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         let title = title.clone();
         move |index: usize, all: Vec<Chapter>| {
             let Some(l) = link.get_untracked() else { return };
-            let e = entry.get_untracked();
-            let start_page = e
-                .filter(|e| {
-                    let next = all.iter().map(|c| c.number).filter(|n| *n > e.progress).fold(f64::INFINITY, f64::min);
-                    all.get(index).is_some_and(|c| c.number == next)
-                        // The saved place can be in a chapter that isn't listed.
-                        && (problem.with_untracked(|p| p.is_none()) || next <= e.progress.floor() + 1.0)
-                })
+            let start_page = entry
+                .get_untracked()
+                .filter(|e| e.position_unit.is_some() && e.position_unit == all.get(index).map(|c| c.number))
                 .and_then(|e| e.position);
             reader.set(Some(ReaderState {
                 media_id: Some(media_id),

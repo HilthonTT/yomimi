@@ -22,14 +22,14 @@ fn manga(id: i64, chapters: Option<i64>) -> MediaSummary {
 async fn progress_creates_entry_and_completes() {
     let s = Store::in_memory().await.unwrap();
     let m = manga(1, Some(10));
-    let e = s.set_progress(&m, 3.0, Some(5.0)).await.unwrap();
+    let e = s.set_progress(&m, 3.0, Some((4.0, 5.0))).await.unwrap();
     assert_eq!(e.status, ListStatus::Current);
     assert!(!e.synced);
     s.mark_synced(1, now(), 9).await.unwrap();
     assert_eq!(s.unsynced_count().await.unwrap(), 0);
 
     // Same progress, new position: stays synced.
-    let e = s.set_progress(&m, 3.0, Some(9.0)).await.unwrap();
+    let e = s.set_progress(&m, 3.0, Some((4.0, 9.0))).await.unwrap();
     assert!(e.synced);
     assert_eq!(e.position, Some(9.0));
 
@@ -63,6 +63,7 @@ async fn remote_import_keeps_unsynced_local_changes() {
         status: ListStatus::Current,
         progress: 4.0,
         position: None,
+        position_unit: None,
         score: None,
         synced: true,
         updated_at: 0,
@@ -276,7 +277,7 @@ async fn mal_tracks_what_was_sent() {
     s.mal_mark_all_pushed().await.unwrap();
     assert_eq!(s.mal_pending_count().await.unwrap(), 0);
 
-    s.set_position(1, Some(12.0)).await.unwrap();
+    s.set_position(1, 4.0, 12.0).await.unwrap();
     assert_eq!(s.mal_pending_count().await.unwrap(), 0);
     s.set_progress(&manga(1, None), 3.5, None).await.unwrap();
     assert_eq!(s.mal_pending_count().await.unwrap(), 0);
@@ -311,6 +312,7 @@ async fn mal_ids_and_imports() {
         status: ListStatus::Current,
         progress,
         position: None,
+        position_unit: None,
         score: Some(8.0),
         synced: false,
         updated_at: 100,
@@ -516,7 +518,7 @@ async fn simkl_sends_anime_only_and_remembers_what_was_sent() {
 }
 
 fn remote(m: &MediaSummary, progress: f64) -> LibraryEntry {
-    LibraryEntry { media: m.clone(), status: ListStatus::Current, progress, position: None, score: None, synced: true, updated_at: 5 }
+    LibraryEntry { media: m.clone(), status: ListStatus::Current, progress, position: None, position_unit: None, score: None, synced: true, updated_at: 5 }
 }
 
 #[tokio::test]
@@ -557,7 +559,7 @@ async fn titles_deleted_on_anilist_are_pruned_only_for_that_account() {
 async fn pulling_keeps_fractional_progress_and_reports_changes() {
     let s = Store::in_memory().await.unwrap();
     let m = manga(1, None);
-    let e = s.set_progress(&m, 10.5, Some(4.0)).await.unwrap();
+    let e = s.set_progress(&m, 10.5, Some((11.0, 4.0))).await.unwrap();
     s.mark_synced(1, e.updated_at, 9).await.unwrap();
     assert_eq!(s.import_remote(&[remote(&m, 10.0)], 9).await.unwrap(), 0);
     let e = s.entry(1).await.unwrap().unwrap();
@@ -718,4 +720,30 @@ async fn browse_lists_are_replaced_and_expire() {
 
     sqlx::query("UPDATE browse_cache SET items = 'old format'").execute(&s.pool).await.unwrap();
     assert!(s.cached_browse("b").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_saved_place_belongs_to_one_chapter() {
+    let s = Store::in_memory().await.unwrap();
+    let m = manga(1, None);
+    s.set_progress(&m, 10.0, None).await.unwrap();
+    s.record_history(&m, 50.0, Some(25.0), Some(40.0)).await.unwrap();
+    s.set_position(1, 50.0, 25.0).await.unwrap();
+    let place = |e: LibraryEntry| (e.position_unit, e.position);
+    assert_eq!(place(s.entry(1).await.unwrap().unwrap()), (Some(50.0), Some(25.0)));
+
+    // Backups from before this was saved: chapters get it from the history, episodes are the next one.
+    let show = MediaSummary { kind: MediaKind::Anime, ..manga(2, None) };
+    s.set_progress(&show, 1.0, Some((2.0, 300.0))).await.unwrap();
+    let mut dump = s.export_json().await.unwrap();
+    for e in dump["library"].as_array_mut().unwrap() {
+        e.as_object_mut().unwrap().remove("position_unit").unwrap();
+    }
+    let t = Store::in_memory().await.unwrap();
+    t.import_json(&dump).await.unwrap();
+    assert_eq!(place(t.entry(2).await.unwrap().unwrap()), (Some(2.0), Some(300.0)));
+    assert_eq!(place(t.entry(1).await.unwrap().unwrap()), (Some(50.0), Some(25.0)));
+
+    s.set_progress(&m, 11.0, None).await.unwrap();
+    assert_eq!(place(s.entry(1).await.unwrap().unwrap()), (None, None));
 }

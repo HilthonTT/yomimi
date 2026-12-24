@@ -159,10 +159,10 @@ pub async fn reader_progress(
     }
     if chapter > progress {
         match entry {
-            Some(_) => state.store.set_position(media_id, Some(page)).await?,
+            Some(_) => state.store.set_position(media_id, chapter, page).await?,
             None => {
                 let media = super::anime::summary(&state, media_id).await?;
-                state.store.set_progress(&media, progress, Some(page)).await?;
+                state.store.set_progress(&media, progress, Some((chapter, page))).await?;
                 let _ = app.emit("library-changed", ());
             }
         }

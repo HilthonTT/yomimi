@@ -130,6 +130,7 @@ pub fn to_entry(e: &Value) -> anyhow::Result<Option<LibraryEntry>> {
         status,
         progress: e["progress"].as_f64().unwrap_or(0.0),
         position: None,
+        position_unit: None,
         score,
         synced: true,
         updated_at: e["updatedAt"].as_i64().unwrap_or(0),

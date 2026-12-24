@@ -104,6 +104,7 @@ mod tests {
             status,
             progress,
             position: None,
+            position_unit: None,
             score,
             synced: true,
             updated_at: 0,

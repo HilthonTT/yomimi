@@ -254,6 +254,7 @@ mod tests {
             status: ListStatus::Current,
             progress: 0.0,
             position: None,
+            position_unit: None,
             score,
             synced: true,
             updated_at: -id,
