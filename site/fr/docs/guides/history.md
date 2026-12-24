@@ -29,3 +29,17 @@ Cliquez sur la couverture ou le titre pour ouvrir plutôt la page de détails.
 - Pour tout effacer, cliquez sur le bouton d'effacement en haut de la page et confirmez avec **Effacer**.
 
 Retirer l'historique ne modifie ni votre bibliothèque ni votre progression.
+
+## Mode incognito {#incognito-mode}
+
+Cliquez sur **Mode incognito** en bas de la barre latérale, ou activez-le dans les réglages, section **Données**, pour lire et regarder sans laisser de trace dans yomimi. Le bouton reste en surbrillance tant que le mode est activé, y compris après un redémarrage.
+
+Tant qu'il est activé, yomimi :
+
+- n'ajoute rien à votre historique ;
+- n'enregistre pas votre position, ne marque pas les épisodes ou chapitres comme terminés et n'envoie pas cette progression à AniList ni à vos autres listes ;
+- n'affiche pas votre activité sur Discord.
+
+Il s'applique aussi aux lecteurs externes et aux navigateurs qui utilisent l'[accès à distance](./remote). Les changements que vous faites vous-même, comme choisir un statut ou marquer des chapitres comme lus, sont toujours enregistrés et synchronisés. Si un titre est ouvert quand vous désactivez le mode, il est enregistré à partir de ce moment.
+
+Le mode incognito ne cache pas votre activité aux sites que vous utilisez. Les téléchargements, les pages de manga en cache et les journaux restent aussi sur cet ordinateur.

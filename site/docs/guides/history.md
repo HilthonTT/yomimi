@@ -29,3 +29,17 @@ Click the cover or title to open the details page instead.
 - To clear everything, click the clear button at the top of the page and confirm with **Clear**.
 
 Removing history doesn't change your library or your progress.
+
+## Incognito mode
+
+Click **Incognito mode** at the bottom of the rail, or turn it on in **Settings → Data**, to read and watch without leaving a trace in yomimi. The button stays highlighted while it's on, and it stays on after a restart until you turn it off.
+
+While it's on, yomimi doesn't:
+
+- Add anything to your history.
+- Save your place, mark episodes or chapters as finished, or send that progress to AniList or your other lists.
+- Show what you're doing on Discord.
+
+It applies to external players and to browsers using [remote access](./remote) too. Changes you make yourself, such as setting a status or marking chapters as read, are still saved and synced. If something is open when you turn incognito mode off, it's recorded from then on.
+
+Incognito mode doesn't hide your activity from the sites you use. Downloads, cached manga pages and log files also stay on this computer.

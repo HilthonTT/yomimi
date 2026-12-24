@@ -227,6 +227,7 @@ When it's running, the card lists the addresses to open on the other device, and
 | Language | English | English, Français or 日本語. The interface reloads to apply it. |
 | Show adult content | Off | Shows adult titles and repository entries marked as adult. |
 | Offline mode | Off | Only downloaded chapters and local files, with no network requests. |
+| Incognito mode | Off | Read and watch without recording it. See [Incognito mode](./history#incognito-mode). |
 | Close to tray | Off | Desktop app only. Closing the window keeps yomimi running in the system tray, so downloads and new-episode checks continue. Click the tray icon to bring the window back, or choose **Quit** from its menu. |
 
 ### Data

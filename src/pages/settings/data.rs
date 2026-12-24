@@ -68,6 +68,7 @@ pub(super) fn DataSection() -> impl IntoView {
             </Row>
             <SwitchRow label=t("settings.show_adult") value=setting(|s| s.show_adult) set=|s, v| s.show_adult = v/>
             <SwitchRow label=t("settings.offline") hint=t("settings.offline_hint") value=setting(|s| s.offline_mode) set=|s, v| s.offline_mode = v/>
+            <SwitchRow label=t("settings.incognito") hint=t("settings.incognito_hint") value=setting(|s| s.incognito) set=|s, v| s.incognito = v/>
             {ipc::is_tauri().then(|| view! {
                 <SwitchRow label=t("settings.close_to_tray") hint=t("settings.close_to_tray_hint") value=setting(|s| s.close_to_tray) set=|s, v| s.close_to_tray = v/>
             })}

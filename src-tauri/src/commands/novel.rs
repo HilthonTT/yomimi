@@ -71,7 +71,7 @@ pub async fn book_chapter(state: State<'_, AppState>, key: String, index: usize)
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn set_book_position(state: State<'_, AppState>, path: String, chapter: usize, offset: f64) -> Result<()> {
-    if !state.store.is_local_file(&path).await? {
+    if state.incognito().await || !state.store.is_local_file(&path).await? {
         return Ok(());
     }
     let p = BookPosition { chapter, offset: offset.clamp(0.0, 1.0) };

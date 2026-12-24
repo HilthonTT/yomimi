@@ -24,6 +24,9 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, mut setti
     state.hub.set_encoder(settings.hw_encoder.clone().filter(|e| !e.is_empty())).await;
     state.builtins.configure(&settings);
     *state.settings.write().await = settings.clone();
+    if settings.incognito {
+        state.presence.clear();
+    }
     state.downloads_wake.notify_one();
     crate::remote::apply(&app).await;
     Ok(if remote { without_secrets(settings) } else { settings })

@@ -27,6 +27,7 @@ impl Store {
     pub async fn export_json(&self) -> anyhow::Result<serde_json::Value> {
         let mut settings = self.settings().await?;
         settings.torrent_client.password.clear();
+        settings.incognito = false;
         let links: Vec<(i64, String, String, String)> =
             sqlx::query_as("SELECT media_id, source_id, entry_id, entry_title FROM source_links").fetch_all(&self.pool).await?;
         let links: Vec<SourceLink> = links
@@ -82,7 +83,10 @@ impl Store {
         let media: Vec<MediaSummary> = part(v, "media")?.unwrap_or_default();
 
         if let Some(mut s) = settings {
-            let current = self.settings().await?.torrent_client;
+            let current = self.settings().await?;
+            // Restoring a backup must not start or stop recording behind the person's back.
+            s.incognito = current.incognito;
+            let current = current.torrent_client;
             let client = &mut s.torrent_client;
             // Backups have no password. Keep the saved one if it's for the same client.
             if client.password.is_empty() && client.url == current.url && client.username == current.username {

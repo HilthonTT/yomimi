@@ -32,7 +32,7 @@ fn now_ms() -> i64 {
 fn client_id(settings: &Settings) -> Option<String> {
     let id = settings.discord.client_id.trim();
     let id = if id.is_empty() { option_env!("YOMIMI_DISCORD_CLIENT_ID").unwrap_or("") } else { id };
-    (settings.discord.enabled && !id.is_empty()).then(|| id.to_string())
+    (settings.discord.enabled && !settings.incognito && !id.is_empty()).then(|| id.to_string())
 }
 
 impl Presence {
@@ -153,5 +153,20 @@ fn run(rx: Receiver<Msg>) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incognito_hides_presence() {
+        let mut s = Settings::default();
+        s.discord.enabled = true;
+        s.discord.client_id = "123".into();
+        assert_eq!(client_id(&s).as_deref(), Some("123"));
+        s.incognito = true;
+        assert_eq!(client_id(&s), None);
     }
 }

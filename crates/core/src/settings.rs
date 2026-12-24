@@ -288,6 +288,8 @@ pub struct Settings {
     pub hw_encoder: Option<String>,
     pub page_cache_mb: u64,
     pub offline_mode: bool,
+    /// Read and watch without saving history, progress or positions, or showing it on Discord.
+    pub incognito: bool,
     pub show_adult: bool,
     pub extension_repo: String,
     pub sync_interval_min: u64,
@@ -332,6 +334,7 @@ impl Default for Settings {
             hw_encoder: None,
             page_cache_mb: 2048,
             offline_mode: false,
+            incognito: false,
             show_adult: false,
             extension_repo: String::new(),
             sync_interval_min: 5,

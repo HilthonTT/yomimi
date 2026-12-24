@@ -25,6 +25,9 @@ pub async fn save_position(app: AppHandle, media_id: i64, episode: f64, position
 
 pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, position: f64, duration: f64) -> anyhow::Result<Option<LibraryEntry>> {
     let state = app.state::<AppState>();
+    if state.incognito().await {
+        return state.store.entry(media_id).await;
+    }
     super::history::record(&state, media_id, episode, Some(position), (duration > 0.0).then_some(duration)).await;
     let entry = state.store.entry(media_id).await?;
     let progress = entry.as_ref().map(|e| e.progress).unwrap_or(0.0);

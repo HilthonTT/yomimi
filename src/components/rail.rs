@@ -2,15 +2,18 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_location;
 
-use crate::app::{Auth, PaletteOpen};
+use crate::app::{AppSettings, Auth, PaletteOpen};
 use crate::components::icons::Icon;
 use crate::i18n::t;
+use crate::pages::settings::update_settings;
 
 /// Slim left icon rail that expands on hover and while the keyboard is in it.
 #[component]
 pub fn Rail() -> impl IntoView {
     let palette = expect_context::<PaletteOpen>();
     let auth = expect_context::<Auth>();
+    let settings = expect_context::<AppSettings>().0;
+    let incognito = Memo::new(move |_| settings.with(|s| s.as_ref().is_some_and(|s| s.incognito)));
     let location = use_location();
     let items: [(&str, &str, &str); 10] = [
         ("/", "home", "nav.home"),
@@ -66,6 +69,22 @@ pub fn Rail() -> impl IntoView {
                     .collect_view()}
 
                 <div class="flex-1"></div>
+                <button
+                    class=move || {
+                        if incognito.get() {
+                            "flex h-10 shrink-0 items-center gap-3 rounded-xl bg-accent px-2.5 text-white transition-colors duration-150 hover:bg-accent-hi"
+                        } else {
+                            "flex h-10 shrink-0 items-center gap-3 rounded-xl px-2.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-text"
+                        }
+                    }
+                    title=t("settings.incognito_hint")
+                    aria-label=t("settings.incognito")
+                    aria-pressed=move || incognito.get().to_string()
+                    on:click=move |_| update_settings(|s| s.incognito = !s.incognito)
+                >
+                    <Icon name="eye_off" class="h-5 w-5 shrink-0"/>
+                    <span class="whitespace-nowrap text-sm font-medium opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-has-[:focus-visible]/rail:opacity-100">{t("settings.incognito")}</span>
+                </button>
                 {move || {
                     let viewer = auth.0.get().and_then(|a| a.viewer);
                     let pending = auth.0.get().map(|a| a.pending_sync).unwrap_or(0);

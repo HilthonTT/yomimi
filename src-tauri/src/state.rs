@@ -74,6 +74,12 @@ impl AppState {
         self.settings.read().await.clone()
     }
 
+    /// Whether what is read and watched should leave no trace. Checked wherever progress is saved
+    /// on its own; changes made by hand, like marking a chapter read, still count.
+    pub async fn incognito(&self) -> bool {
+        self.settings.read().await.incognito
+    }
+
     pub fn manga_source(&self, id: &str) -> anyhow::Result<Arc<dyn MangaSource>> {
         if yomimi_builtin::is_builtin(id) {
             return Ok(self.builtins.get(id)?);

@@ -420,6 +420,8 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("settings.show_adult", "成人向けコンテンツを表示"),
     ("settings.offline", "オフラインモード"),
     ("settings.offline_hint", "ダウンロード済みのチャプターとローカルファイルのみを使い、ネットワークには接続しません。"),
+    ("settings.incognito", "シークレットモード"),
+    ("settings.incognito_hint", "オフにするまで、読んだり見たりした内容は履歴、進捗、リスト、Discordのステータスに反映されません。"),
     ("settings.backup", "バックアップ"),
     ("settings.backup_hint", "ライブラリ、履歴、プレイリスト、ブックマーク、ダウンロードのルール、ソースのリンク、リーダーの設定、アプリの設定を JSON で保存します。パスワード、API キー、アカウントのログイン情報は含まれません。"),
     ("settings.export", "エクスポート"),

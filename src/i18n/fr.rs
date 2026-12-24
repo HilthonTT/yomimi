@@ -449,6 +449,8 @@ pub(super) const FR: &[(&str, &str)] = &[
     ("settings.show_adult", "Afficher le contenu pour adultes"),
     ("settings.offline", "Mode hors ligne"),
     ("settings.offline_hint", "Uniquement les chapitres téléchargés et les fichiers locaux ; aucune requête réseau."),
+    ("settings.incognito", "Mode incognito"),
+    ("settings.incognito_hint", "Rien de ce que vous lisez ou regardez n'est ajouté à votre historique, votre progression, vos listes ou votre statut Discord tant que ce mode est activé."),
     ("settings.backup", "Sauvegarde"),
     ("settings.backup_hint", "Votre bibliothèque, votre historique, vos playlists, vos favoris, vos règles de téléchargement, vos liens de source, vos options de lecture et vos paramètres au format JSON. Les mots de passe, clés API et connexions aux comptes ne sont pas inclus."),
     ("settings.export", "Exporter"),

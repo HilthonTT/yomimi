@@ -227,6 +227,7 @@ Les **Visionnages en groupe** se lancent depuis le menu du lecteur. Toutes les p
 | Langue | English | English, Français ou 日本語. L'interface se recharge pour l'appliquer. |
 | Afficher le contenu pour adultes | Désactivé | Affiche les titres pour adultes et les entrées de dépôt marquées comme pour adultes. |
 | Mode hors ligne | Désactivé | Uniquement les chapitres téléchargés et les fichiers locaux, sans aucune requête réseau. |
+| Mode incognito | Désactivé | Lire et regarder sans rien enregistrer. Voir [Mode incognito](./history#incognito-mode). |
 | Réduire dans la zone de notification | Désactivé | Application de bureau uniquement. Fermer la fenêtre laisse yomimi tourner dans la zone de notification, si bien que les téléchargements et la recherche de nouveaux épisodes continuent. Cliquez sur l'icône pour faire revenir la fenêtre, ou choisissez **Quitter** dans son menu. |
 
 ### Données {#data-1}

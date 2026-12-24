@@ -97,6 +97,9 @@ pub async fn reader_progress(
     page: f64,
     pages: usize,
 ) -> Result<Option<LibraryEntry>> {
+    if state.incognito().await {
+        return Ok(state.store.entry(media_id).await?);
+    }
     let page = page.max(0.0);
     super::history::record(&state, media_id, chapter, Some(page), Some(pages as f64)).await;
     let whole = page.floor() as usize;
