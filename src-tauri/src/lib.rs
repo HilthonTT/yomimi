@@ -143,6 +143,8 @@ pub fn run() {
             commands::library::set_status,
             commands::library::set_progress,
             commands::library::remove_entry,
+            commands::library::media_note,
+            commands::library::set_media_note,
             commands::library::palette_search,
             commands::player::presence_watching,
             commands::player::presence_reading,

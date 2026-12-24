@@ -37,6 +37,12 @@ La progression avance aussi toute seule :
 
 La progression ne fait qu'avancer de cette façon. Relire un chapitre plus ancien ne la fait pas baisser. Pour revenir en arrière, utilisez **−**, ou sélectionnez des chapitres et choisissez **Marquer comme non lu** (voir [Sélectionner des chapitres](./reading#selecting-chapters)).
 
+## Notes {#notes}
+
+Cliquez sur **Ajouter une note** sur la page de détails d'un titre pour écrire quelque chose à son sujet, par exemple où vous en étiez ou qui vous l'a conseillé. La note s'enregistre au fil de la saisie. Pour la supprimer, effacez son texte.
+
+Les notes restent dans yomimi. Elles ne sont pas envoyées à AniList ni à vos autres listes, et vos notes AniList ne sont pas affichées ici. Une note est conservée si vous retirez le titre de votre bibliothèque, et elle est incluse dans les [sauvegardes](#backups).
+
 ## La page Bibliothèque {#the-library-page}
 
 **Bibliothèque** dans la barre latérale affiche tous les titres de votre bibliothèque. Utilisez les onglets **Tout**, **Anime** et **Manga** pour filtrer par type, et les pastilles en dessous pour filtrer par statut. Chaque pastille indique combien de titres ont ce statut.
@@ -89,6 +95,6 @@ yomimi peut aussi envoyer vos changements à [Kitsu](./kitsu).
 
 ## Sauvegardes {#backups}
 
-**Paramètres → Données → Sauvegarde** exporte votre bibliothèque, votre progression, votre historique, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres dans un fichier JSON, et permet de les réimporter. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus : reconnectez-vous après une restauration sur un autre ordinateur. Voir la [référence des paramètres](./settings#data).
+**Paramètres → Données → Sauvegarde** exporte votre bibliothèque, votre progression, votre historique, vos notes, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres dans un fichier JSON, et permet de les réimporter. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus : reconnectez-vous après une restauration sur un autre ordinateur. Voir la [référence des paramètres](./settings#data).
 
 yomimi enregistre aussi une sauvegarde par jour tant qu'il est ouvert, et garde les 7 dernières. Pour en restaurer une, cliquez sur **Importer** et choisissez un fichier `yomimi-auto-….json` dans le dossier des sauvegardes indiqué dans **Paramètres → Données**. La date et l'heure du nom sont en UTC. Vous pouvez changer leur fréquence, leur nombre et leur emplacement, ou les désactiver.

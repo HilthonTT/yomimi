@@ -250,7 +250,7 @@ Si vous oubliez le mot de passe, supprimez le fichier `app-lock` dans le dossier
 
 | Option | Par défaut | Description |
 | --- | --- | --- |
-| Sauvegarde | | **Exporter** enregistre votre bibliothèque, votre progression, votre historique, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres au format JSON. **Importer** charge un tel fichier. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus. |
+| Sauvegarde | | **Exporter** enregistre votre bibliothèque, votre progression, votre historique, vos notes, vos playlists, vos favoris, vos règles de téléchargement automatique, les liens vers les sources, vos options de lecture et vos paramètres au format JSON. **Importer** charge un tel fichier. Les mots de passe, les clés API et les connexions aux comptes ne sont pas inclus. |
 | Sauvegardes automatiques | Activé | Enregistre le même fichier qu'**Exporter** tant que yomimi est ouvert : toutes les 12 heures, tous les jours, tous les 3 jours ou toutes les semaines. |
 | Sauvegardes à conserver | 7 | 3, 7, 14 ou 30. Les sauvegardes automatiques plus anciennes sont supprimées. |
 | Dossier des sauvegardes | `backups` dans le dossier de données | L'emplacement des sauvegardes automatiques. **Sauvegarder maintenant** en crée une tout de suite. Choisissez un dossier synchronisé ou un autre disque pour être à l'abri si celui-ci tombe en panne. |

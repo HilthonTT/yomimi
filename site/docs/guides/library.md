@@ -37,6 +37,12 @@ Progress also moves forward on its own:
 
 Progress only moves forward this way. Reading an older chapter again doesn't lower it. To go back, use **−**, or select chapters and choose **Mark unread** (see [Selecting chapters](./reading#selecting-chapters)).
 
+## Notes {#notes}
+
+Click **Add a note** on a title's details page to write something down about it, like where you stopped or who recommended it. It saves as you type. To delete a note, clear its text.
+
+Notes are only kept in yomimi. They aren't sent to AniList or your other lists, and your AniList notes aren't shown here. A note stays if you remove the title from your library, and it's included in [backups](#backups).
+
 ## The Library page
 
 **Library** in the rail shows every title in your library. Use the **All**, **Anime** and **Manga** tabs to filter by type, and the chips underneath to filter by status. Each chip shows how many titles have that status.
@@ -89,6 +95,6 @@ yomimi can also send your changes to [Kitsu](./kitsu).
 
 ## Backups
 
-**Settings → Data → Backup** exports your library, progress, history, playlists, bookmarks, auto-download rules, source links, reader options and settings to a JSON file, and imports them again. Passwords, API keys and account logins aren't included, so log in again after restoring on another computer. See the [settings reference](./settings#data).
+**Settings → Data → Backup** exports your library, progress, history, notes, playlists, bookmarks, auto-download rules, source links, reader options and settings to a JSON file, and imports them again. Passwords, API keys and account logins aren't included, so log in again after restoring on another computer. See the [settings reference](./settings#data).
 
 yomimi also saves a backup every day while it's running and keeps the last 7. To restore one, click **Import** and pick a `yomimi-auto-….json` file from the backup folder shown in **Settings → Data**. The date and time in the name are in UTC. You can change how often they're made, how many are kept and where they go, or turn them off.

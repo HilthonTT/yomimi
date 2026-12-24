@@ -133,6 +133,15 @@ pub struct Bookmark {
     pub added_at: i64,
 }
 
+/// What the person wrote about a title.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub media_id: i64,
+    pub text: String,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
 impl Bookmark {
     pub fn has_new(&self) -> bool {
         matches!((self.latest, self.seen), (Some(l), Some(s)) if l > s)

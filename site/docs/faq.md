@@ -75,7 +75,7 @@ Yes. Your library, history, downloaded chapters and local files are on your comp
 
 ### Can I back up my library?
 
-Yes. **Settings → Data → Backup → Export** saves your library, progress, history, playlists, bookmarks, auto-download rules, source links, reader options and settings as a JSON file, and **Import** restores it.
+Yes. **Settings → Data → Backup → Export** saves your library, progress, history, notes, playlists, bookmarks, auto-download rules, source links, reader options and settings as a JSON file, and **Import** restores it.
 
 ## Sources and extensions
 

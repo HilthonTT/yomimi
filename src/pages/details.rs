@@ -97,6 +97,7 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
                     </button>
                 </div>
             </Show>
+            <NoteBox media_id=media_id/>
             <div class="mt-10 px-10">
                 {match kind {
                     MediaKind::Anime => view! { <EpisodeList details=details.clone() entry=entry/> }.into_any(),
@@ -267,6 +268,118 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
                 </button>
             })}
         </div>
+    }
+}
+
+/// Saves whatever is typed until nothing is left to save, one request at a time so an older
+/// text never lands last. The signals are reference-counted, so this finishes after the page closes.
+fn save_note(media_id: i64, text: ArcRwSignal<String>, saved: ArcRwSignal<String>, saving: ArcRwSignal<bool>, toast: crate::components::toasts::Toasts) {
+    if saving.get_untracked() {
+        return;
+    }
+    saving.set(true);
+    leptos::task::spawn_local(async move {
+        while text.get_untracked() != saved.get_untracked() {
+            let now = text.get_untracked();
+            if let Err(e) = ipc::set_media_note(media_id, &now).await {
+                toast.error(tf("details.note_failed", &[&e]));
+                break;
+            }
+            saved.set(now);
+        }
+        saving.set(false);
+    });
+}
+
+#[component]
+fn NoteBox(media_id: i64) -> impl IntoView {
+    let toast = toasts();
+    let (text, saved, saving) = (ArcRwSignal::new(String::new()), ArcRwSignal::new(String::new()), ArcRwSignal::new(false));
+    // Nothing shows until the note is loaded, so a failure can't end in overwriting it.
+    let loaded = RwSignal::new(false);
+    let editing = RwSignal::new(false);
+    {
+        let (text, saved) = (text.clone(), saved.clone());
+        leptos::task::spawn_local(async move {
+            match ipc::media_note(media_id).await {
+                Ok(note) => {
+                    let note = note.unwrap_or_default();
+                    saved.set(note.clone());
+                    text.set(note);
+                    loaded.try_set(true);
+                }
+                Err(e) => toast.error(e),
+            }
+        });
+    }
+    let save = {
+        let (text, saved, saving) = (text.clone(), saved.clone(), saving.clone());
+        StoredValue::new(move || save_note(media_id, text.clone(), saved.clone(), saving.clone(), toast))
+    };
+    on_cleanup({
+        let save = save.get_value();
+        move || save()
+    });
+    let area = NodeRef::<leptos::html::Textarea>::new();
+    Effect::new(move |_| {
+        if let Some(el) = area.get() {
+            let _ = el.focus();
+        }
+    });
+    let seq = StoredValue::new(0u32);
+    let typed = move || {
+        seq.update_value(|n| *n += 1);
+        let n = seq.get_value();
+        set_timeout(
+            move || {
+                if seq.try_get_value() == Some(n) {
+                    save.with_value(|s| s());
+                }
+            },
+            std::time::Duration::from_millis(600),
+        );
+    };
+    let done = move |_| {
+        save.with_value(|s| s());
+        editing.set(false);
+    };
+    let (text, saved) = (RwSignal::from(text), RwSignal::from(saved));
+    let blank = Memo::new(move |_| text.with(|n| n.trim().is_empty()));
+    view! {
+        <Show when=move || loaded.get()>
+            <div class="mt-6 max-w-4xl px-10">
+                {move || if editing.get() {
+                    view! {
+                        <div class="rounded-2xl bg-surface p-4 ring-1 ring-border">
+                            <textarea
+                                class="block min-h-28 w-full resize-y rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm leading-relaxed text-text placeholder:text-faint focus:border-accent focus:outline-none"
+                                aria-label=t("details.note")
+                                placeholder=t("details.note_placeholder")
+                                node_ref=area
+                                prop:value=text.get_untracked()
+                                on:input=move |e| { text.set(event_target_value(&e)); typed() }
+                            ></textarea>
+                            <div class="mt-3 flex items-center justify-between gap-3">
+                                <p class="text-xs text-faint">{move || if text.get() == saved.get() { t("details.note_saved") } else { t("details.note_saving") }}</p>
+                                <button class=BTN on:click=done>{t("details.note_done")}</button>
+                            </div>
+                        </div>
+                    }.into_any()
+                } else if blank.get() {
+                    view! { <button class=format!("{BTN_GHOST} -ml-3") on:click=move |_| editing.set(true)><Icon name="file" class="h-4 w-4"/>{t("details.note_add")}</button> }.into_any()
+                } else {
+                    view! {
+                        <div class="rounded-2xl bg-surface p-4 ring-1 ring-border">
+                            <div class="flex items-center justify-between gap-3">
+                                <h2 class="text-sm font-semibold">{t("details.note")}</h2>
+                                <button class=BTN_GHOST on:click=move |_| editing.set(true)>{t("details.note_edit")}</button>
+                            </div>
+                            <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">{move || text.get()}</p>
+                        </div>
+                    }.into_any()
+                }}
+            </div>
+        </Show>
     }
 }
 

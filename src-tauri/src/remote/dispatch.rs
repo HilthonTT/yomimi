@@ -238,6 +238,18 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
             to_json(crate::commands::library::remove_entry(app.clone(), app.state(), media_id).await)
         }
+        "media_note" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64 }
+            let A { media_id } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::media_note(app.state(), media_id).await)
+        }
+        "set_media_note" => {
+            #[derive(Deserialize)]
+            struct A { media_id: i64, text: String }
+            let A { media_id, text } = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            to_json(crate::commands::library::set_media_note(app.state(), media_id, text).await)
+        }
         "palette_search" => {
             #[derive(Deserialize)]
             struct A { query: String }

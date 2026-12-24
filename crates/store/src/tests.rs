@@ -544,6 +544,7 @@ async fn backup_restores_everything_but_passwords() {
     let link = SourceLink { media_id: 5, source_id: "ext".into(), entry_id: "/m".into(), entry_title: "M".into() };
     s.set_source_link(&link).await.unwrap();
     s.set_reader_prefs(5, &ReaderPrefs::default()).await.unwrap();
+    s.set_note(5, "Lent vol. 2 to Sam").await.unwrap();
 
     let dump = s.export_json().await.unwrap();
     assert!(!dump.to_string().contains("hunter22"));
@@ -558,12 +559,31 @@ async fn backup_restores_everything_but_passwords() {
     assert_eq!(t.source_links(5).await.unwrap(), [link]);
     assert!(t.reader_prefs(5).await.unwrap().is_some());
     assert!(t.cached_media(5).await.unwrap().is_some());
+    assert_eq!(t.note(5).await.unwrap().as_deref(), Some("Lent vol. 2 to Sam"));
     assert!(!t.settings().await.unwrap().incognito);
     assert_eq!(t.settings().await.unwrap().auto_backup.folder, None);
 
     s.import_json(&dump).await.unwrap();
     assert!(s.settings().await.unwrap().incognito, "importing must not turn incognito off");
     assert_eq!(s.settings().await.unwrap().torrent_client.password, "hunter22");
+}
+
+#[tokio::test]
+async fn notes_are_saved_deleted_and_not_overwritten_by_older_backups() {
+    let s = Store::in_memory().await.unwrap();
+    assert_eq!(s.note(1).await.unwrap(), None);
+    s.set_note(1, "first").await.unwrap();
+    s.set_note(1, "second\nline").await.unwrap();
+    assert_eq!(s.note(1).await.unwrap().as_deref(), Some("second\nline"));
+
+    let backup = |text: &str, at: i64| serde_json::json!({ "version": 2, "notes": [{ "media_id": 1, "text": text, "updated_at": at }] });
+    s.import_json(&backup("old", 1)).await.unwrap();
+    assert_eq!(s.note(1).await.unwrap().as_deref(), Some("second\nline"));
+    s.import_json(&backup("new", now() + 100)).await.unwrap();
+    assert_eq!(s.note(1).await.unwrap().as_deref(), Some("new"));
+
+    s.set_note(1, "  \n").await.unwrap();
+    assert_eq!(s.note(1).await.unwrap(), None);
 }
 
 #[tokio::test]

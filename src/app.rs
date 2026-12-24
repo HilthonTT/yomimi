@@ -267,7 +267,10 @@ pub fn App() -> impl IntoView {
                     <div class="pointer-events-none absolute inset-0 bg-cover bg-center" style=style></div>
                 })}
                 <Show when=move || !immersive.0.get()>
-                    <Rail/>
+                    // Labels are read once, so these wait until the language is known.
+                    <Show when=move || ready.get() fallback=|| view! { <div class="h-full w-[68px] shrink-0 bg-surface"></div> }>
+                        <Rail/>
+                    </Show>
                 </Show>
                 <main class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden" id="main" on:scroll=move |_| nav.remember()>
                     <Show when=move || ready.get() fallback=|| view! { <div class="h-full"></div> }>
@@ -291,7 +294,9 @@ pub fn App() -> impl IntoView {
                 </main>
                 <ScrollMemory/>
                 <crate::components::lock::LockWatch/>
-                <Palette/>
+                <Show when=move || ready.get()>
+                    <Palette/>
+                </Show>
                 <PartyJoin/>
                 <UpdateNotice/>
                 <WhatsNew/>

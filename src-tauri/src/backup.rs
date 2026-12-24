@@ -55,7 +55,7 @@ fn due(last: Option<i64>, now: i64, every_hours: u32) -> bool {
 /// after losing the database, empty backups would otherwise push out the good ones.
 async fn write(store: &Store, dir: &Path, keep: u32, at: i64) -> anyhow::Result<Option<PathBuf>> {
     let data = store.export_json().await?;
-    if ["library", "history", "bookmarks"].iter().all(|k| data[k].as_array().is_none_or(|a| a.is_empty())) {
+    if ["library", "history", "bookmarks", "notes"].iter().all(|k| data[k].as_array().is_none_or(|a| a.is_empty())) {
         return Ok(None);
     }
     let bytes = serde_json::to_vec_pretty(&data)?;

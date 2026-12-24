@@ -63,6 +63,17 @@ pub async fn remove_entry(app: AppHandle, state: State<'_, AppState>, media_id: 
     Ok(())
 }
 
+/// The person's own note about a title. It stays in yomimi and isn't sent to any list.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn media_note(state: State<'_, AppState>, media_id: i64) -> Result<Option<String>> {
+    Ok(state.store.note(media_id).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_media_note(state: State<'_, AppState>, media_id: i64, text: String) -> Result<()> {
+    Ok(state.store.set_note(media_id, &text).await?)
+}
+
 /// Searches the library, AniList anime and AniList manga at once (command palette).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn palette_search(state: State<'_, AppState>, query: String) -> Result<PaletteResults> {

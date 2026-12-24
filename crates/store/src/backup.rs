@@ -3,7 +3,7 @@
 use anyhow::Context;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use yomimi_core::{AutoRule, Bookmark, HistoryEntry, LibraryEntry, MediaSummary, Playlist, ReaderPrefs, Settings, SourceLink};
+use yomimi_core::{AutoRule, Bookmark, HistoryEntry, LibraryEntry, MediaSummary, Note, Playlist, ReaderPrefs, Settings, SourceLink};
 
 use crate::Store;
 
@@ -57,6 +57,7 @@ impl Store {
             "settings": settings,
             "library": self.library(None).await?,
             "bookmarks": self.bookmarks().await?,
+            "notes": self.notes().await?,
             "history": self.history(None, -1).await?,
             "playlists": playlists,
             "auto_rules": rules,
@@ -74,6 +75,7 @@ impl Store {
         }
         let settings: Option<Settings> = part(v, "settings")?;
         let bookmarks: Vec<Bookmark> = part(v, "bookmarks")?.unwrap_or_default();
+        let notes: Vec<Note> = part(v, "notes")?.unwrap_or_default();
         let library: Vec<LibraryEntry> = part(v, "library")?.unwrap_or_default();
         let history: Vec<HistoryEntry> = part(v, "history")?.unwrap_or_default();
         let playlists: Vec<Playlist> = part(v, "playlists")?.unwrap_or_default();
@@ -103,6 +105,9 @@ impl Store {
         }
         for b in &bookmarks {
             self.import_bookmark(b).await?;
+        }
+        for n in &notes {
+            self.import_note(n).await?;
         }
         for e in &library {
             self.upsert_media(&e.media).await?;

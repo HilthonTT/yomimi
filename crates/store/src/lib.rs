@@ -6,6 +6,7 @@ mod history;
 mod local;
 mod kitsu;
 mod mal;
+mod notes;
 mod playlists;
 mod simkl;
 

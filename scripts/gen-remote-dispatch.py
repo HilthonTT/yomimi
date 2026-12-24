@@ -29,7 +29,7 @@ ALLOWED = {
     "list_downloads", "list_torrents", "add_torrent", "torrent_action", "delete_download", "retry_download",
     "pause_download", "list_extensions", "get_settings", "save_settings", "clear_page_cache", "check_update",
     "whats_new", "dismiss_whats_new", "app_info", "page_cache_size", "storage_usage", "delete_manga_series",
-    "prune_downloads", "history", "delete_history",
+    "prune_downloads", "history", "delete_history", "media_note", "set_media_note",
 }
 HOST_ONLY_BODY = ("pick_file", "pick_folder", "super::pick_", "super::save_", "save_file", ".dialog()", "dialog::", "opener", "open_path", "reveal_item")
 

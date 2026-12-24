@@ -272,6 +272,14 @@ pub async fn reader_prefs(media_id: Option<i64>) -> Result<ReaderPrefs, String> 
     call("reader_prefs", &json!({ "media_id": media_id })).await
 }
 
+pub async fn media_note(media_id: i64) -> Result<Option<String>, String> {
+    call("media_note", &json!({ "media_id": media_id })).await
+}
+
+pub async fn set_media_note(media_id: i64, text: &str) -> Result<(), String> {
+    call("set_media_note", &json!({ "media_id": media_id, "text": text })).await
+}
+
 pub async fn set_reader_prefs(media_id: Option<i64>, prefs: ReaderPrefs) -> Result<(), String> {
     call("set_reader_prefs", &json!({ "media_id": media_id, "prefs": prefs })).await
 }
