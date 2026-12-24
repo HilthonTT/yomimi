@@ -1,5 +1,6 @@
 mod airing;
 mod backup;
+mod chapters;
 mod commands;
 mod clients;
 mod covers;
@@ -79,6 +80,7 @@ pub fn run() {
             worker::spawn(handle.clone());
             airing::spawn(handle.clone());
             backup::spawn(handle.clone());
+            chapters::spawn(handle.clone());
             remote::forward_events(&handle);
             let h = handle.clone();
             tauri::async_runtime::spawn(async move { remote::apply(&h).await });
@@ -140,6 +142,8 @@ pub fn run() {
             commands::bookmarks::add_bookmark,
             commands::bookmarks::remove_bookmark,
             commands::bookmarks::check_bookmarks,
+            commands::bookmarks::chapter_feed,
+            commands::bookmarks::check_chapters,
             commands::library::get_library,
             commands::library::library_entry,
             commands::library::library_stats,

@@ -214,6 +214,8 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             to_json(crate::commands::bookmarks::remove_bookmark(app.state(), source_id, entry_id).await)
         }
         "check_bookmarks" => to_json(crate::commands::bookmarks::check_bookmarks(app.state()).await),
+        "chapter_feed" => to_json(crate::commands::bookmarks::chapter_feed(app.state()).await),
+        "check_chapters" => to_json(crate::commands::bookmarks::check_chapters(app.clone()).await),
         "get_library" => {
             #[derive(Deserialize)]
             struct A { kind: Option<MediaKind> }

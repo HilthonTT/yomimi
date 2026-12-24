@@ -146,9 +146,13 @@ Cliquez sur **Télécharger** à côté d'un stream pour télécharger un épiso
 
 ## Calendrier et téléchargement automatique {#schedule-and-auto-download}
 
-**Calendrier** dans la barre latérale propose deux vues.
+**Calendrier** dans la barre latérale propose trois vues.
 
 **Calendrier** montre ce qui est diffusé cette semaine, avec une liste **À rattraper** des épisodes diffusés depuis votre dernier visionnage. **Seulement ma liste** la limite aux séries de votre bibliothèque.
+
+**Nouveaux chapitres** liste les nouveaux chapitres des manga que vous lisez ou relisez, et ceux de vos [favoris](#bookmarks). Cliquez sur **Lire** pour ouvrir le premier que vous n'avez pas lu. Les chapitres lus sont grisés, et ils restent listés pendant 60 jours.
+
+yomimi les recherche toutes les 12 heures tant qu'il est ouvert, sur la source où vous lisez chaque titre. Changez cet intervalle à côté de **Vérifier**, de toutes les 3 heures à jamais, ou cliquez sur **Vérifier maintenant**. Pour qu'un manga soit vérifié, choisissez une fois sa série sur une source depuis sa page de détails. La première vérification d'un titre note seulement où il en est : les nouveaux chapitres apparaissent à partir de la suivante.
 
 **Téléchargement auto** télécharge les nouveaux épisodes des séries que vous suivez au fil de leur diffusion. yomimi consulte AniList toutes les 15 minutes. Quand un nouvel épisode d'une série dotée d'une règle est diffusé, il le cherche dans vos extensions anime et télécharge la meilleure version qui passe les filtres de la règle.
 

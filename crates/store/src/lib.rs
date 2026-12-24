@@ -2,6 +2,7 @@ mod airing;
 mod anilist;
 mod backup;
 mod bookmarks;
+mod chapters;
 mod history;
 mod local;
 mod kitsu;

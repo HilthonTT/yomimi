@@ -619,6 +619,40 @@ async fn moves_titles_between_sources() {
 }
 
 #[tokio::test]
+async fn new_chapters_are_listed_once() {
+    use yomimi_core::{Chapter, SourceEntry};
+    let s = Store::in_memory().await.unwrap();
+    let entry = |id: &str| SourceEntry { id: id.into(), title: id.to_uppercase(), cover: None };
+    let list = |n: &[f64]| -> Vec<Chapter> {
+        n.iter().map(|&number| Chapter { id: format!("c{number}"), number, title: None, volume: None, group: None, date: None, language: None }).collect()
+    };
+    let (day, a) = (86_400, entry("a"));
+    s.set_progress(&manga(1, None), 11.0, None).await.unwrap();
+    assert!(s.record_chapters("ext", &a, Some(1), &list(&[]), day).await.unwrap().is_empty());
+    assert!(s.record_chapters("ext", &a, Some(1), &list(&[1.0, 10.0]), day).await.unwrap().is_empty(), "the first check lists nothing");
+    let later = list(&[12.0, 10.0, 11.0, 11.0, 10.5, f64::NAN]);
+    assert_eq!(s.record_chapters("ext", &a, Some(1), &later, 2 * day).await.unwrap(), [10.5, 11.0, 12.0]);
+    assert!(s.record_chapters("ext", &a, Some(1), &later, 3 * day).await.unwrap().is_empty());
+    assert!(s.record_chapters("ext", &a, Some(1), &list(&[9.0]), 3 * day).await.unwrap().is_empty());
+    assert!(s.record_chapters("ext", &a, Some(1), &later, 3 * day).await.unwrap().is_empty(), "chapters that vanish and come back aren't new");
+
+    s.add_bookmark("ext", &entry("b"), Some(3.0)).await.unwrap();
+    s.record_chapters("ext", &entry("b"), None, &list(&[3.0]), 3 * day).await.unwrap();
+    s.record_chapters("ext", &entry("b"), None, &list(&[3.0, 4.0]), 4 * day).await.unwrap();
+    let seen = |u: Vec<yomimi_core::ChapterUpdate>| u.iter().map(|u| (u.entry.id.clone(), u.number, u.read)).collect::<Vec<_>>();
+    let u = s.chapter_updates().await.unwrap();
+    assert!(u[0].media.is_none() && u[1].media.is_some());
+    assert_eq!(seen(u), [("b".into(), 4.0, false), ("a".into(), 12.0, false), ("a".into(), 11.0, true), ("a".into(), 10.5, true)]);
+
+    s.bookmark_seen("ext", "b", 4.0).await.unwrap();
+    assert!(s.chapter_updates().await.unwrap()[0].read);
+    s.remove_bookmark("ext", "b").await.unwrap();
+    assert_eq!(s.chapter_updates().await.unwrap().len(), 3, "removed titles aren't listed");
+    s.record_chapters("ext", &a, Some(1), &list(&[13.0]), 63 * day).await.unwrap();
+    assert_eq!(seen(s.chapter_updates().await.unwrap()), [("a".into(), 13.0, false)], "old ones are dropped");
+}
+
+#[tokio::test]
 async fn damaged_or_newer_backups_change_nothing() {
     let s = Store::in_memory().await.unwrap();
     let settings = Settings { language: "fr".into(), ..Default::default() };

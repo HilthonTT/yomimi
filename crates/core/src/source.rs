@@ -133,6 +133,34 @@ pub struct Bookmark {
     pub added_at: i64,
 }
 
+/// A chapter that came out since the title was last checked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChapterUpdate {
+    pub source_id: String,
+    pub source_name: String,
+    pub entry: SourceEntry,
+    /// None for a bookmark.
+    pub media: Option<crate::MediaSummary>,
+    pub number: f64,
+    pub chapter_title: Option<String>,
+    pub found_at: i64,
+    pub read: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChapterFeed {
+    pub updates: Vec<ChapterUpdate>,
+    /// Unix time of the last check that reached a source.
+    pub checked_at: Option<i64>,
+}
+
+/// What one check found, counted in titles.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChapterCheck {
+    pub updated: usize,
+    pub failed: usize,
+}
+
 /// A source and how many titles are matched or bookmarked on it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceUsage {

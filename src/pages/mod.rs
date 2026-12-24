@@ -1,4 +1,5 @@
 pub mod browse;
+pub mod chapters;
 pub mod details;
 pub mod downloader;
 pub mod downloads;

@@ -257,12 +257,13 @@ impl Default for RemoteAccess {
 #[serde(default)]
 pub struct Notifications {
     pub new_episodes: bool,
+    pub new_chapters: bool,
     pub auto_downloads: bool,
 }
 
 impl Default for Notifications {
     fn default() -> Self {
-        Self { new_episodes: true, auto_downloads: true }
+        Self { new_episodes: true, new_chapters: true, auto_downloads: true }
     }
 }
 
@@ -332,6 +333,8 @@ pub struct Settings {
     pub appearance: Appearance,
     pub local: LocalLibrary,
     pub notifications: Notifications,
+    /// How often to look for new chapters of manga being read and bookmarks. 0 for never.
+    pub chapter_check_hours: u32,
     pub auto_download_enabled: bool,
     pub external_player: ExternalPlayer,
     pub discord: Discord,
@@ -380,6 +383,7 @@ impl Default for Settings {
             appearance: Appearance::default(),
             local: LocalLibrary::default(),
             notifications: Notifications::default(),
+            chapter_check_hours: 12,
             auto_download_enabled: true,
             external_player: ExternalPlayer::default(),
             discord: Discord::default(),

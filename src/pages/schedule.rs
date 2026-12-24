@@ -16,7 +16,13 @@ use crate::util::{ago, cover_of, fmt_num};
 #[derive(Clone, Copy, PartialEq)]
 enum View {
     Calendar,
+    Chapters,
     Auto,
+}
+
+thread_local! {
+    /// The view last open, so coming back from a chapter or a title returns to it.
+    static LAST_VIEW: std::cell::Cell<View> = const { std::cell::Cell::new(View::Calendar) };
 }
 
 fn local_midnight(offset_days: i32) -> i64 {
@@ -29,7 +35,7 @@ fn local_midnight(offset_days: i32) -> i64 {
     (d.get_time() / 1000.0) as i64
 }
 
-fn day_label(ts: i64) -> String {
+pub fn day_label(ts: i64) -> String {
     let d = js_sys::Date::new(&((ts * 1000) as f64).into());
     let opts = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&opts, &"weekday".into(), &"long".into());
@@ -39,15 +45,16 @@ fn day_label(ts: i64) -> String {
     d.to_locale_date_string(&lang, &opts).into()
 }
 
-fn clock(ts: i64) -> String {
+pub fn clock(ts: i64) -> String {
     let d = js_sys::Date::new(&((ts * 1000) as f64).into());
     format!("{:02}:{:02}", d.get_hours(), d.get_minutes())
 }
 
 #[component]
 pub fn Schedule() -> impl IntoView {
-    let view = RwSignal::new(View::Calendar);
-    let views = vec![(View::Calendar, t("schedule.calendar").to_string()), (View::Auto, t("schedule.auto_download").to_string())];
+    let view = RwSignal::new(LAST_VIEW.get());
+    Effect::new(move |_| LAST_VIEW.set(view.get()));
+    let views = vec![(View::Calendar, t("schedule.calendar").to_string()), (View::Chapters, t("chapters.title").to_string()), (View::Auto, t("schedule.auto_download").to_string())];
     view! {
         <div class="pb-12">
             <PageHeader title=t("nav.schedule")>
@@ -56,6 +63,7 @@ pub fn Schedule() -> impl IntoView {
             <div class="px-10">
                 {move || match view.get() {
                     View::Calendar => view! { <Calendar/> }.into_any(),
+                    View::Chapters => view! { <crate::pages::chapters::NewChapters/> }.into_any(),
                     View::Auto => view! { <AutoDownload/> }.into_any(),
                 }}
             </div>

@@ -56,6 +56,8 @@ pub struct AppState {
     pub remote: crate::remote::Remote,
     pub sync: crate::sync::SyncHealth,
     pub lock: crate::lock::Lock,
+    /// Held while looking for new chapters.
+    pub chapter_check: tokio::sync::Mutex<()>,
     /// Why the last automatic backup failed. Held while one is written, so two never overlap.
     pub backup_error: tokio::sync::Mutex<Option<String>>,
     /// Held while talking to AniList about the list, so a pull never sees a half-finished push.
@@ -232,6 +234,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         builtins,
         hub,
         lock: crate::lock::Lock::new(&data),
+        chapter_check: Default::default(),
         paths: Paths { data, cache, downloads, logs },
         settings: RwLock::new(settings),
         token: RwLock::new(token),

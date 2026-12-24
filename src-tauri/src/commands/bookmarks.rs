@@ -1,6 +1,6 @@
 use futures::StreamExt;
-use tauri::State;
-use yomimi_core::{Bookmark, Chapter, SourceEntry};
+use tauri::{AppHandle, State};
+use yomimi_core::{Bookmark, Chapter, ChapterCheck, ChapterFeed, SourceEntry};
 
 use crate::AppState;
 use crate::error::Result;
@@ -32,6 +32,17 @@ pub async fn add_bookmark(state: State<'_, AppState>, source_id: String, entry: 
 pub async fn remove_bookmark(state: State<'_, AppState>, source_id: String, entry_id: String) -> Result<()> {
     state.store.remove_bookmark(&source_id, &entry_id).await?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn chapter_feed(state: State<'_, AppState>) -> Result<ChapterFeed> {
+    Ok(crate::chapters::feed(&state).await?)
+}
+
+/// Looks for new chapters now and waits for the result.
+#[tauri::command]
+pub async fn check_chapters(app: AppHandle) -> Result<ChapterCheck> {
+    Ok(crate::chapters::check(&app).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

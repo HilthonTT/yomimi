@@ -36,6 +36,7 @@ const FORWARDED: &[&str] = &[
     "toast",
     "library-changed",
     "covers-changed",
+    "chapters-changed",
     "local-changed",
     "auth-changed",
     "downloads-changed",

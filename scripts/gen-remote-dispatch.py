@@ -31,6 +31,7 @@ ALLOWED = {
     "whats_new", "dismiss_whats_new", "app_info", "page_cache_size", "storage_usage", "delete_manga_series",
     "prune_downloads", "history", "delete_history", "media_note", "set_media_note",
     "custom_covers", "source_usage", "titles_on_source", "match_title", "move_titles",
+    "chapter_feed", "check_chapters",
 }
 HOST_ONLY_BODY = ("pick_file", "pick_folder", "super::pick_", "super::save_", "save_file", ".dialog()", "dialog::", "opener", "open_path", "reveal_item")
 

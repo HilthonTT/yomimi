@@ -146,9 +146,13 @@ Click **Download** next to a stream to download an episode without playing it. T
 
 ## Schedule and auto-download
 
-**Schedule** in the rail has two views.
+**Schedule** in the rail has three views.
 
 **Calendar** shows what airs this week, with a **Catch up** list of episodes that aired since you last watched. **Only my list** limits it to shows in your library.
+
+**New chapters** lists new chapters of manga with the status **Reading** or **Repeating**, and of your [bookmarks](#bookmarks). Click **Read** to open the first one you haven't read. Chapters you've read are dimmed, and they're listed for 60 days.
+
+yomimi looks for them every 12 hours while it's running, on the source you read each title from. Change that next to **Check**, from every 3 hours to never, or click **Check now**. For a manga to be checked, pick its series on a source once from its details page. The first check of a title only notes where it is, so new chapters show up from the next one.
 
 **Auto-download** downloads new episodes of shows you follow as they air. yomimi checks AniList every 15 minutes. When a new episode of a show with a rule airs, it searches your anime extensions and downloads the best release that passes the rule's filters.
 
