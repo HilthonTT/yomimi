@@ -58,7 +58,7 @@ pub fn MediaCard(
 
 pub fn entry_progress(e: &LibraryEntry) -> Option<f32> {
     let total = e.media.total_units()?;
-    (total > 0).then(|| (e.progress / total as f64) as f32)
+    (total > 0).then_some((e.progress / total as f64) as f32)
 }
 
 pub fn entry_subtitle(e: &LibraryEntry) -> String {

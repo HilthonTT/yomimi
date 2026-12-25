@@ -298,6 +298,14 @@ pub fn is_video_name(name: &str) -> bool {
     VIDEO_EXT.iter().any(|e| n.ends_with(&format!(".{e}")))
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JimakuFile {
+    pub entry: String,
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+}
+
 #[cfg(test)]
 mod filler_tests {
     use super::FillerInfo;
@@ -313,12 +321,4 @@ mod filler_tests {
         assert_eq!(f.next_canon(9.0, Some(10.0)), 10.0);
         assert!(f.is_filler(6.0) && !f.is_filler(8.0));
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct JimakuFile {
-    pub entry: String,
-    pub name: String,
-    pub url: String,
-    pub size: u64,
 }
