@@ -48,6 +48,7 @@ const FORWARDED: &[&str] = &[
     "debrid-progress",
     "party-state",
     "sync-changed",
+    "settings-changed",
 ];
 
 tokio::task_local! {
@@ -124,13 +125,23 @@ fn cert_hosts() -> Vec<String> {
 
 pub async fn status(app: &AppHandle) -> RemoteStatus {
     let state = app.state::<AppState>();
-    let running = state.remote.running.lock().unwrap().as_ref().map(|r| (r.port, r.https));
-    let has_password = crate::token::load_secret(&state.paths.data, SECRET).await.is_some();
+    let running = state
+        .remote
+        .running
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|r| (r.port, r.https));
+    let has_password = crate::token::load_secret(&state.paths.data, SECRET)
+        .await
+        .is_some();
     let cfg = state.settings().await.remote;
     RemoteStatus {
         running: running.is_some(),
         port: running.map_or(cfg.port, |r| r.0),
-        urls: running.map(|(port, https)| lan_addresses(port, https)).unwrap_or_default(),
+        urls: running
+            .map(|(port, https)| lan_addresses(port, https))
+            .unwrap_or_default(),
         has_password,
         error: state.remote.error.lock().unwrap().clone(),
         https: running.map_or(cfg.https, |r| r.1),
@@ -166,7 +177,11 @@ pub fn forward_events(app: &AppHandle) {
     for name in FORWARDED {
         let app2 = app.clone();
         app.listen_any(*name, move |event| {
-            let _ = app2.state::<AppState>().remote.events.send((name.to_string(), event.payload().to_string()));
+            let _ = app2
+                .state::<AppState>()
+                .remote
+                .events
+                .send((name.to_string(), event.payload().to_string()));
         });
     }
 }
@@ -175,9 +190,17 @@ pub async fn apply(app: &AppHandle) {
     let state = app.state::<AppState>();
     let _applying = state.remote.applying.lock().await;
     let cfg = state.settings().await.remote;
-    let has_password = crate::token::load_secret(&state.paths.data, SECRET).await.is_some();
+    let has_password = crate::token::load_secret(&state.paths.data, SECRET)
+        .await
+        .is_some();
     let want = (cfg.enabled && has_password).then_some((cfg.port, cfg.https));
-    let current = state.remote.running.lock().unwrap().as_ref().map(|r| (r.port, r.https));
+    let current = state
+        .remote
+        .running
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|r| (r.port, r.https));
     if want == current {
         return;
     }
@@ -194,7 +217,9 @@ pub async fn apply(app: &AppHandle) {
             Ok(Ok(c)) => Some(c),
             Ok(Err(e)) => {
                 tracing::error!("remote access HTTPS: {e:#}");
-                *state.remote.error.lock().unwrap() = Some(format!("Couldn't set up HTTPS: {e:#}. Turn HTTPS off to use remote access without it."));
+                *state.remote.error.lock().unwrap() = Some(format!(
+                    "Couldn't set up HTTPS: {e:#}. Turn HTTPS off to use remote access without it."
+                ));
                 return;
             }
             Err(e) => {
@@ -206,13 +231,21 @@ pub async fn apply(app: &AppHandle) {
         None
     };
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    let wait = if stopped_port == Some(port) { Duration::from_secs(3) } else { Duration::ZERO };
+    let wait = if stopped_port == Some(port) {
+        Duration::from_secs(3)
+    } else {
+        Duration::ZERO
+    };
     let listener = match bind(addr, wait).await {
         Ok(l) => l,
         Err(e) => {
             let text = match e.kind() {
-                std::io::ErrorKind::AddrInUse => format!("Port {port} is already used by another program. Choose a different port above."),
-                std::io::ErrorKind::PermissionDenied => format!("yomimi isn't allowed to use port {port}. Choose a port above 1024."),
+                std::io::ErrorKind::AddrInUse => format!(
+                    "Port {port} is already used by another program. Choose a different port above."
+                ),
+                std::io::ErrorKind::PermissionDenied => {
+                    format!("yomimi isn't allowed to use port {port}. Choose a port above 1024.")
+                }
                 _ => format!("Couldn't use port {port}: {e}"),
             };
             *state.remote.error.lock().unwrap() = Some(text);
@@ -221,7 +254,11 @@ pub async fn apply(app: &AppHandle) {
     };
     let (tx, mut rx) = watch::channel(false);
     *state.remote.fingerprint.lock().unwrap() = cert.as_ref().map(|c| c.fingerprint.clone());
-    *state.remote.running.lock().unwrap() = Some(Running { port, https, stop: tx });
+    *state.remote.running.lock().unwrap() = Some(Running {
+        port,
+        https,
+        stop: tx,
+    });
     let service = router(app.clone()).into_make_service_with_connect_info::<tls::Peer>();
     let stopped = async move {
         let _ = rx.wait_for(|stop| *stop).await;
@@ -229,16 +266,27 @@ pub async fn apply(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let res = match cert {
             Some(c) => match tls::TlsListener::new(listener, c.acceptor) {
-                Ok(l) => axum::serve(l, service).with_graceful_shutdown(stopped).await,
+                Ok(l) => {
+                    axum::serve(l, service)
+                        .with_graceful_shutdown(stopped)
+                        .await
+                }
                 Err(e) => Err(e),
             },
-            None => axum::serve(listener, service).with_graceful_shutdown(stopped).await,
+            None => {
+                axum::serve(listener, service)
+                    .with_graceful_shutdown(stopped)
+                    .await
+            }
         };
         if let Err(e) = res {
             tracing::error!("remote server stopped: {e}");
         }
     });
-    tracing::info!("remote access on port {port}{}", if https { " (HTTPS)" } else { "" });
+    tracing::info!(
+        "remote access on port {port}{}",
+        if https { " (HTTPS)" } else { "" }
+    );
 }
 
 /// Listens on `addr`. A server that was just told to stop frees its port a moment later, so
@@ -285,7 +333,14 @@ fn session_cookie(h: &HeaderMap) -> Option<String> {
 }
 
 async fn auth(State(app): State<AppHandle>, req: Request, next: Next) -> Response {
-    let ok = session_cookie(req.headers()).is_some_and(|c| app.state::<AppState>().remote.sessions.lock().unwrap().contains(&c));
+    let ok = session_cookie(req.headers()).is_some_and(|c| {
+        app.state::<AppState>()
+            .remote
+            .sessions
+            .lock()
+            .unwrap()
+            .contains(&c)
+    });
     if ok {
         return next.run(req).await;
     }
@@ -310,7 +365,9 @@ pub(super) struct Failures(HashMap<IpAddr, (u32, Instant)>);
 
 impl Failures {
     pub(super) fn locked(&self, ip: IpAddr) -> bool {
-        self.0.get(&ip).is_some_and(|(n, since)| *n >= MAX_FAILURES && since.elapsed() < LOCKOUT)
+        self.0
+            .get(&ip)
+            .is_some_and(|(n, since)| *n >= MAX_FAILURES && since.elapsed() < LOCKOUT)
     }
 
     pub(super) fn failed(&mut self, ip: IpAddr) {
@@ -358,7 +415,11 @@ pub(super) async fn verify_password(stored: String, password: String) -> (bool, 
     }
     let ok = tokio::task::spawn_blocking(move || {
         use argon2::password_hash::{PasswordHash, PasswordVerifier};
-        PasswordHash::new(&stored).is_ok_and(|h| argon2::Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
+        PasswordHash::new(&stored).is_ok_and(|h| {
+            argon2::Argon2::default()
+                .verify_password(password.as_bytes(), &h)
+                .is_ok()
+        })
     })
     .await
     .unwrap_or(false);
@@ -368,11 +429,21 @@ pub(super) async fn verify_password(stored: String, password: String) -> (bool, 
 async fn check_password(app: &AppHandle, ip: IpAddr, password: &str) -> Result<(), Response> {
     let state = app.state::<AppState>();
     if state.remote.failures.lock().unwrap().locked(ip) {
-        return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many attempts. Wait a minute.",
+        )
+            .into_response());
     }
     let given = digest(password);
     loop {
-        if state.remote.verified.lock().unwrap().is_some_and(|d| same_digest(&d, &given)) {
+        if state
+            .remote
+            .verified
+            .lock()
+            .unwrap()
+            .is_some_and(|d| same_digest(&d, &given))
+        {
             break;
         }
         // Counted before the slow check, so many guesses sent at once can't all get past the
@@ -380,12 +451,18 @@ async fn check_password(app: &AppHandle, ip: IpAddr, password: &str) -> Result<(
         {
             let mut failures = state.remote.failures.lock().unwrap();
             if failures.locked(ip) {
-                return Err((StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Wait a minute.").into_response());
+                return Err((
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "Too many attempts. Wait a minute.",
+                )
+                    .into_response());
             }
             failures.failed(ip);
         }
         let generation = *state.remote.sign_outs.borrow();
-        let stored = crate::token::load_secret(&state.paths.data, SECRET).await.unwrap_or_default();
+        let stored = crate::token::load_secret(&state.paths.data, SECRET)
+            .await
+            .unwrap_or_default();
         let (ok, upgrade) = verify_password(stored, password.to_string()).await;
         if !ok {
             return Err((StatusCode::UNAUTHORIZED, "Wrong password.").into_response());
@@ -427,73 +504,144 @@ async fn login(
     let state = app.state::<AppState>();
     let token = uuid::Uuid::new_v4().simple().to_string();
     state.remote.sessions.lock().unwrap().insert(token.clone());
-    let https = state.remote.running.lock().unwrap().as_ref().is_some_and(|r| r.https);
-    let cookie = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000{}", if https { "; Secure" } else { "" });
+    let https = state
+        .remote
+        .running
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|r| r.https);
+    let cookie = format!(
+        "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000{}",
+        if https { "; Secure" } else { "" }
+    );
     ([(header::SET_COOKIE, cookie)], "ok").into_response()
 }
 
 async fn logout(State(app): State<AppHandle>, headers: HeaderMap) -> Response {
     if let Some(c) = session_cookie(&headers) {
-        app.state::<AppState>().remote.sessions.lock().unwrap().remove(&c);
+        app.state::<AppState>()
+            .remote
+            .sessions
+            .lock()
+            .unwrap()
+            .remove(&c);
     }
-    ([(header::SET_COOKIE, format!("{COOKIE}=; Path=/; Max-Age=0"))], "ok").into_response()
+    (
+        [(header::SET_COOKIE, format!("{COOKIE}=; Path=/; Max-Age=0"))],
+        "ok",
+    )
+        .into_response()
+}
+
+/// Undoes `rewrite` for something a browser sends back, so this computer can use it too.
+pub fn restore<T: serde::Serialize + serde::de::DeserializeOwned>(
+    state: &AppState,
+    value: T,
+) -> anyhow::Result<T> {
+    let base = state.hub.base();
+    if base.is_empty() || !is_remote_call() {
+        return Ok(value);
+    }
+    let json = serde_json::to_string(&value)?;
+    Ok(serde_json::from_str(&json.replace(
+        &format!("\"/media/{}/", state.hub.token),
+        &format!("\"{base}/"),
+    ))?)
 }
 
 fn rewrite(app: &AppHandle, json: String) -> String {
     let hub = &app.state::<AppState>().hub;
     let base = hub.base();
-    if base.is_empty() { json } else { json.replace(base, &format!("/media/{}", hub.token)) }
+    if base.is_empty() {
+        json
+    } else {
+        json.replace(base, &format!("/media/{}", hub.token))
+    }
 }
 
-async fn rpc(State(app): State<AppHandle>, Path(cmd): Path<String>, body: Option<axum::Json<Value>>) -> Response {
-    let args = body.map(|b| b.0).unwrap_or(Value::Object(Default::default()));
-    let res = REMOTE_CALL.scope((), dispatch::dispatch(&app, &cmd, args)).await;
+async fn rpc(
+    State(app): State<AppHandle>,
+    Path(cmd): Path<String>,
+    body: Option<axum::Json<Value>>,
+) -> Response {
+    let args = body
+        .map(|b| b.0)
+        .unwrap_or(Value::Object(Default::default()));
+    let res = REMOTE_CALL
+        .scope((), dispatch::dispatch(&app, &cmd, args))
+        .await;
     match res {
         Ok(v) => {
-            let text = rewrite(&app, serde_json::to_string(&v).unwrap_or_else(|_| "null".into()));
+            let text = rewrite(
+                &app,
+                serde_json::to_string(&v).unwrap_or_else(|_| "null".into()),
+            );
             ([(header::CONTENT_TYPE, "application/json")], text).into_response()
         }
         Err(e) => (StatusCode::BAD_REQUEST, axum::Json(e)).into_response(),
     }
 }
 
-async fn events(State(app): State<AppHandle>, headers: HeaderMap) -> Sse<impl futures::Stream<Item = Result<Event, Infallible>>> {
+async fn events(
+    State(app): State<AppHandle>,
+    headers: HeaderMap,
+) -> Sse<impl futures::Stream<Item = Result<Event, Infallible>>> {
     let remote = &app.state::<AppState>().remote;
     let rx = remote.events.subscribe();
-    let stop = remote.running.lock().unwrap().as_ref().map(|r| r.stop.subscribe());
+    let stop = remote
+        .running
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|r| r.stop.subscribe());
     let sign_outs = remote.sign_outs.subscribe();
     let session = session_cookie(&headers).unwrap_or_default();
     let state = (rx, stop, sign_outs, session, app);
-    let stream = futures::stream::unfold(state, |(mut rx, mut stop, mut sign_outs, session, app)| async move {
-        let stop_rx = stop.as_mut()?;
-        loop {
-            let next = tokio::select! {
-                next = rx.recv() => next,
-                _ = stop_rx.wait_for(|stop| *stop) => return None,
-                _ = sign_outs.changed() => {
-                    if !app.state::<AppState>().remote.sessions.lock().unwrap().contains(&session) {
-                        return None;
+    let stream = futures::stream::unfold(
+        state,
+        |(mut rx, mut stop, mut sign_outs, session, app)| async move {
+            let stop_rx = stop.as_mut()?;
+            loop {
+                let next = tokio::select! {
+                    next = rx.recv() => next,
+                    _ = stop_rx.wait_for(|stop| *stop) => return None,
+                    _ = sign_outs.changed() => {
+                        if !app.state::<AppState>().remote.sessions.lock().unwrap().contains(&session) {
+                            return None;
+                        }
+                        continue;
                     }
-                    continue;
+                };
+                match next {
+                    Ok((name, payload)) => {
+                        let data = format!(
+                            "{{\"event\":{},\"payload\":{}}}",
+                            serde_json::to_string(&name).unwrap_or_default(),
+                            rewrite(&app, payload)
+                        );
+                        return Some((
+                            Ok(Event::default().data(data)),
+                            (rx, stop, sign_outs, session, app),
+                        ));
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => return None,
                 }
-            };
-            match next {
-                Ok((name, payload)) => {
-                    let data = format!("{{\"event\":{},\"payload\":{}}}", serde_json::to_string(&name).unwrap_or_default(), rewrite(&app, payload));
-                    return Some((Ok(Event::default().data(data)), (rx, stop, sign_outs, session, app)));
-                }
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(broadcast::error::RecvError::Closed) => return None,
             }
-        }
-    });
+        },
+    );
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 async fn asset(State(app): State<AppHandle>, req: Request) -> Response {
     let path = req.uri().path().trim_start_matches('/').to_string();
     let resolver = app.asset_resolver();
-    let found = if path.is_empty() { None } else { resolver.get(path.clone()) };
+    let found = if path.is_empty() {
+        None
+    } else {
+        resolver.get(path.clone())
+    };
     let (asset, is_index) = match found {
         Some(a) => (Some(a), false),
         None if !path.contains('.') => (resolver.get("index.html".into()), true),
@@ -502,7 +650,11 @@ async fn asset(State(app): State<AppHandle>, req: Request) -> Response {
     let Some(asset) = asset else {
         return (StatusCode::NOT_FOUND, "Not found").into_response();
     };
-    let cache = if is_index || path.ends_with(".html") { "no-cache" } else { "public, max-age=3600" };
+    let cache = if is_index || path.ends_with(".html") {
+        "no-cache"
+    } else {
+        "public, max-age=3600"
+    };
     Response::builder()
         .header(header::CONTENT_TYPE, asset.mime_type)
         .header(header::CACHE_CONTROL, cache)

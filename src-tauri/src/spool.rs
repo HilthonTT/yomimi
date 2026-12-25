@@ -15,7 +15,9 @@ pub struct Spool {
 
 impl Spool {
     pub fn new(downloads: &Path, id: &str) -> Self {
-        Self { dir: downloads.join(FOLDER).join(id) }
+        Self {
+            dir: downloads.join(FOLDER).join(id),
+        }
     }
 
     fn chapter(&self, index: usize) -> PathBuf {
@@ -39,7 +41,9 @@ impl Spool {
 
     /// An empty folder for a chapter's pages. It only counts once `commit` is called.
     pub fn begin(&self, index: usize) -> io::Result<PathBuf> {
-        let part = self.dir.join(format!("{index:05}.{}.part", uuid::Uuid::new_v4().simple()));
+        let part = self
+            .dir
+            .join(format!("{index:05}.{}.part", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&part)?;
         Ok(part)
     }
@@ -67,7 +71,9 @@ impl Spool {
 
 /// Deletes the pages of downloads that finished or were removed.
 pub fn sweep(downloads: &Path, unfinished: &HashSet<String>) {
-    let Ok(dirs) = std::fs::read_dir(downloads.join(FOLDER)) else { return };
+    let Ok(dirs) = std::fs::read_dir(downloads.join(FOLDER)) else {
+        return;
+    };
     for d in dirs.flatten() {
         let id = d.file_name().to_string_lossy().into_owned();
         if !unfinished.contains(&id) {
@@ -82,7 +88,8 @@ mod tests {
 
     #[test]
     fn only_finished_chapters_are_reused() {
-        let root = std::env::temp_dir().join(format!("yomimi-spool-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("yomimi-spool-{}", uuid::Uuid::new_v4().simple()));
         let s = Spool::new(&root, "job");
         assert!(s.finished(0).is_none());
         let part = s.begin(0).unwrap();
@@ -91,12 +98,19 @@ mod tests {
         }
         assert!(s.finished(0).is_none(), "not committed yet");
         s.commit(&part, 0).unwrap();
-        let names: Vec<String> =
-            s.finished(0).unwrap().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = s
+            .finished(0)
+            .unwrap()
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, ["000002", "000010"]);
 
         std::fs::write(Spool::page(&s.chapter(0), 2), []).unwrap();
-        assert!(s.finished(0).is_none(), "a truncated page means the chapter is fetched again");
+        assert!(
+            s.finished(0).is_none(),
+            "a truncated page means the chapter is fetched again"
+        );
 
         Spool::new(&root, "gone").begin(0).unwrap();
         sweep(&root, &HashSet::from(["job".to_string()]));

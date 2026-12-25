@@ -4,7 +4,10 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use wasm_bindgen::prelude::*;
-use yomimi_core::{CastAction, CastDevice, CastRequest, CastState, CastStatus, PlaybackSession, ShortcutGroup, SkipTimes, SubtitleSnapshot, SubtitleTrack};
+use yomimi_core::{
+    CastAction, CastDevice, CastRequest, CastState, CastStatus, PlaybackSession, ShortcutGroup,
+    SkipTimes, SubtitleSnapshot, SubtitleTrack,
+};
 
 use crate::app::{AppSettings, ExternalEnded, Immersive, PartyCtx, Playback, client_id};
 use crate::components::icons::Icon;
@@ -17,7 +20,12 @@ use crate::util::fmt_time;
 #[wasm_bindgen(module = "/src/js/glue.js")]
 extern "C" {
     #[wasm_bindgen(js_name = subsCreate, catch)]
-    async fn subs_create(video: &web_sys::HtmlVideoElement, content: &str, fonts: Vec<String>, offset: f64) -> Result<JsValue, JsValue>;
+    async fn subs_create(
+        video: &web_sys::HtmlVideoElement,
+        content: &str,
+        fonts: Vec<String>,
+        offset: f64,
+    ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name = subsSetTrack)]
     fn subs_set_track(r: &JsValue, content: &str);
     #[wasm_bindgen(js_name = subsSetOffset)]
@@ -47,8 +55,8 @@ mod second;
 mod sleep;
 mod upscale;
 
-use cast::{CastMenu, CastSetup, CastView};
 pub use cast::{CastCtx, CastPill};
+use cast::{CastMenu, CastSetup, CastView};
 use external::ExternalView;
 use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content, track_label};
 use menu::{DelayRow, MenuItem};
@@ -96,6 +104,9 @@ pub fn Player() -> impl IntoView {
     }
 }
 
+/// Seconds before the end where a stream that stops may have broken.
+const EARLY_END: f64 = 10.0;
+
 #[component]
 fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let toast = toasts();
@@ -108,7 +119,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
 
     let video = NodeRef::<html::Video>::new();
     let duration = session.probe.duration.unwrap_or(0.0);
-    let base = session.play_url.rsplit_once("/play/").map(|(b, _)| b.to_string()).unwrap_or_default();
+    let base = session
+        .play_url
+        .rsplit_once("/play/")
+        .map(|(b, _)| b.to_string())
+        .unwrap_or_default();
     let offset = RwSignal::new(0.0f64);
     let current = RwSignal::new(0.0f64);
     let scrub = RwSignal::new(None::<f64>);
@@ -129,14 +144,23 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let pair = expect_context::<TrackPair>();
     let downloaded = RwSignal::new(None::<f64>);
     let skip = RwSignal::new(None::<SkipTimes>);
-    let NextEpisode { run: next_episode, loading: next_loading, available: has_next } = next_episode(&session);
+    let NextEpisode {
+        run: next_episode,
+        loading: next_loading,
+        available: has_next,
+    } = next_episode(&session);
     let hide_timer = StoredValue::new(0u32);
     let seek_gen = StoredValue::new(0u32);
     let party = expect_context::<PartyCtx>().0;
     let guest = session.party;
     let hosting = {
         let id = session.id.clone();
-        Memo::new(move |_| party.with(|p| p.as_ref().is_some_and(|p| p.host == client_id() && p.session.id == id)))
+        Memo::new(move |_| {
+            party.with(|p| {
+                p.as_ref()
+                    .is_some_and(|p| p.host == client_id() && p.session.id == id)
+            })
+        })
     };
 
     // Subtitle renderer state (JS objects stay on this thread).
@@ -166,7 +190,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
 
     let position = move || offset.get() + current.get();
     let session_id = session.id.clone();
-    let jimaku_target = session.media_id.zip(session.episode).filter(|_| session.playlist.is_none());
+    let jimaku_target = session
+        .media_id
+        .zip(session.episode)
+        .filter(|_| session.playlist.is_none());
     let jimaku_session = StoredValue::new(session.id.clone());
     let jimaku_on = RwSignal::new(false);
     let jimaku = RwSignal::new(None::<Result<Vec<yomimi_core::JimakuFile>, String>>);
@@ -180,6 +207,8 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
 
     // ---- playback control -------------------------------------------------------
     let cast_setup = expect_context::<CastCtx>().setup;
+    // False once someone pauses, so seeking or changing the audio doesn't start it again.
+    let want_play = StoredValue::new(true);
     let start_at = {
         let base = base.clone();
         let id = session.id.clone();
@@ -190,11 +219,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             let n = seek_gen.get_value() + 1;
             seek_gen.set_value(n);
             leptos::task::spawn_local(async move {
-                let start = ipc::fetch_json::<serde_json::Value>(&format!("{base}/seek/{id}?t={t:.3}"))
-                    .await
-                    .ok()
-                    .and_then(|v| v["start"].as_f64())
-                    .unwrap_or(t);
+                let start =
+                    ipc::fetch_json::<serde_json::Value>(&format!("{base}/seek/{id}?t={t:.3}"))
+                        .await
+                        .ok()
+                        .and_then(|v| v["start"].as_f64())
+                        .unwrap_or(t);
                 if seek_gen.try_get_value() != Some(n) {
                     return;
                 }
@@ -204,34 +234,54 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     subs_set_offset(&r, start - sub_delay.get_untracked());
                 }
                 if let Some(v) = video.get_untracked() {
-                    v.set_src(&format!("{play_url}?t={start:.3}&audio={}&client={}", audio.get_untracked(), client_id()));
-                    let _ = v.play();
+                    let play = want_play.get_value();
+                    v.set_autoplay(play);
+                    v.set_src(&format!(
+                        "{play_url}?t={start:.3}&audio={}&client={}",
+                        audio.get_untracked(),
+                        client_id()
+                    ));
+                    if play {
+                        let _ = v.play();
+                    }
                 }
             });
         })
     };
 
     let seek_to = Callback::new(move |t: f64| {
-            let t = if duration > 0.0 { t.clamp(0.0, (duration - 1.0).max(0.0)) } else { t.max(0.0) };
-            if let Some(v) = video.get_untracked() {
-                let local = t - offset.get_untracked();
-                let ranges = v.buffered();
-                for i in 0..ranges.length() {
-                    if let (Ok(a), Ok(b)) = (ranges.start(i), ranges.end(i))
-                        && local >= a
-                        && local <= b - 0.5
-                    {
-                        v.set_current_time(local);
-                        return;
-                    }
+        let t = if duration > 0.0 {
+            t.clamp(0.0, (duration - 1.0).max(0.0))
+        } else {
+            t.max(0.0)
+        };
+        if let Some(v) = video.get_untracked() {
+            let local = t - offset.get_untracked();
+            let ranges = v.buffered();
+            for i in 0..ranges.length() {
+                if let (Ok(a), Ok(b)) = (ranges.start(i), ranges.end(i))
+                    && local >= a
+                    && local <= b - 0.5
+                {
+                    v.set_current_time(local);
+                    return;
                 }
             }
-            start_at.run(t);
+        }
+        start_at.run(t);
     });
 
+    // Where the stream stopped before the episode was over.
+    let broke_at = StoredValue::new(None::<f64>);
     let toggle_play = move || {
         if let Some(v) = video.get_untracked() {
-            if v.paused() {
+            if v.ended()
+                && let Some(at) = broke_at.get_value()
+            {
+                broke_at.set_value(None);
+                want_play.set_value(true);
+                start_at.run(at);
+            } else if v.paused() {
                 let _ = v.play();
             } else {
                 let _ = v.pause();
@@ -294,7 +344,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     };
     let set_sleep = move |choice: Option<Sleep>| {
         let choice = match choice {
-            Some(Sleep::At { minutes, .. }) => Some(Sleep::At { deadline: js_sys::Date::now() + f64::from(minutes) * 60_000.0, minutes }),
+            Some(Sleep::At { minutes, .. }) => Some(Sleep::At {
+                deadline: js_sys::Date::now() + f64::from(minutes) * 60_000.0,
+                minutes,
+            }),
             c => c,
         };
         sleep.set(choice);
@@ -307,7 +360,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let cycle_sleep = move || {
         let choices = sleep_choices();
         let cur = sleep.get_untracked();
-        let i = choices.iter().position(|c| same_choice(*c, cur)).unwrap_or(0);
+        let i = choices
+            .iter()
+            .position(|c| same_choice(*c, cur))
+            .unwrap_or(0);
         set_sleep(choices[(i + 1) % choices.len()]);
     };
     let pause_for_sleep = move |how: Slept| {
@@ -329,9 +385,15 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     };
     let shot_title = StoredValue::new(session.title.clone());
     let screenshot = move || {
-        let Some(v) = video.get_untracked() else { return };
+        let Some(v) = video.get_untracked() else {
+            return;
+        };
         let Some(data) = video_frame(&v) else { return };
-        let name = format!("{} {}", shot_title.get_value(), fmt_time(offset.get_untracked() + current.get_untracked()).replace(':', "-"));
+        let name = format!(
+            "{} {}",
+            shot_title.get_value(),
+            fmt_time(offset.get_untracked() + current.get_untracked()).replace(':', "-")
+        );
         if !ipc::is_tauri() {
             download_data_url(&data, &format!("{name}.png"));
             return;
@@ -356,8 +418,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     };
 
     let remember_pair = move || {
-        let key = |id: Option<u64>| id.and_then(|id| tracks.with_untracked(|l| TrackKey::of(l, id)));
-        pair.0.set(key(second.get_untracked()).map(|s| (key(track.get_untracked()), s)));
+        let key =
+            |id: Option<u64>| id.and_then(|id| tracks.with_untracked(|l| TrackKey::of(l, id)));
+        pair.0
+            .set(key(second.get_untracked()).map(|s| (key(track.get_untracked()), s)));
     };
     let choose_track = move |id: Option<u64>| {
         track_chosen.set(true);
@@ -403,7 +467,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         hide_timer.set_value(n);
         set_timeout(
             move || {
-                if hide_timer.try_get_value() == Some(n) && playing.get_untracked() && menu.get_untracked().is_none() {
+                if hide_timer.try_get_value() == Some(n)
+                    && playing.get_untracked()
+                    && menu.get_untracked().is_none()
+                {
                     controls.set(false);
                 }
             },
@@ -435,8 +502,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 Some(id) => format!("{subs_url}?track={id}&cursor={cursor}"),
                 None => format!("{subs_url}?cursor=0"),
             };
-            let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&url).await else { return };
-            if track.try_get_untracked() != Some(tr) || (tr.is_some() && sub_cursor.get_value() != cursor) {
+            let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&url).await else {
+                return;
+            };
+            if track.try_get_untracked() != Some(tr)
+                || (tr.is_some() && sub_cursor.get_value() != cursor)
+            {
                 return;
             }
             if snap.tracks != tracks.get_untracked() {
@@ -454,14 +525,19 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 return;
             }
             let Some(header) = snap.header else { return };
-            let font_urls: Vec<String> = snap.fonts.iter().map(|f| format!("{fonts_base}/{}", js_sys::encode_uri_component(f))).collect();
+            let font_urls: Vec<String> = snap
+                .fonts
+                .iter()
+                .map(|f| format!("{fonts_base}/{}", js_sys::encode_uri_component(f)))
+                .collect();
             sub_header.set_value(header.clone());
             sub_events.update_value(|e| e.extend(snap.events.iter().cloned()));
             sub_cursor.set_value(snap.cursor);
             let content = subs_content(&header, &sub_events.get_value());
+            let known = sub_fonts.get_value();
+            sub_fonts.set_value(font_urls.clone());
             match renderer.get_value() {
                 Some(r) => {
-                    let known = sub_fonts.get_value();
                     for f in font_urls.iter().filter(|f| !known.contains(f)) {
                         subs_add_font(&r, f);
                     }
@@ -470,12 +546,39 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     }
                 }
                 None if !sub_creating.get_value() => {
-                    let Some(v) = video.get_untracked() else { return };
+                    let Some(v) = video.get_untracked() else {
+                        return;
+                    };
                     sub_creating.set_value(true);
-                    match subs_create(&v, &content, font_urls.clone(), offset.get_untracked() - sub_delay.get_untracked()).await {
+                    let sent = sub_events.with_value(Vec::len);
+                    match subs_create(
+                        &v,
+                        &content,
+                        font_urls.clone(),
+                        offset.get_untracked() - sub_delay.get_untracked(),
+                    )
+                    .await
+                    {
                         Ok(r) => {
                             if track.try_get_untracked() == Some(tr) {
-                                subs_set_offset(&r, offset.get_untracked() - sub_delay.get_untracked());
+                                subs_set_offset(
+                                    &r,
+                                    offset.get_untracked() - sub_delay.get_untracked(),
+                                );
+                                // More lines and fonts can have come in while it was starting.
+                                for f in sub_fonts
+                                    .get_value()
+                                    .iter()
+                                    .filter(|f| !font_urls.contains(f))
+                                {
+                                    subs_add_font(&r, f);
+                                }
+                                if sub_events.with_value(Vec::len) != sent {
+                                    subs_set_track(
+                                        &r,
+                                        &subs_content(&header, &sub_events.get_value()),
+                                    );
+                                }
                                 renderer.set_value(Some(r));
                             } else {
                                 subs_destroy(&r);
@@ -483,11 +586,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                         }
                         Err(e) => leptos::logging::warn!("subtitle renderer failed: {e:?}"),
                     }
-                    sub_creating.set_value(false);
+                    sub_creating.try_set_value(false);
                 }
                 None => {}
             }
-            sub_fonts.set_value(font_urls);
         });
     };
     poll_subs();
@@ -515,7 +617,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             if guest {
                 return;
             }
-            let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
+            let (Some(media), Some(ep)) = (s.media_id, s.episode) else {
+                return;
+            };
             let pos = offset.get_untracked() + current.get_untracked();
             let paused = !playing.get_untracked();
             leptos::task::spawn_local(async move {
@@ -538,8 +642,18 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 if let Ok(list) = ipc::list_torrents().await
                     && let Some(t) = list.into_iter().find(|t| t.id == tid)
                 {
-                    let f = t.files.iter().filter(|f| f.is_video).max_by_key(|f| f.progress);
-                    downloaded.set(f.map(|f| if f.size > 0 { f.progress as f64 / f.size as f64 } else { 0.0 }));
+                    let f = t
+                        .files
+                        .iter()
+                        .filter(|f| f.is_video)
+                        .max_by_key(|f| f.progress);
+                    downloaded.set(f.map(|f| {
+                        if f.size > 0 {
+                            f.progress as f64 / f.size as f64
+                        } else {
+                            0.0
+                        }
+                    }));
                 }
             });
         };
@@ -560,7 +674,12 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             }
         });
     }
-    let in_range = move |r: Option<(f64, f64)>| r.filter(|(a, b)| { let p = position(); p >= *a && p < *b - 1.0 });
+    let in_range = move |r: Option<(f64, f64)>| {
+        r.filter(|(a, b)| {
+            let p = position();
+            p >= *a && p < *b - 1.0
+        })
+    };
     let auto_skip = move || settings.get_untracked().is_some_and(|s| s.auto_skip_intro);
     let skipped_op = StoredValue::new(false);
     {
@@ -581,9 +700,15 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             if e.ctrl_key() || e.meta_key() || e.alt_key() {
                 return;
             }
-            if let Some(t) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            if let Some(t) = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                 && (matches!(t.tag_name().as_str(), "SELECT" | "TEXTAREA")
-                    || (t.tag_name() == "INPUT" && !matches!(t.get_attribute("type").as_deref(), Some("range" | "checkbox"))))
+                    || (t.tag_name() == "INPUT"
+                        && !matches!(
+                            t.get_attribute("type").as_deref(),
+                            Some("range" | "checkbox")
+                        )))
             {
                 return;
             }
@@ -595,14 +720,38 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 return;
             }
             let handled = match app_settings.shortcut(ShortcutGroup::Player, &e.key()) {
-                Some("play_pause") => { toggle_play(); true }
-                Some("back") => { seek_to.run(position() - 5.0); true }
-                Some("forward") => { seek_to.run(position() + 5.0); true }
-                Some("volume_up") => { set_volume(volume.get_untracked() + 0.1); true }
-                Some("volume_down") => { set_volume(volume.get_untracked() - 0.1); true }
-                Some("fullscreen") => { toggle_fullscreen(); true }
-                Some("subtitles") => { cycle_subs(); true }
-                Some("next_episode") => { next_episode.run(()); true }
+                Some("play_pause") => {
+                    toggle_play();
+                    true
+                }
+                Some("back") => {
+                    seek_to.run(position() - 5.0);
+                    true
+                }
+                Some("forward") => {
+                    seek_to.run(position() + 5.0);
+                    true
+                }
+                Some("volume_up") => {
+                    set_volume(volume.get_untracked() + 0.1);
+                    true
+                }
+                Some("volume_down") => {
+                    set_volume(volume.get_untracked() - 0.1);
+                    true
+                }
+                Some("fullscreen") => {
+                    toggle_fullscreen();
+                    true
+                }
+                Some("subtitles") => {
+                    cycle_subs();
+                    true
+                }
+                Some("next_episode") => {
+                    next_episode.run(());
+                    true
+                }
                 Some("mute") => {
                     if let Some(v) = video.get_untracked() {
                         let m = !v.muted();
@@ -611,14 +760,38 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                     }
                     true
                 }
-                Some("slower") => { step_speed(false); true }
-                Some("faster") => { step_speed(true); true }
-                Some("sub_earlier") => { set_delay(sub_delay.get_untracked() - 0.1); true }
-                Some("sub_later") => { set_delay(sub_delay.get_untracked() + 0.1); true }
-                Some("screenshot") => { screenshot(); true }
-                Some("pip") if pip => { toggle_pip(); true }
-                Some("sleep_timer") => { cycle_sleep(); true }
-                Some("upscaling") => { set_upscaling(upscaling.get_untracked().next()); true }
+                Some("slower") => {
+                    step_speed(false);
+                    true
+                }
+                Some("faster") => {
+                    step_speed(true);
+                    true
+                }
+                Some("sub_earlier") => {
+                    set_delay(sub_delay.get_untracked() - 0.1);
+                    true
+                }
+                Some("sub_later") => {
+                    set_delay(sub_delay.get_untracked() + 0.1);
+                    true
+                }
+                Some("screenshot") => {
+                    screenshot();
+                    true
+                }
+                Some("pip") if pip => {
+                    toggle_pip();
+                    true
+                }
+                Some("sleep_timer") => {
+                    cycle_sleep();
+                    true
+                }
+                Some("upscaling") => {
+                    set_upscaling(upscaling.get_untracked().next());
+                    true
+                }
                 _ => false,
             };
             if handled {
@@ -699,7 +872,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         let id = session_id.clone();
         move || {
             key_handle.remove();
-            for h in [subs_timer, save_timer, torrent_timer, pad_timer, sleep_clock].into_iter().flatten() {
+            for h in [
+                subs_timer,
+                save_timer,
+                torrent_timer,
+                pad_timer,
+                sleep_clock,
+            ]
+            .into_iter()
+            .flatten()
+            {
                 h.clear();
             }
             save();
@@ -733,7 +915,10 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 }
                 None => {}
                 Some(p) if p.session.id != my_id => {
-                    playback.set(Some(PlaybackSession { party: true, ..p.session }));
+                    playback.set(Some(PlaybackSession {
+                        party: true,
+                        ..p.session
+                    }));
                 }
                 Some(p) => {
                     seen.set_value(true);
@@ -783,7 +968,9 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 let res = if stop {
                     ipc::party_stop(&client_id()).await.map(|_| party_ended)
                 } else {
-                    ipc::party_start(&client_id(), &s, pos).await.map(|_| party_started)
+                    ipc::party_start(&client_id(), &s, pos)
+                        .await
+                        .map(|_| party_started)
                 };
                 match res {
                     Ok(msg) => toast.info(msg),
@@ -803,18 +990,49 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             .probe
             .audio
             .iter()
-            .map(|a| (a.index, [a.title.clone(), a.language.clone(), Some(a.codec.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ")))
+            .map(|a| {
+                (
+                    a.index,
+                    [a.title.clone(), a.language.clone(), Some(a.codec.clone())]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                )
+            })
             .collect::<Vec<_>>(),
     );
     let in_playlist = session.playlist.is_some();
     let on_ended = {
         move |_| {
             playing.set(false);
+            // A stream that breaks looks like one that's over.
+            let at =
+                offset.get_untracked() + video.get_untracked().map_or(0.0, |v| v.current_time());
+            if duration - at > EARLY_END {
+                let stuck = broke_at
+                    .get_value()
+                    .is_some_and(|last| (at - last).abs() < EARLY_END);
+                if !stuck {
+                    broke_at.set_value(Some(at));
+                    start_at.run(at);
+                    return;
+                }
+                // The length in the file can be wrong, so a stop near the end counts as the end.
+                if !yomimi_core::is_watched(at, duration) {
+                    buffering.set(false);
+                    toast.error(t("player.stream_stopped"));
+                    return;
+                }
+            }
+            broke_at.set_value(None);
             if sleep.get_untracked() == Some(Sleep::EndOfEpisode) {
                 pause_for_sleep(Slept::Ended);
                 return;
             }
-            if (in_playlist || settings.get_untracked().is_some_and(|s| s.autoplay_next)) && has_next.get_untracked() {
+            if (in_playlist || settings.get_untracked().is_some_and(|s| s.autoplay_next))
+                && has_next.get_untracked()
+            {
                 next_episode.run(());
             }
         }
@@ -834,8 +1052,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 on:dblclick=move |_| toggle_fullscreen()
                 on:timeupdate=move |_| if let Some(v) = video.get_untracked() { current.set(v.current_time()) }
                 on:playing=move |_| { buffering.set(false); playing.set(true); show_controls(); }
-                on:play=move |_| { playing.set(true); slept.set(None); sync_party(); }
-                on:pause=move |_| { playing.set(false); controls.set(true); sync_party(); }
+                on:play=move |_| { want_play.set_value(true); playing.set(true); slept.set(None); sync_party(); }
+                on:pause=move |_| {
+                    // Reaching the end pauses too.
+                    if video.get_untracked().is_some_and(|v| !v.ended()) {
+                        want_play.set_value(false);
+                    }
+                    playing.set(false);
+                    controls.set(true);
+                    sync_party();
+                }
                 on:seeked=move |_| sync_party()
                 on:waiting=move |_| buffering.set(true)
                 on:canplay=move |_| buffering.set(false)

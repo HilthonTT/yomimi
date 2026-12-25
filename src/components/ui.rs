@@ -18,7 +18,10 @@ pub fn Loading() -> impl IntoView {
 }
 
 #[component]
-pub fn ErrorBox(#[prop(into)] message: String, #[prop(optional)] retry: Option<Callback<()>>) -> impl IntoView {
+pub fn ErrorBox(
+    #[prop(into)] message: String,
+    #[prop(optional)] retry: Option<Callback<()>>,
+) -> impl IntoView {
     view! {
         <div class="mx-auto my-12 max-w-lg rounded-card bg-surface p-6 text-center">
             <p class="text-sm text-muted">{message}</p>
@@ -94,7 +97,11 @@ pub fn PageHeader(
 }
 
 #[component]
-pub fn Toggle(value: Signal<bool>, on_change: Callback<bool>, #[prop(optional, into)] label: Option<String>) -> impl IntoView {
+pub fn Toggle(
+    value: Signal<bool>,
+    on_change: Callback<bool>,
+    #[prop(optional, into)] label: Option<String>,
+) -> impl IntoView {
     view! {
         <button
             role="switch"

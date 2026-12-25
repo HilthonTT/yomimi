@@ -19,7 +19,8 @@ pub const BASE: &str = "https://shikimori.io";
 pub const REDIRECT: &str = "yomimi://shikimori";
 /// The site allows 90 requests per minute.
 const GAP: Duration = Duration::from_millis(700);
-const EXPIRED: &str = "Your Shikimori login has expired. Log in to Shikimori again in Settings → Account.";
+const EXPIRED: &str =
+    "Your Shikimori login has expired. Log in to Shikimori again in Settings → Account.";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tokens {
@@ -67,7 +68,10 @@ pub enum Outcome {
 }
 
 fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn challenge(verifier: &str) -> String {
@@ -100,7 +104,10 @@ pub fn status_name(status: ListStatus) -> &'static str {
 
 /// The score to send, given the one sent last time. A score is only removed if yomimi set it.
 pub fn score_to_send(score: Option<f64>, sent: Option<f64>) -> Option<i64> {
-    let whole = |s: Option<f64>| s.filter(|s| s.is_finite() && *s > 0.0).map(|s| s.round().clamp(1.0, 10.0) as i64);
+    let whole = |s: Option<f64>| {
+        s.filter(|s| s.is_finite() && *s > 0.0)
+            .map(|s| s.round().clamp(1.0, 10.0) as i64)
+    };
     whole(score).or_else(|| whole(sent).map(|_| 0))
 }
 
@@ -117,7 +124,12 @@ impl Shikimori {
     }
 
     pub fn with_base(http: reqwest::Client, base: impl Into<String>, gap: Duration) -> Self {
-        Self { http, base: base.into(), gap, last: Default::default() }
+        Self {
+            http,
+            base: base.into(),
+            gap,
+            last: Default::default(),
+        }
     }
 
     async fn send(&self, req: reqwest::RequestBuilder) -> anyhow::Result<(u16, Value)> {
@@ -137,7 +149,9 @@ impl Shikimori {
         let v = res.json().await.unwrap_or(Value::Null);
         match status {
             429 => bail!("Shikimori is limiting requests right now. yomimi will try again later."),
-            500.. => bail!("Shikimori is having problems right now (HTTP {status}). yomimi will try again later."),
+            500.. => bail!(
+                "Shikimori is having problems right now (HTTP {status}). yomimi will try again later."
+            ),
             _ => Ok((status, v)),
         }
     }
@@ -148,36 +162,69 @@ impl Shikimori {
         if let Some(secret) = &app.secret {
             form.push(("client_secret", secret));
         }
-        let (status, v) = self.send(self.http.post(format!("{}/oauth/token", self.base)).form(&form)).await?;
+        let (status, v) = self
+            .send(
+                self.http
+                    .post(format!("{}/oauth/token", self.base))
+                    .form(&form),
+            )
+            .await?;
         if !(200..300).contains(&status) {
             match v["error"].as_str().unwrap_or_default() {
                 "invalid_grant" if renewing => bail!(EXPIRED),
-                "invalid_client" => bail!("Shikimori didn't accept your app. Check its client ID and client secret in Settings → Account."),
+                "invalid_client" => bail!(
+                    "Shikimori didn't accept your app. Check its client ID and client secret in Settings → Account."
+                ),
                 e => bail!(
                     "Shikimori login failed (HTTP {status}): {}",
-                    v["error_description"].as_str().unwrap_or(if e.is_empty() { "no reason given" } else { e })
+                    v["error_description"].as_str().unwrap_or(if e.is_empty() {
+                        "no reason given"
+                    } else {
+                        e
+                    })
                 ),
             }
         }
         Ok(Tokens {
-            access: v["access_token"].as_str().context("Shikimori sent no access token")?.into(),
+            access: v["access_token"]
+                .as_str()
+                .context("Shikimori sent no access token")?
+                .into(),
             refresh: v["refresh_token"].as_str().unwrap_or_default().into(),
             expires_at: now() + v["expires_in"].as_i64().unwrap_or(3600),
         })
     }
 
     pub async fn exchange(&self, app: &App, code: &str, verifier: &str) -> anyhow::Result<Tokens> {
-        self.token(app, vec![("grant_type", "authorization_code"), ("code", code), ("redirect_uri", REDIRECT), ("code_verifier", verifier)])
-            .await
+        self.token(
+            app,
+            vec![
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("redirect_uri", REDIRECT),
+                ("code_verifier", verifier),
+            ],
+        )
+        .await
     }
 
     /// Each refresh token works once, so the new pair has to be saved.
     pub async fn refresh(&self, app: &App, refresh: &str) -> anyhow::Result<Tokens> {
-        self.token(app, vec![("grant_type", "refresh_token"), ("refresh_token", refresh)]).await
+        self.token(
+            app,
+            vec![("grant_type", "refresh_token"), ("refresh_token", refresh)],
+        )
+        .await
     }
 
     pub async fn me(&self, access: &str) -> anyhow::Result<ShikimoriUser> {
-        let (status, v) = self.send(self.http.get(format!("{}/api/users/whoami", self.base)).bearer_auth(access)).await?;
+        let (status, v) = self
+            .send(
+                self.http
+                    .get(format!("{}/api/users/whoami", self.base))
+                    .bearer_auth(access),
+            )
+            .await?;
         // The site answers null, not an error, without a valid login.
         let Some(id) = v["id"].as_i64() else {
             bail!("Shikimori didn't return your account (HTTP {status}).");
@@ -186,7 +233,9 @@ impl Shikimori {
         Ok(ShikimoriUser {
             id,
             name: v["nickname"].as_str().unwrap_or_default().to_string(),
-            avatar: picture.filter(|u| u.starts_with("https://")).map(String::from),
+            avatar: picture
+                .filter(|u| u.starts_with("https://"))
+                .map(String::from),
         })
     }
 
@@ -205,20 +254,36 @@ impl Shikimori {
         if let Some(score) = c.score {
             rate["score"] = score.into();
         }
-        let req = self.http.post(format!("{}/api/v2/user_rates", self.base)).bearer_auth(access);
+        let req = self
+            .http
+            .post(format!("{}/api/v2/user_rates", self.base))
+            .bearer_auth(access);
         let (status, v) = self.send(req.json(&json!({ "user_rate": rate }))).await?;
         match status {
             200..=299 => return Ok(Outcome::Sent),
             401 => bail!(EXPIRED),
-            403 => bail!("Shikimori didn't let yomimi change your list. Log out, then log in again and allow it."),
+            403 => bail!(
+                "Shikimori didn't let yomimi change your list. Log out, then log in again and allow it."
+            ),
             _ => {}
         }
         let path = if anime { "animes" } else { "mangas" };
-        let (found, _) = self.send(self.http.get(format!("{}/api/{path}/{}", self.base, c.mal_id))).await?;
+        let (found, _) = self
+            .send(
+                self.http
+                    .get(format!("{}/api/{path}/{}", self.base, c.mal_id)),
+            )
+            .await?;
         if found == 404 {
             return Ok(Outcome::Missing);
         }
-        let reason = v["message"].as_str().or(v["errors"][0].as_str()).or(v["error"].as_str()).unwrap_or("no reason given");
-        Ok(Outcome::Refused(format!("Shikimori refused a change (HTTP {status}): {reason}")))
+        let reason = v["message"]
+            .as_str()
+            .or(v["errors"][0].as_str())
+            .or(v["error"].as_str())
+            .unwrap_or("no reason given");
+        Ok(Outcome::Refused(format!(
+            "Shikimori refused a change (HTTP {status}): {reason}"
+        )))
     }
 }

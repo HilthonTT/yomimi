@@ -50,7 +50,16 @@ mod id {
     pub const CHAPTERS: u32 = 0x1043_A770;
     pub const TAGS: u32 = 0x1254_C367;
 
-    pub const TOP_LEVEL: [u32; 8] = [SEEK_HEAD, INFO, TRACKS, ATTACHMENTS, CLUSTER, CUES, CHAPTERS, TAGS];
+    pub const TOP_LEVEL: [u32; 8] = [
+        SEEK_HEAD,
+        INFO,
+        TRACKS,
+        ATTACHMENTS,
+        CLUSTER,
+        CUES,
+        CHAPTERS,
+        TAGS,
+    ];
 }
 
 const UNKNOWN: u64 = u64::MAX;
@@ -86,11 +95,17 @@ pub fn is_font(name: &str, mime: &str) -> bool {
     mime.contains("font")
         || mime.contains("opentype")
         || mime.contains("truetype")
-        || [".ttf", ".otf", ".ttc", ".woff", ".woff2"].iter().any(|e| n.ends_with(e))
+        || [".ttf", ".otf", ".ttc", ".woff", ".woff2"]
+            .iter()
+            .any(|e| n.ends_with(e))
 }
 
 /// Reads the whole file, filling `store`. Returns early when `cancel` is set.
-pub fn extract<R: Read + Seek>(reader: R, store: &SubtitleStore, cancel: &AtomicBool) -> anyhow::Result<()> {
+pub fn extract<R: Read + Seek>(
+    reader: R,
+    store: &SubtitleStore,
+    cancel: &AtomicBool,
+) -> anyhow::Result<()> {
     let mut m = Reader {
         r: BufReader::with_capacity(64 * 1024, reader),
         scale_ns: 1_000_000,
@@ -129,9 +144,16 @@ impl<R: Read + Seek> Reader<R> {
         let first = self.byte()?;
         let len = first.leading_zeros() as usize + 1;
         if len > 8 {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid EBML vint"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "invalid EBML vint",
+            ));
         }
-        let mut v = if keep_marker { first as u64 } else { (first as u64) & (0xFF >> len) };
+        let mut v = if keep_marker {
+            first as u64
+        } else {
+            (first as u64) & (0xFF >> len)
+        };
         let mut all_ones = v == (0xFF >> len) as u64;
         for _ in 1..len {
             let b = self.byte()?;
@@ -160,12 +182,17 @@ impl<R: Read + Seek> Reader<R> {
     }
 
     fn uint(&mut self, size: u64) -> anyhow::Result<u64> {
-        Ok(self.bytes(size, 8)?.into_iter().fold(0u64, |a, b| (a << 8) | b as u64))
+        Ok(self
+            .bytes(size, 8)?
+            .into_iter()
+            .fold(0u64, |a, b| (a << 8) | b as u64))
     }
 
     fn string(&mut self, size: u64) -> anyhow::Result<String> {
         let b = self.bytes(size, 1024 * 1024)?;
-        Ok(String::from_utf8_lossy(&b).trim_end_matches('\0').to_string())
+        Ok(String::from_utf8_lossy(&b)
+            .trim_end_matches('\0')
+            .to_string())
     }
 
     /// Calls `f(id, size)` for each child until `end`. `f` must consume exactly `size` bytes.
@@ -198,7 +225,11 @@ impl<R: Read + Seek> Reader<R> {
             bail!("missing Segment");
         }
         self.segment_start = self.pos()?;
-        let seg_end = if seg_size == UNKNOWN { UNKNOWN } else { self.segment_start + seg_size };
+        let seg_end = if seg_size == UNKNOWN {
+            UNKNOWN
+        } else {
+            self.segment_start + seg_size
+        };
 
         loop {
             if cancel.load(Ordering::Relaxed) {
@@ -272,7 +303,9 @@ impl<R: Read + Seek> Reader<R> {
             return Ok(());
         }
         self.attachments_done = true;
-        let Some(rel) = self.attachments_at else { return Ok(()) };
+        let Some(rel) = self.attachments_at else {
+            return Ok(());
+        };
         let here = self.pos()?;
         let at = self.segment_start + rel;
         if at <= here {
@@ -312,7 +345,10 @@ impl<R: Read + Seek> Reader<R> {
             }
             let e = m.pos()? + size;
             // FlagDefault is 1 when absent, and muxers usually leave it out for default tracks.
-            let mut t = RawTrack { default: true, ..RawTrack::default() };
+            let mut t = RawTrack {
+                default: true,
+                ..RawTrack::default()
+            };
             m.children(e, |m, id, size| {
                 match id {
                     id::TRACK_NUMBER => t.number = m.uint(size)?,
@@ -350,7 +386,11 @@ impl<R: Read + Seek> Reader<R> {
             store.add_track(
                 SubtitleTrack {
                     id: t.number,
-                    codec: if kind == Kind::Ass { "ass".into() } else { "text".into() },
+                    codec: if kind == Kind::Ass {
+                        "ass".into()
+                    } else {
+                        "text".into()
+                    },
                     language: t.language.filter(|l| l != "und"),
                     title: t.name,
                     default: t.default,
@@ -358,7 +398,12 @@ impl<R: Read + Seek> Reader<R> {
                 },
                 header,
             );
-            m.tracks.push(SubTrack { number: t.number, kind, zlib: t.zlib, strip: t.strip });
+            m.tracks.push(SubTrack {
+                number: t.number,
+                kind,
+                zlib: t.zlib,
+                strip: t.strip,
+            });
             Ok(())
         })
     }
@@ -405,7 +450,9 @@ impl<R: Read + Seek> Reader<R> {
                 match id {
                     id::FILE_NAME => name = m.string(size)?,
                     id::FILE_MIME => mime = m.string(size)?,
-                    id::FILE_DATA if size <= MAX_ATTACHMENT => data = Some(m.bytes(size, MAX_ATTACHMENT)?),
+                    id::FILE_DATA if size <= MAX_ATTACHMENT => {
+                        data = Some(m.bytes(size, MAX_ATTACHMENT)?)
+                    }
                     _ => m.skip(size)?,
                 }
                 Ok(())
@@ -415,7 +462,13 @@ impl<R: Read + Seek> Reader<R> {
             {
                 let safe: String = name
                     .chars()
-                    .map(|c| if c.is_alphanumeric() || ".-_ ".contains(c) { c } else { '_' })
+                    .map(|c| {
+                        if c.is_alphanumeric() || ".-_ ".contains(c) {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
                     .collect();
                 store.add_font(safe, data);
             }
@@ -423,8 +476,17 @@ impl<R: Read + Seek> Reader<R> {
         })
     }
 
-    fn cluster(&mut self, size: u64, cancel: &AtomicBool, store: &SubtitleStore) -> anyhow::Result<()> {
-        let end = if size == UNKNOWN { UNKNOWN } else { self.pos()? + size };
+    fn cluster(
+        &mut self,
+        size: u64,
+        cancel: &AtomicBool,
+        store: &SubtitleStore,
+    ) -> anyhow::Result<()> {
+        let end = if size == UNKNOWN {
+            UNKNOWN
+        } else {
+            self.pos()? + size
+        };
         let mut cluster_ts: u64 = 0;
         while self.pos()? < end {
             if cancel.load(Ordering::Relaxed) {
@@ -469,7 +531,13 @@ impl<R: Read + Seek> Reader<R> {
         Ok(())
     }
 
-    fn block(&mut self, size: u64, cluster_ts: u64, duration: Option<u64>, store: &SubtitleStore) -> anyhow::Result<()> {
+    fn block(
+        &mut self,
+        size: u64,
+        cluster_ts: u64,
+        duration: Option<u64>,
+        store: &SubtitleStore,
+    ) -> anyhow::Result<()> {
         if let Some((track, data, rel)) = self.read_block(size)? {
             self.emit(track, data, cluster_ts, rel, duration, store);
         }
@@ -492,8 +560,18 @@ impl<R: Read + Seek> Reader<R> {
         Ok(Some((track, self.bytes(rest, MAX_BLOCK)?, rel)))
     }
 
-    fn emit(&self, track: u64, mut data: Vec<u8>, cluster_ts: u64, rel: i16, duration: Option<u64>, store: &SubtitleStore) {
-        let Some(t) = self.tracks.iter().find(|t| t.number == track) else { return };
+    fn emit(
+        &self,
+        track: u64,
+        mut data: Vec<u8>,
+        cluster_ts: u64,
+        rel: i16,
+        duration: Option<u64>,
+        store: &SubtitleStore,
+    ) {
+        let Some(t) = self.tracks.iter().find(|t| t.number == track) else {
+            return;
+        };
         if !t.strip.is_empty() {
             let mut v = t.strip.clone();
             v.extend_from_slice(&data);
@@ -501,14 +579,19 @@ impl<R: Read + Seek> Reader<R> {
         }
         if t.zlib {
             let mut out = Vec::new();
-            if flate2::read::ZlibDecoder::new(&data[..]).read_to_end(&mut out).is_err() {
+            if flate2::read::ZlibDecoder::new(&data[..])
+                .read_to_end(&mut out)
+                .is_err()
+            {
                 return;
             }
             data = out;
         }
         let to_ms = |ticks: i64| (ticks as i128 * self.scale_ns as i128 / 1_000_000) as i64;
         let start = to_ms(cluster_ts as i64 + rel as i64);
-        let dur = duration.map(|d| to_ms(d as i64)).unwrap_or(DEFAULT_DURATION_MS);
+        let dur = duration
+            .map(|d| to_ms(d as i64))
+            .unwrap_or(DEFAULT_DURATION_MS);
         let text = String::from_utf8_lossy(&data);
         match t.kind {
             Kind::Ass => {
@@ -517,7 +600,11 @@ impl<R: Read + Seek> Reader<R> {
                 }
             }
             Kind::Text => {
-                store.push_event(track, format!("{start}:{text}"), subs::text_dialogue(&text, start, start + dur));
+                store.push_event(
+                    track,
+                    format!("{start}:{text}"),
+                    subs::text_dialogue(&text, start, start + dur),
+                );
             }
         }
     }

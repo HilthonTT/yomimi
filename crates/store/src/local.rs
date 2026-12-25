@@ -33,16 +33,24 @@ fn local_file(r: &SqliteRow) -> LocalFile {
 const COLUMNS: &str = "path, kind, series_key, title, media_id, unit, volume, size";
 
 impl Store {
-    pub async fn replace_local_files(&self, kind: MediaKind, rows: &[ScannedRow]) -> anyhow::Result<usize> {
+    pub async fn replace_local_files(
+        &self,
+        kind: MediaKind,
+        rows: &[ScannedRow],
+    ) -> anyhow::Result<usize> {
         let mut tx = self.pool.begin().await?;
-        let existing: Vec<String> = sqlx::query_scalar("SELECT path FROM local_files WHERE kind = ?")
-            .bind(kind.as_str())
-            .fetch_all(&mut *tx)
-            .await?;
+        let existing: Vec<String> =
+            sqlx::query_scalar("SELECT path FROM local_files WHERE kind = ?")
+                .bind(kind.as_str())
+                .fetch_all(&mut *tx)
+                .await?;
         let keep: HashSet<&str> = rows.iter().map(|r| r.path.as_str()).collect();
         let mut removed = 0;
         for path in existing.iter().filter(|p| !keep.contains(p.as_str())) {
-            sqlx::query("DELETE FROM local_files WHERE path = ?").bind(path).execute(&mut *tx).await?;
+            sqlx::query("DELETE FROM local_files WHERE path = ?")
+                .bind(path)
+                .execute(&mut *tx)
+                .await?;
             removed += 1;
         }
         for r in rows {
@@ -69,7 +77,10 @@ impl Store {
         Ok(removed)
     }
 
-    pub async fn unmatched_series(&self, kind: MediaKind) -> anyhow::Result<Vec<(String, String, Option<u32>)>> {
+    pub async fn unmatched_series(
+        &self,
+        kind: MediaKind,
+    ) -> anyhow::Result<Vec<(String, String, Option<u32>)>> {
         let rows = sqlx::query(
             "SELECT series_key, MIN(title) AS title, MAX(season) AS season FROM local_files
              WHERE kind = ? AND media_id IS NULL
@@ -82,11 +93,23 @@ impl Store {
         .await?;
         Ok(rows
             .iter()
-            .map(|r| (r.get("series_key"), r.get("title"), r.get::<Option<i64>, _>("season").map(|s| s as u32)))
+            .map(|r| {
+                (
+                    r.get("series_key"),
+                    r.get("title"),
+                    r.get::<Option<i64>, _>("season").map(|s| s as u32),
+                )
+            })
             .collect())
     }
 
-    pub async fn set_local_match(&self, kind: MediaKind, series_key: &str, media_id: Option<i64>, manual: bool) -> anyhow::Result<()> {
+    pub async fn set_local_match(
+        &self,
+        kind: MediaKind,
+        series_key: &str,
+        media_id: Option<i64>,
+        manual: bool,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO local_matches (kind, series_key, media_id, manual) VALUES (?, ?, ?, ?)
              ON CONFLICT(kind, series_key) DO UPDATE SET media_id = excluded.media_id, manual = excluded.manual",
@@ -117,19 +140,28 @@ impl Store {
     }
 
     pub async fn local_files_for(&self, media_id: i64) -> anyhow::Result<Vec<LocalFile>> {
-        let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM local_files WHERE media_id = ? ORDER BY volume, unit, path"))
-            .bind(media_id)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows = sqlx::query(&format!(
+            "SELECT {COLUMNS} FROM local_files WHERE media_id = ? ORDER BY volume, unit, path"
+        ))
+        .bind(media_id)
+        .fetch_all(&self.pool)
+        .await?;
         Ok(rows.iter().map(local_file).collect())
     }
 
     pub async fn is_local_file(&self, path: &str) -> anyhow::Result<bool> {
-        let row: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM local_files WHERE path = ?").bind(path).fetch_optional(&self.pool).await?;
+        let row: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM local_files WHERE path = ?")
+            .bind(path)
+            .fetch_optional(&self.pool)
+            .await?;
         Ok(row.is_some())
     }
 
-    pub async fn local_series_files(&self, kind: MediaKind, series_key: &str) -> anyhow::Result<Vec<LocalFile>> {
+    pub async fn local_series_files(
+        &self,
+        kind: MediaKind,
+        series_key: &str,
+    ) -> anyhow::Result<Vec<LocalFile>> {
         let rows = sqlx::query(&format!(
             "SELECT {COLUMNS} FROM local_files WHERE kind = ? AND series_key = ? ORDER BY volume, unit, path"
         ))
@@ -140,7 +172,11 @@ impl Store {
         Ok(rows.iter().map(local_file).collect())
     }
 
-    pub async fn local_episode(&self, media_id: i64, unit: f64) -> anyhow::Result<Option<LocalFile>> {
+    pub async fn local_episode(
+        &self,
+        media_id: i64,
+        unit: f64,
+    ) -> anyhow::Result<Option<LocalFile>> {
         let row = sqlx::query(&format!(
             "SELECT {COLUMNS} FROM local_files WHERE media_id = ? AND unit = ? ORDER BY size DESC LIMIT 1"
         ))

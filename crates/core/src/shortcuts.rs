@@ -78,7 +78,18 @@ pub fn normalize_key(key: &str) -> String {
 pub fn bindable(key: &str) -> bool {
     !matches!(
         key,
-        "Escape" | "Shift" | "Control" | "Alt" | "AltGraph" | "Meta" | "OS" | "CapsLock" | "Fn" | "Dead" | "Unidentified" | "Process"
+        "Escape"
+            | "Shift"
+            | "Control"
+            | "Alt"
+            | "AltGraph"
+            | "Meta"
+            | "OS"
+            | "CapsLock"
+            | "Fn"
+            | "Dead"
+            | "Unidentified"
+            | "Process"
     ) && !key.is_empty()
 }
 
@@ -135,11 +146,20 @@ impl Shortcuts {
     /// The action a key press runs. `key` is a `KeyboardEvent.key`.
     pub fn action(&self, group: ShortcutGroup, key: &str) -> Option<&'static str> {
         let key = normalize_key(key);
-        group.actions().iter().map(|(id, _)| *id).find(|id| self.keys(group, id).contains(&key))
+        group
+            .actions()
+            .iter()
+            .map(|(id, _)| *id)
+            .find(|id| self.keys(group, id).contains(&key))
     }
 
     fn set(&mut self, group: ShortcutGroup, action: &str, keys: Vec<String>) {
-        let default = group.actions().iter().find(|(id, _)| *id == action).map(|(_, k)| *k).unwrap_or_default();
+        let default = group
+            .actions()
+            .iter()
+            .find(|(id, _)| *id == action)
+            .map(|(_, k)| *k)
+            .unwrap_or_default();
         if keys.iter().map(String::as_str).eq(default.iter().copied()) {
             self.changed_mut(group).remove(action);
         } else {
@@ -153,7 +173,11 @@ impl Shortcuts {
         let key = normalize_key(key);
         let previous = self.action(group, &key).filter(|a| *a != action);
         if let Some(prev) = previous {
-            let keys = self.keys(group, prev).into_iter().filter(|k| *k != key).collect();
+            let keys = self
+                .keys(group, prev)
+                .into_iter()
+                .filter(|k| *k != key)
+                .collect();
             self.set(group, prev, keys);
         }
         let mut keys = self.keys(group, action);
@@ -165,7 +189,11 @@ impl Shortcuts {
     }
 
     pub fn unbind(&mut self, group: ShortcutGroup, action: &str, key: &str) {
-        let keys = self.keys(group, action).into_iter().filter(|k| k != key).collect();
+        let keys = self
+            .keys(group, action)
+            .into_iter()
+            .filter(|k| k != key)
+            .collect();
         self.set(group, action, keys);
     }
 

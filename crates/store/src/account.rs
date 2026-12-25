@@ -33,7 +33,9 @@ impl Store {
             // Logged in before accounts were remembered: most likely the same one.
             None => {
                 let sql = format!("SELECT EXISTS (SELECT 1 FROM {})", service.table());
-                sqlx::query_scalar::<_, bool>(&sql).fetch_one(&self.pool).await?
+                sqlx::query_scalar::<_, bool>(&sql)
+                    .fetch_one(&self.pool)
+                    .await?
             }
         };
         if !same {

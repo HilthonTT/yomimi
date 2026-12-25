@@ -38,19 +38,42 @@ pub async fn add_torrent(
 ) -> Result<usize> {
     state.check_online().await?;
     let season = super::anime::season_of(&state, media_id).await;
-    let added = state.hub.torrents.add(&url, Want { hint: file_hint.as_deref(), episode, season }).await?;
-    state.store.tag_torrent(&added.handle.info_hash().as_string(), media_id, episode).await?;
+    let added = state
+        .hub
+        .torrents
+        .add(
+            &url,
+            Want {
+                hint: file_hint.as_deref(),
+                episode,
+                season,
+            },
+        )
+        .await?;
+    state
+        .store
+        .tag_torrent(&added.handle.info_hash().as_string(), media_id, episode)
+        .await?;
     Ok(added.handle.id())
 }
 
 #[tauri::command]
-pub async fn candidate_files(state: State<'_, AppState>, candidate: StreamCandidate) -> Result<Vec<CandidateFile>> {
+pub async fn candidate_files(
+    state: State<'_, AppState>,
+    candidate: StreamCandidate,
+) -> Result<Vec<CandidateFile>> {
     if candidate.kind == StreamKind::Direct {
         return err("This release isn't a torrent.");
     }
     state.check_online().await?;
     let files = state.hub.torrents.files(&candidate.url).await?;
-    Ok(files.into_iter().map(|f| CandidateFile { name: f.name, size: f.len }).collect())
+    Ok(files
+        .into_iter()
+        .map(|f| CandidateFile {
+            name: f.name,
+            size: f.len,
+        })
+        .collect())
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -83,13 +106,22 @@ fn removable(state: &AppState, path: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file: bool) -> Result<()> {
+pub async fn delete_download(
+    state: State<'_, AppState>,
+    id: String,
+    delete_file: bool,
+) -> Result<()> {
     if let Some(d) = state.store.download(&id).await? {
         if d.state == "active" || state.jobs.is_running(&id) {
             return err("This download is running; pause it first, then delete it.");
         }
         // Another finished download can use the same file. It goes with the last one.
-        let shared = state.store.downloads().await?.iter().any(|o| o.id != d.id && o.path == d.path && o.state == "done");
+        let shared = state
+            .store
+            .downloads()
+            .await?
+            .iter()
+            .any(|o| o.id != d.id && o.path == d.path && o.state == "done");
         if delete_file && !shared && Path::new(&d.path).exists() {
             let Some(path) = removable(&state, Path::new(&d.path)) else {
                 return err(format!(
@@ -97,8 +129,17 @@ pub async fn delete_download(state: State<'_, AppState>, id: String, delete_file
                     d.path
                 ));
             };
-            let removed = if path.is_dir() { tokio::fs::remove_dir_all(&path).await } else { tokio::fs::remove_file(&path).await };
-            anyhow::Context::with_context(removed, || format!("Couldn't delete {}. Close any app that has it open and try again", path.display()))?;
+            let removed = if path.is_dir() {
+                tokio::fs::remove_dir_all(&path).await
+            } else {
+                tokio::fs::remove_file(&path).await
+            };
+            anyhow::Context::with_context(removed, || {
+                format!(
+                    "Couldn't delete {}. Close any app that has it open and try again",
+                    path.display()
+                )
+            })?;
         }
     }
     state.store.delete_download(&id).await?;
@@ -126,6 +167,7 @@ pub async fn pause_download(state: State<'_, AppState>, id: String) -> Result<()
 
 #[tauri::command]
 pub async fn open_downloads_folder(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
-    app.opener().open_path(state.paths.downloads.to_string_lossy(), None::<&str>)?;
+    app.opener()
+        .open_path(state.paths.downloads.to_string_lossy(), None::<&str>)?;
     Ok(())
 }

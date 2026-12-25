@@ -14,7 +14,8 @@ use anyhow::{Context, anyhow, bail};
 use mlua::{Function, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, Value, ffi};
 use serde::de::DeserializeOwned;
 use yomimi_core::{
-    AnimeSource, Chapter, ChapterText, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry, StreamCandidate, StreamKind,
+    AnimeSource, Chapter, ChapterText, EpisodeQuery, MangaSource, MediaKind, PageUrl, SourceEntry,
+    StreamCandidate, StreamKind,
 };
 
 pub use net::Http;
@@ -43,7 +44,12 @@ unsafe extern "C-unwind" fn deadline_hook(state: *mut ffi::lua_State, _ar: *mut 
             ffi::lua_sethook(state, Some(deadline_hook), ffi::LUA_MASKCOUNT, 1);
             ffi::luaL_error(state, c"extension ran for too long".as_ptr());
         } else if ffi::lua_gethookcount(state) != HOOK_INSTRUCTIONS {
-            ffi::lua_sethook(state, Some(deadline_hook), ffi::LUA_MASKCOUNT, HOOK_INSTRUCTIONS);
+            ffi::lua_sethook(
+                state,
+                Some(deadline_hook),
+                ffi::LUA_MASKCOUNT,
+                HOOK_INSTRUCTIONS,
+            );
         }
     }
 }
@@ -67,7 +73,8 @@ pub struct LuaExtension {
 
 impl LuaExtension {
     pub fn load(path: &Path, http: Http) -> anyhow::Result<Self> {
-        let src = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let src =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         Self::from_source(&src, path.to_path_buf(), http)
     }
 
@@ -82,7 +89,12 @@ impl LuaExtension {
         unsafe {
             lua.exec_raw::<()>((), |state| {
                 *(ffi::lua_getextraspace(state) as *mut *const AtomicU64) = deadline_ptr;
-                ffi::lua_sethook(state, Some(deadline_hook), ffi::LUA_MASKCOUNT, HOOK_INSTRUCTIONS);
+                ffi::lua_sethook(
+                    state,
+                    Some(deadline_hook),
+                    ffi::LUA_MASKCOUNT,
+                    HOOK_INSTRUCTIONS,
+                );
             })?;
         }
         lua.set_memory_limit(MEMORY_LIMIT)?;
@@ -92,7 +104,10 @@ impl LuaExtension {
         }
         helpers::install(&lua, http.clone())?;
 
-        let chunk_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let chunk_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let module: Table = lua
             .load(src)
             .set_name(format!("@{chunk_name}"))
@@ -101,12 +116,18 @@ impl LuaExtension {
             .context("extension must return a table")?;
 
         let id: String = module.get("id").context("extension is missing `id`")?;
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
             bail!("extension id must be non-empty and use only letters, digits, '-' or '_'");
         }
         let kind: String = module.get("kind").context("extension is missing `kind`")?;
         let kind = MediaKind::parse(&kind).context("`kind` must be \"anime\" or \"manga\"")?;
-        let version: String = module.get("version").context("extension is missing `version`")?;
+        let version: String = module
+            .get("version")
+            .context("extension is missing `version`")?;
         let name: Option<String> = module.get("name")?;
         let headers: Option<BTreeMap<String, String>> = module.get("headers")?;
         let hosts: Vec<String> = module
@@ -122,7 +143,8 @@ impl LuaExtension {
             bail!("an extension that defines `resolve_url` must list its sites in `hosts`");
         }
 
-        let novel = kind == MediaKind::Manga && matches!(module.get::<Value>("text")?, Value::Function(_));
+        let novel =
+            kind == MediaKind::Manga && matches!(module.get::<Value>("text")?, Value::Function(_));
         let required: &[&str] = match kind {
             MediaKind::Manga if novel => &["search", "chapters"],
             MediaKind::Manga => &["search", "chapters", "pages"],
@@ -151,7 +173,11 @@ impl LuaExtension {
         })
     }
 
-    async fn call<T: DeserializeOwned>(&self, func: &str, arg: impl mlua::IntoLuaMulti) -> anyhow::Result<T> {
+    async fn call<T: DeserializeOwned>(
+        &self,
+        func: &str,
+        arg: impl mlua::IntoLuaMulti,
+    ) -> anyhow::Result<T> {
         self.call_or(func, arg, serde_json::json!([])).await
     }
 
@@ -163,7 +189,8 @@ impl LuaExtension {
     ) -> anyhow::Result<T> {
         let _guard = self.lock.lock().await;
         let f: Function = self.module.get(func)?;
-        self.deadline.store(deadline_after(CALL_TIMEOUT), Ordering::Relaxed);
+        self.deadline
+            .store(deadline_after(CALL_TIMEOUT), Ordering::Relaxed);
         let out: Value = tokio::time::timeout(CALL_TIMEOUT, f.call_async(arg))
             .await
             .map_err(|_| anyhow!("The \"{}\" extension took too long to answer ({func}). The site may be slow or down.", self.name))?
@@ -173,8 +200,12 @@ impl LuaExtension {
                 anyhow!("The \"{}\" extension failed ({func}): {first}. Try updating the extension, or tell its author.", self.name)
             })?;
         if out.is_nil() {
-            return serde_json::from_value(empty)
-                .map_err(|_| anyhow!("The \"{}\" extension returned nothing from {func}. It may be outdated.", self.name));
+            return serde_json::from_value(empty).map_err(|_| {
+                anyhow!(
+                    "The \"{}\" extension returned nothing from {func}. It may be outdated.",
+                    self.name
+                )
+            });
         }
         if let Value::Table(t) = &out
             && t.is_empty()
@@ -191,12 +222,18 @@ impl LuaExtension {
     }
 
     pub fn handles(&self, link: &url::Url) -> bool {
-        let Some(host) = link.host_str().map(normalize_host) else { return false };
-        self.hosts.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+        let Some(host) = link.host_str().map(normalize_host) else {
+            return false;
+        };
+        self.hosts
+            .iter()
+            .any(|h| host == *h || host.ends_with(&format!(".{h}")))
     }
 
     pub async fn resolve_url(&self, link: &str) -> anyhow::Result<Option<LinkMatch>> {
-        let found: Option<LinkMatch> = self.call_or("resolve_url", link.to_string(), serde_json::Value::Null).await?;
+        let found: Option<LinkMatch> = self
+            .call_or("resolve_url", link.to_string(), serde_json::Value::Null)
+            .await?;
         Ok(found.filter(|m| !m.id.trim().is_empty()))
     }
 }
@@ -254,13 +291,22 @@ impl MangaSource for LuaExtension {
         if !self.novel {
             bail!("The \"{}\" extension has no text chapters.", self.name);
         }
-        let text = match self.call_or("text", chapter_id.to_string(), serde_json::Value::Null).await? {
+        let text = match self
+            .call_or("text", chapter_id.to_string(), serde_json::Value::Null)
+            .await?
+        {
             Some(RawText::Html(html)) => ChapterText { html, url: None },
             Some(RawText::Full(t)) => t,
-            None => ChapterText { html: String::new(), url: None },
+            None => ChapterText {
+                html: String::new(),
+                url: None,
+            },
         };
         if text.html.trim().is_empty() {
-            bail!("The \"{}\" extension found no text in this chapter. The site may have changed, or the chapter may need an account.", self.name);
+            bail!(
+                "The \"{}\" extension found no text in this chapter. The site may have changed, or the chapter may need an account.",
+                self.name
+            );
         }
         Ok(text)
     }
@@ -270,7 +316,10 @@ impl MangaSource for LuaExtension {
         let mut out = Vec::with_capacity(urls.len());
         for url in urls {
             out.push(match self.http.check_link(&url, false, &mut seen).await {
-                Ok(()) => Some(PageUrl { url, headers: self.headers.clone() }),
+                Ok(()) => Some(PageUrl {
+                    url,
+                    headers: self.headers.clone(),
+                }),
                 Err(e) => {
                     tracing::warn!("{}: leaving out an image: {e}", self.id);
                     None
@@ -282,18 +331,27 @@ impl MangaSource for LuaExtension {
 
     async fn pages(&self, chapter_id: &str) -> anyhow::Result<Vec<PageUrl>> {
         if self.novel {
-            bail!("The \"{}\" extension has text chapters, not pages.", self.name);
+            bail!(
+                "The \"{}\" extension has text chapters, not pages.",
+                self.name
+            );
         }
         let raw: Vec<RawPage> = self.call("pages", chapter_id.to_string()).await?;
         let mut seen = HashMap::new();
         let mut pages = Vec::with_capacity(raw.len());
         for p in raw {
             let mut page = match p {
-                RawPage::Url(url) => PageUrl { url, headers: BTreeMap::new() },
+                RawPage::Url(url) => PageUrl {
+                    url,
+                    headers: BTreeMap::new(),
+                },
                 RawPage::Full(p) => p,
             };
             if let Err(e) = self.http.check_link(&page.url, false, &mut seen).await {
-                bail!("The \"{}\" extension gave a page link yomimi won't open: {e}.", self.name);
+                bail!(
+                    "The \"{}\" extension gave a page link yomimi won't open: {e}.",
+                    self.name
+                );
             }
             for (k, v) in &self.headers {
                 page.headers.entry(k.clone()).or_insert_with(|| v.clone());
@@ -316,7 +374,11 @@ impl AnimeSource for LuaExtension {
         let mut seen = HashMap::new();
         let mut out = Vec::with_capacity(found.len());
         for c in found {
-            match self.http.check_link(&c.url, c.kind == StreamKind::Magnet, &mut seen).await {
+            match self
+                .http
+                .check_link(&c.url, c.kind == StreamKind::Magnet, &mut seen)
+                .await
+            {
                 Ok(()) => out.push(c),
                 Err(e) => tracing::warn!("{}: skipping stream {:?}: {e}", self.id, c.title),
             }

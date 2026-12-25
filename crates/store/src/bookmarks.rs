@@ -8,7 +8,11 @@ fn decode(r: &SqliteRow) -> Bookmark {
     Bookmark {
         source_id: r.get("source_id"),
         source_name: String::new(),
-        entry: SourceEntry { id: r.get("entry_id"), title: r.get("title"), cover: r.get("cover") },
+        entry: SourceEntry {
+            id: r.get("entry_id"),
+            title: r.get("title"),
+            cover: r.get("cover"),
+        },
         seen: r.get("seen"),
         latest: r.get("latest"),
         added_at: r.get("added_at"),
@@ -17,11 +21,18 @@ fn decode(r: &SqliteRow) -> Bookmark {
 
 impl Store {
     pub async fn bookmarks(&self) -> anyhow::Result<Vec<Bookmark>> {
-        let rows = sqlx::query("SELECT * FROM bookmarks ORDER BY title COLLATE NOCASE").fetch_all(&self.pool).await?;
+        let rows = sqlx::query("SELECT * FROM bookmarks ORDER BY title COLLATE NOCASE")
+            .fetch_all(&self.pool)
+            .await?;
         Ok(rows.iter().map(decode).collect())
     }
 
-    pub async fn add_bookmark(&self, source_id: &str, entry: &SourceEntry, latest: Option<f64>) -> anyhow::Result<()> {
+    pub async fn add_bookmark(
+        &self,
+        source_id: &str,
+        entry: &SourceEntry,
+        latest: Option<f64>,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO bookmarks (source_id, entry_id, title, cover, seen, latest, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(source_id, entry_id) DO UPDATE SET title = excluded.title,
@@ -65,7 +76,12 @@ impl Store {
         Ok(())
     }
 
-    pub async fn bookmark_latest(&self, source_id: &str, entry_id: &str, latest: f64) -> anyhow::Result<()> {
+    pub async fn bookmark_latest(
+        &self,
+        source_id: &str,
+        entry_id: &str,
+        latest: f64,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "UPDATE bookmarks SET latest = MAX(COALESCE(latest, ?), ?), seen = COALESCE(seen, ?)
              WHERE source_id = ? AND entry_id = ?",
@@ -80,7 +96,12 @@ impl Store {
         Ok(())
     }
 
-    pub async fn bookmark_seen(&self, source_id: &str, entry_id: &str, latest: f64) -> anyhow::Result<()> {
+    pub async fn bookmark_seen(
+        &self,
+        source_id: &str,
+        entry_id: &str,
+        latest: f64,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "UPDATE bookmarks SET latest = MAX(COALESCE(latest, ?), ?), seen = MAX(COALESCE(latest, ?), ?)
              WHERE source_id = ? AND entry_id = ?",

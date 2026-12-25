@@ -41,7 +41,11 @@ impl Message {
     pub fn encode(&self) -> anyhow::Result<Vec<u8>> {
         // Fields 1 (version 2.1.0) and 5 (text payload) are both 0.
         let mut body = vec![0x08, 0];
-        for (field, text) in [(2, &self.source), (3, &self.destination), (4, &self.namespace)] {
+        for (field, text) in [
+            (2, &self.source),
+            (3, &self.destination),
+            (4, &self.namespace),
+        ] {
             body.push(field << 3 | 2);
             varint(&mut body, text.len());
             body.extend(text.as_bytes());
@@ -65,7 +69,9 @@ impl Message {
                 }
                 2 => {
                     let len = usize::try_from(read_varint(&mut b)?)?;
-                    let (value, rest) = b.split_at_checked(len).context("the message is cut short")?;
+                    let (value, rest) = b
+                        .split_at_checked(len)
+                        .context("the message is cut short")?;
                     b = rest;
                     let text = || String::from_utf8_lossy(value).into_owned();
                     match key >> 3 {
@@ -106,18 +112,40 @@ mod tests {
         let bytes = m.encode().unwrap();
         assert_eq!(Message::read(&mut bytes.as_slice()).await.unwrap(), m);
         assert!(Message::read(&mut &bytes[..40]).await.is_err());
-        assert!(Message { payload: "x".repeat(MAX), ..m }.encode().is_err());
+        assert!(
+            Message {
+                payload: "x".repeat(MAX),
+                ..m
+            }
+            .encode()
+            .is_err()
+        );
     }
 
     #[test]
     fn matches_the_known_encoding() {
-        let m = Message { source: "a".into(), destination: "b".into(), namespace: "c".into(), payload: "{}".into() };
-        assert_eq!(m.encode().unwrap()[4..], [8, 0, 18, 1, b'a', 26, 1, b'b', 34, 1, b'c', 40, 0, 50, 2, b'{', b'}']);
+        let m = Message {
+            source: "a".into(),
+            destination: "b".into(),
+            namespace: "c".into(),
+            payload: "{}".into(),
+        };
+        assert_eq!(
+            m.encode().unwrap()[4..],
+            [
+                8, 0, 18, 1, b'a', 26, 1, b'b', 34, 1, b'c', 40, 0, 50, 2, b'{', b'}'
+            ]
+        );
     }
 
     #[test]
     fn broken_messages_are_errors() {
-        for bad in [&[0x12, 5, b'a'][..], &[0x80], &[0x0d, 1, 2, 3, 4], &[0xff; 12]] {
+        for bad in [
+            &[0x12, 5, b'a'][..],
+            &[0x80],
+            &[0x0d, 1, 2, 3, 4],
+            &[0xff; 12],
+        ] {
             assert!(Message::decode(bad).is_err(), "{bad:?}");
         }
     }

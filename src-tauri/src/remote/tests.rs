@@ -6,14 +6,26 @@ use super::{Failures, bind, hash_password, same, session_cookie, verify_password
 
 #[tokio::test]
 async fn waits_for_the_old_server_to_free_its_port() {
-    let old = bind("127.0.0.1:0".parse().unwrap(), Duration::ZERO).await.unwrap();
+    let old = bind("127.0.0.1:0".parse().unwrap(), Duration::ZERO)
+        .await
+        .unwrap();
     let addr = old.local_addr().unwrap();
-    assert_eq!(bind(addr, Duration::ZERO).await.unwrap_err().kind(), std::io::ErrorKind::AddrInUse);
+    assert_eq!(
+        bind(addr, Duration::ZERO).await.unwrap_err().kind(),
+        std::io::ErrorKind::AddrInUse
+    );
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(150)).await;
         drop(old);
     });
-    assert_eq!(bind(addr, Duration::from_secs(5)).await.unwrap().local_addr().unwrap(), addr);
+    assert_eq!(
+        bind(addr, Duration::from_secs(5))
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap(),
+        addr
+    );
 }
 
 #[test]
@@ -29,16 +41,28 @@ async fn hashes_passwords_and_accepts_old_plain_ones() {
     let stored = hash_password("hunter22".into()).await.unwrap();
     assert!(stored.starts_with("$argon2"));
     assert!(!stored.contains("hunter22"));
-    assert_eq!(verify_password(stored.clone(), "hunter22".into()).await, (true, false));
-    assert_eq!(verify_password(stored, "hunter23".into()).await, (false, false));
+    assert_eq!(
+        verify_password(stored.clone(), "hunter22".into()).await,
+        (true, false)
+    );
+    assert_eq!(
+        verify_password(stored, "hunter23".into()).await,
+        (false, false)
+    );
     // Saved by an older version: still works, and asks to be upgraded.
-    assert_eq!(verify_password("hunter22".into(), "hunter22".into()).await, (true, true));
+    assert_eq!(
+        verify_password("hunter22".into(), "hunter22".into()).await,
+        (true, true)
+    );
     assert!(!verify_password(String::new(), String::new()).await.0);
 }
 
 #[test]
 fn lockout_is_per_address() {
-    let (a, b) = ("192.168.1.10".parse().unwrap(), "192.168.1.20".parse().unwrap());
+    let (a, b) = (
+        "192.168.1.10".parse().unwrap(),
+        "192.168.1.20".parse().unwrap(),
+    );
     let mut f = Failures::default();
     for _ in 0..5 {
         assert!(!f.locked(a));
@@ -53,7 +77,10 @@ fn lockout_is_per_address() {
 #[test]
 fn reads_the_session_cookie() {
     let mut h = HeaderMap::new();
-    h.append(header::COOKIE, HeaderValue::from_static("theme=dark; yomimi_remote=abc123; other=1"));
+    h.append(
+        header::COOKIE,
+        HeaderValue::from_static("theme=dark; yomimi_remote=abc123; other=1"),
+    );
     assert_eq!(session_cookie(&h).as_deref(), Some("abc123"));
     assert_eq!(session_cookie(&HeaderMap::new()), None);
 }
@@ -71,21 +98,48 @@ fn dispatcher_covers_every_command() {
         .map(|s| s.trim_end_matches([',', '\n', ' ']).trim())
         .filter(|name| !dispatch.contains(&format!("\"{name}\" =>")))
         .collect();
-    assert!(missing.is_empty(), "run scripts/gen-remote-dispatch.py; missing: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "run scripts/gen-remote-dispatch.py; missing: {missing:?}"
+    );
 }
 
 #[test]
 fn sensitive_commands_stay_on_the_computer() {
     let dispatch = include_str!("dispatch.rs");
     for name in [
-        "install_update", "install_extension_url", "uninstall_extension", "debrid_set_key", "jimaku_set_key",
-        "anilist_set_token", "kitsu_login", "mangaupdates_login", "shikimori_set_secret", "shikimori_login", "set_post_download_command", "remote_set_password", "remote_sign_out_all", "open_logs_folder",
-        "backup_now", "open_backups_folder",
-        "lock_status", "lock_now", "unlock", "set_lock_password",
-        "choose_cover", "clear_cover",
-        "cast_devices", "cast_start", "cast_action", "cast_stop", "cast_now",
+        "install_update",
+        "install_extension_url",
+        "uninstall_extension",
+        "debrid_set_key",
+        "jimaku_set_key",
+        "anilist_set_token",
+        "kitsu_login",
+        "mangaupdates_login",
+        "shikimori_set_secret",
+        "shikimori_login",
+        "set_post_download_command",
+        "remote_set_password",
+        "remote_sign_out_all",
+        "open_logs_folder",
+        "backup_now",
+        "open_backups_folder",
+        "lock_status",
+        "lock_now",
+        "unlock",
+        "set_lock_password",
+        "choose_cover",
+        "clear_cover",
+        "cast_devices",
+        "cast_start",
+        "cast_action",
+        "cast_stop",
+        "cast_now",
     ] {
-        assert!(dispatch.contains(&format!("\"{name}\" => Err(HOST_ONLY.into())")), "{name} can be called remotely");
+        assert!(
+            dispatch.contains(&format!("\"{name}\" => Err(HOST_ONLY.into())")),
+            "{name} can be called remotely"
+        );
     }
     assert!(dispatch.contains("\"set_progress\" => {"));
 }

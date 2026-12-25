@@ -23,8 +23,14 @@ pub struct Tools {
 
 #[derive(Clone, Debug)]
 pub enum Input {
-    Torrent { id: usize, file: usize },
-    Url { url: String, headers: BTreeMap<String, String> },
+    Torrent {
+        id: usize,
+        file: usize,
+    },
+    Url {
+        url: String,
+        headers: BTreeMap<String, String>,
+    },
     File(PathBuf),
 }
 
@@ -36,7 +42,8 @@ impl Input {
         match self {
             Input::Torrent { .. } => Ok(()),
             Input::Url { url, .. } => {
-                let parsed = url::Url::parse(url).map_err(|e| anyhow::anyhow!("This isn't a valid video link ({e})."))?;
+                let parsed = url::Url::parse(url)
+                    .map_err(|e| anyhow::anyhow!("This isn't a valid video link ({e})."))?;
                 anyhow::ensure!(
                     matches!(parsed.scheme(), "http" | "https") && !url.starts_with('-'),
                     "yomimi only plays http and https video links, not {}: links.",
@@ -45,7 +52,11 @@ impl Input {
                 Ok(())
             }
             Input::File(p) => {
-                anyhow::ensure!(p.is_absolute(), "yomimi can't play {}: the path isn't absolute.", p.display());
+                anyhow::ensure!(
+                    p.is_absolute(),
+                    "yomimi can't play {}: the path isn't absolute.",
+                    p.display()
+                );
                 Ok(())
             }
         }
@@ -111,22 +122,37 @@ impl MediaHub {
         }
         let mut w = self.encoder.write().await;
         if w.is_none() {
-            *w = Some(transcode::detect_encoder(&self.tools.ffmpeg).await.unwrap_or_else(|| "libx264".into()));
+            *w = Some(
+                transcode::detect_encoder(&self.tools.ffmpeg)
+                    .await
+                    .unwrap_or_else(|| "libx264".into()),
+            );
         }
         w.clone().unwrap_or_default()
     }
 
     pub fn torrent_in_use(&self, torrent: usize) -> bool {
-        self.sessions.read().unwrap().values().any(|s| s.info.torrent_id == Some(torrent))
+        self.sessions
+            .read()
+            .unwrap()
+            .values()
+            .any(|s| s.info.torrent_id == Some(torrent))
     }
 
     pub fn session(&self, id: &str) -> anyhow::Result<Arc<PlaySession>> {
-        self.sessions.read().unwrap().get(id).cloned().context("playback session not found")
+        self.sessions
+            .read()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .context("playback session not found")
     }
 
     fn input_url(&self, input: &Input) -> (String, BTreeMap<String, String>) {
         match input {
-            Input::Torrent { id, file } => (format!("{}/raw/{id}/{file}", self.base()), BTreeMap::new()),
+            Input::Torrent { id, file } => {
+                (format!("{}/raw/{id}/{file}", self.base()), BTreeMap::new())
+            }
             Input::Url { url, headers } => (url.clone(), headers.clone()),
             Input::File(p) => (p.to_string_lossy().into_owned(), BTreeMap::new()),
         }
@@ -144,13 +170,20 @@ impl MediaHub {
         let (url, headers) = self.input_url(&input);
         let probe: ProbeInfo = transcode::probe(&self.tools.ffprobe, &url, &headers).await?;
         if probe.video_codec.is_none() {
-            bail!("This file has no video track. It may be audio only or not a video; choose another file or release.");
+            bail!(
+                "This file has no video track. It may be audio only or not a video; choose another file or release."
+            );
         }
-        let encoder = if probe.copy_video { "copy".to_string() } else { self.encoder().await };
+        let encoder = if probe.copy_video {
+            "copy".to_string()
+        } else {
+            self.encoder().await
+        };
         let id = uuid::Uuid::new_v4().simple().to_string();
         let subs = Arc::new(SubtitleStore::default());
         let cancel_subs = Arc::new(AtomicBool::new(false));
-        self.spawn_subtitles(&input, &url, subs.clone(), cancel_subs.clone()).await;
+        self.spawn_subtitles(&input, &url, subs.clone(), cancel_subs.clone())
+            .await;
 
         let info = PlaybackSession {
             play_url: format!("{}/play/{id}", self.base()),
@@ -181,7 +214,13 @@ impl MediaHub {
         Ok(info)
     }
 
-    async fn spawn_subtitles(&self, input: &Input, url: &str, store: Arc<SubtitleStore>, cancel: Arc<AtomicBool>) {
+    async fn spawn_subtitles(
+        &self,
+        input: &Input,
+        url: &str,
+        store: Arc<SubtitleStore>,
+        cancel: Arc<AtomicBool>,
+    ) {
         let is_mkv = |s: &str| {
             let s = s.to_ascii_lowercase();
             s.ends_with(".mkv") || s.ends_with(".mka") || s.ends_with(".webm")
@@ -203,7 +242,9 @@ impl MediaHub {
             Input::File(path) if is_mkv(&path.to_string_lossy()) => {
                 let path = path.clone();
                 tokio::task::spawn_blocking(move || {
-                    run(std::fs::File::open(&path).map_err(Into::into).and_then(|f| mkv::extract(f, &store, &cancel)))
+                    run(std::fs::File::open(&path)
+                        .map_err(Into::into)
+                        .and_then(|f| mkv::extract(f, &store, &cancel)))
                 });
             }
             Input::Url { url: u, headers } if is_mkv(u.split(['?', '#']).next().unwrap_or(u)) => {
@@ -309,7 +350,12 @@ impl MediaHub {
     }
 
     /// Adds an external `.ass`/`.srt`/`.vtt` file as a new subtitle track.
-    pub fn add_external_subs(&self, id: &str, name: &str, content: &str) -> anyhow::Result<SubtitleTrack> {
+    pub fn add_external_subs(
+        &self,
+        id: &str,
+        name: &str,
+        content: &str,
+    ) -> anyhow::Result<SubtitleTrack> {
         let s = self.session(id)?;
         let lower = name.to_ascii_lowercase();
         let ass = if lower.ends_with(".ass") || lower.ends_with(".ssa") {
@@ -340,14 +386,24 @@ mod tests {
     use super::Input;
 
     fn url(u: &str) -> Input {
-        Input::Url { url: u.into(), headers: Default::default() }
+        Input::Url {
+            url: u.into(),
+            headers: Default::default(),
+        }
     }
 
     #[test]
     fn only_plays_safe_inputs() {
         assert!(url("https://cdn.example.com/a.mkv").check().is_ok());
         assert!(url("http://127.0.0.1:1234/raw/0/1").check().is_ok());
-        for bad in ["file:///etc/passwd", "concat:a.mkv|b.mkv", "--sout=#file{dst=x}", "/play", "javascript:x", "subfile:,start,0,end,1,:/x"] {
+        for bad in [
+            "file:///etc/passwd",
+            "concat:a.mkv|b.mkv",
+            "--sout=#file{dst=x}",
+            "/play",
+            "javascript:x",
+            "subfile:,start,0,end,1,:/x",
+        ] {
             assert!(url(bad).check().is_err(), "{bad}");
         }
         let abs = std::env::temp_dir().join("a.mkv");

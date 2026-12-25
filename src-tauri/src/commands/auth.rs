@@ -11,13 +11,17 @@ const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 #[tauri::command]
 pub async fn auth_state(state: State<'_, AppState>) -> Result<AuthState> {
-    if state.viewer.read().await.is_none() && state.token().await.is_some() && state.check_online().await.is_ok() {
+    if state.viewer.read().await.is_none()
+        && state.token().await.is_some()
+        && state.check_online().await.is_ok()
+    {
         let _ = sync::refresh_viewer(&state).await;
     }
     Ok(AuthState {
         viewer: state.viewer.read().await.clone(),
         client_id_set: !state.settings().await.anilist_client_id.trim().is_empty(),
-        pending_sync: state.store.unsynced_count().await? + state.store.pending_delete_count().await?,
+        pending_sync: state.store.unsynced_count().await?
+            + state.store.pending_delete_count().await?,
         sync: state.sync.status(sync::Service::AniList),
     })
 }
@@ -31,7 +35,8 @@ pub async fn anilist_login(app: AppHandle, state: State<'_, AppState>) -> Result
         return err("Set your AniList client ID in Settings first.");
     }
     *state.login_started.lock().unwrap() = Some(Instant::now());
-    app.opener().open_url(yomimi_anilist::authorize_url(id.trim()), None::<&str>)?;
+    app.opener()
+        .open_url(yomimi_anilist::authorize_url(id.trim()), None::<&str>)?;
     Ok(())
 }
 
@@ -42,7 +47,9 @@ pub async fn anilist_pin_url(state: State<'_, AppState>) -> Result<String> {
         return err("Set your AniList client ID in Settings first.");
     }
     *state.login_started.lock().unwrap() = Some(Instant::now());
-    Ok(yomimi_anilist::authorize_url(state.settings().await.anilist_client_id.trim()))
+    Ok(yomimi_anilist::authorize_url(
+        state.settings().await.anilist_client_id.trim(),
+    ))
 }
 
 fn login_expected(started: Option<Instant>) -> bool {
@@ -51,11 +58,15 @@ fn login_expected(started: Option<Instant>) -> bool {
 
 pub async fn handle_redirect(app: &AppHandle, url: &str) -> anyhow::Result<()> {
     let Some(t) = yomimi_anilist::token_from_redirect(url) else {
-        anyhow::bail!("AniList didn't send a login back. If you pressed Deny, click \"Log in with AniList\" again and choose Authorize.");
+        anyhow::bail!(
+            "AniList didn't send a login back. If you pressed Deny, click \"Log in with AniList\" again and choose Authorize."
+        );
     };
     let started = *app.state::<AppState>().login_started.lock().unwrap();
     if !login_expected(started) {
-        anyhow::bail!("This AniList login link is too old or wasn't started from yomimi. Click \"Log in with AniList\" in Settings and try again.");
+        anyhow::bail!(
+            "This AniList login link is too old or wasn't started from yomimi. Click \"Log in with AniList\" in Settings and try again."
+        );
     }
     set_token(app, &t).await?;
     *app.state::<AppState>().login_started.lock().unwrap() = None;

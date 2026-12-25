@@ -14,7 +14,9 @@ pub struct Qbittorrent {
 
 fn state(s: &str, progress: f64) -> &'static str {
     match s {
-        "downloading" | "stalledDL" | "metaDL" | "forcedDL" | "forcedMetaDL" | "allocating" => "downloading",
+        "downloading" | "stalledDL" | "metaDL" | "forcedDL" | "forcedMetaDL" | "allocating" => {
+            "downloading"
+        }
         "uploading" | "stalledUP" | "forcedUP" => "seeding",
         "pausedDL" | "stoppedDL" => "paused",
         "pausedUP" | "stoppedUP" => "completed",
@@ -28,7 +30,13 @@ fn state(s: &str, progress: f64) -> &'static str {
 
 impl Qbittorrent {
     pub fn new(http: reqwest::Client, base: String, username: &str, password: &str) -> Self {
-        Self { http, base, username: username.into(), password: password.into(), logged_in: Mutex::new(false) }
+        Self {
+            http,
+            base,
+            username: username.into(),
+            password: password.into(),
+            logged_in: Mutex::new(false),
+        }
     }
 
     fn url(&self, path: &str) -> String {
@@ -40,12 +48,17 @@ impl Qbittorrent {
             .http
             .post(self.url("auth/login"))
             .header("Referer", &self.base)
-            .form(&[("username", self.username.as_str()), ("password", self.password.as_str())])
+            .form(&[
+                ("username", self.username.as_str()),
+                ("password", self.password.as_str()),
+            ])
             .send()
             .await
             .context("Couldn't reach qBittorrent. Is its Web UI turned on?")?;
         if res.status() == StatusCode::FORBIDDEN {
-            bail!("qBittorrent blocked this login after too many failed attempts. Try again later.");
+            bail!(
+                "qBittorrent blocked this login after too many failed attempts. Try again later."
+            );
         }
         let text = res.error_for_status()?.text().await?;
         if text.trim() != "Ok." {
@@ -59,7 +72,11 @@ impl Qbittorrent {
         if !*self.logged_in.lock().await && !self.username.is_empty() {
             self.login().await?;
         }
-        let res = build().header("Referer", &self.base).send().await.context("Couldn't reach qBittorrent")?;
+        let res = build()
+            .header("Referer", &self.base)
+            .send()
+            .await
+            .context("Couldn't reach qBittorrent")?;
         if res.status() != StatusCode::FORBIDDEN {
             return Ok(res);
         }
@@ -68,13 +85,27 @@ impl Qbittorrent {
     }
 
     pub async fn version(&self) -> anyhow::Result<String> {
-        let res = self.send(|| self.http.get(self.url("app/version"))).await?.error_for_status()?;
+        let res = self
+            .send(|| self.http.get(self.url("app/version")))
+            .await?
+            .error_for_status()?;
         Ok(format!("qBittorrent {}", res.text().await?.trim()))
     }
 
-    pub async fn add(&self, url: &str, category: &str, save_path: &str) -> anyhow::Result<Option<String>> {
+    pub async fn add(
+        &self,
+        url: &str,
+        category: &str,
+        save_path: &str,
+    ) -> anyhow::Result<Option<String>> {
         if !category.is_empty() {
-            let _ = self.send(|| self.http.post(self.url("torrents/createCategory")).form(&[("category", category), ("savePath", "")])).await;
+            let _ = self
+                .send(|| {
+                    self.http
+                        .post(self.url("torrents/createCategory"))
+                        .form(&[("category", category), ("savePath", "")])
+                })
+                .await;
         }
         let res = self
             .send(|| {
@@ -134,9 +165,13 @@ impl Qbittorrent {
     }
 
     async fn action(&self, new: &str, old: &str, hash: &str) -> anyhow::Result<()> {
-        let res = self.send(|| self.http.post(self.url(new)).form(&[("hashes", hash)])).await?;
+        let res = self
+            .send(|| self.http.post(self.url(new)).form(&[("hashes", hash)]))
+            .await?;
         if res.status() == StatusCode::NOT_FOUND {
-            self.send(|| self.http.post(self.url(old)).form(&[("hashes", hash)])).await?.error_for_status()?;
+            self.send(|| self.http.post(self.url(old)).form(&[("hashes", hash)]))
+                .await?
+                .error_for_status()?;
             return Ok(());
         }
         res.error_for_status()?;
@@ -153,9 +188,13 @@ impl Qbittorrent {
 
     pub async fn remove(&self, hash: &str, delete_files: bool) -> anyhow::Result<()> {
         let flag = if delete_files { "true" } else { "false" };
-        self.send(|| self.http.post(self.url("torrents/delete")).form(&[("hashes", hash), ("deleteFiles", flag)]))
-            .await?
-            .error_for_status()?;
+        self.send(|| {
+            self.http
+                .post(self.url("torrents/delete"))
+                .form(&[("hashes", hash), ("deleteFiles", flag)])
+        })
+        .await?
+        .error_for_status()?;
         Ok(())
     }
 }

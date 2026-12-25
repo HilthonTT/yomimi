@@ -20,7 +20,10 @@ pub(super) fn ratio_input() -> impl IntoView {
     }
 }
 
-pub(super) fn limit_input(value: Signal<Option<u32>>, set: fn(&mut Settings, Option<u32>)) -> impl IntoView {
+pub(super) fn limit_input(
+    value: Signal<Option<u32>>,
+    set: fn(&mut Settings, Option<u32>),
+) -> impl IntoView {
     view! {
         <input class="h-10 w-28 rounded-xl border border-border bg-bg px-3 text-sm focus:border-accent focus:outline-none" type="number" min="0" placeholder=t("settings.unlimited")
             prop:value=move || value.get().map(|v| v.to_string()).unwrap_or_default()
@@ -49,7 +52,9 @@ pub(super) fn PlaybackSection() -> impl IntoView {
         leptos::task::spawn_local_scoped(async move {
             match ipc::detect_encoder().await {
                 Ok(e) => {
-                    let label = e.clone().unwrap_or_else(|| t("settings.encoder_software").into());
+                    let label = e
+                        .clone()
+                        .unwrap_or_else(|| t("settings.encoder_software").into());
                     update_settings(move |s| s.hw_encoder = e);
                     toast.info(tf("settings.using", &[&label]));
                 }
@@ -130,8 +135,16 @@ pub(super) fn TorrentSitesCard() -> impl IntoView {
         if url.is_empty() {
             return;
         }
-        let site = TorrentSite { kind: new_kind.get_untracked(), url, enabled: true };
-        if sites.get_untracked().iter().any(|s| s.host() == site.host()) {
+        let site = TorrentSite {
+            kind: new_kind.get_untracked(),
+            url,
+            enabled: true,
+        };
+        if sites
+            .get_untracked()
+            .iter()
+            .any(|s| s.host() == site.host())
+        {
             toast.error(t("settings.site_exists"));
             return;
         }
@@ -273,7 +286,12 @@ pub(super) fn TorrentClientCard() -> impl IntoView {
     let kind = setting(|s| s.torrent_client.kind.clone());
     let ctx = expect_context::<AppSettings>().0;
     let testing = RwSignal::new(false);
-    let text_row = |label: &'static str, hint: &'static str, placeholder: Signal<String>, get: fn(&Settings) -> String, set: fn(&mut Settings, String), password: bool| {
+    let text_row = |label: &'static str,
+                    hint: &'static str,
+                    placeholder: Signal<String>,
+                    get: fn(&Settings) -> String,
+                    set: fn(&mut Settings, String),
+                    password: bool| {
         view! {
             <Row label=label hint=hint>
                 <input class=INPUT style="width: 16rem" type=if password { "password" } else { "text" } placeholder=move || placeholder.get()
@@ -283,7 +301,9 @@ pub(super) fn TorrentClientCard() -> impl IntoView {
         }
     };
     let test = move |_| {
-        let Some(cfg) = ctx.get_untracked().map(|s| s.torrent_client) else { return };
+        let Some(cfg) = ctx.get_untracked().map(|s| s.torrent_client) else {
+            return;
+        };
         testing.set(true);
         leptos::task::spawn_local(async move {
             match ipc::test_torrent_client(&cfg).await {
@@ -293,7 +313,8 @@ pub(super) fn TorrentClientCard() -> impl IntoView {
             testing.set(false);
         });
     };
-    let default_url = Signal::derive(move || yomimi_core::TorrentClient::default_url(&kind.get()).to_string());
+    let default_url =
+        Signal::derive(move || yomimi_core::TorrentClient::default_url(&kind.get()).to_string());
     let none = Signal::derive(String::new);
     let client_default = t("settings.client_default");
     view! {
@@ -426,8 +447,10 @@ pub(super) fn DebridCard() -> impl IntoView {
             account.refetch();
         });
     };
-    let remove_button = move || view! {
-        <button class=move || if confirm_forget.get() { BTN_DANGER } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
+    let remove_button = move || {
+        view! {
+            <button class=move || if confirm_forget.get() { BTN_DANGER } else { BTN_GHOST } on:click=forget>{move || if confirm_forget.get() { t("settings.click_again_remove") } else { t("settings.remove_key") }}</button>
+        }
     };
     let key_url = move || match provider.get().as_str() {
         "realdebrid" => "real-debrid.com/apitoken",

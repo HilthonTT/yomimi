@@ -4,7 +4,13 @@ use yomimi_core::{HistoryEntry, MediaKind, MediaSummary};
 use crate::{Store, now};
 
 impl Store {
-    pub async fn record_history(&self, media: &MediaSummary, unit: f64, position: Option<f64>, total: Option<f64>) -> anyhow::Result<()> {
+    pub async fn record_history(
+        &self,
+        media: &MediaSummary,
+        unit: f64,
+        position: Option<f64>,
+        total: Option<f64>,
+    ) -> anyhow::Result<()> {
         self.upsert_media(media).await?;
         sqlx::query(
             "INSERT INTO history (media_id, unit, position, total, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
@@ -20,7 +26,11 @@ impl Store {
         Ok(())
     }
 
-    pub async fn history(&self, kind: Option<MediaKind>, limit: i64) -> anyhow::Result<Vec<HistoryEntry>> {
+    pub async fn history(
+        &self,
+        kind: Option<MediaKind>,
+        limit: i64,
+    ) -> anyhow::Result<Vec<HistoryEntry>> {
         let rows = sqlx::query(
             "SELECT m.summary, h.unit, h.position, h.total, h.updated_at
              FROM history h JOIN media m ON m.id = h.media_id
@@ -46,8 +56,17 @@ impl Store {
 
     pub async fn delete_history(&self, media_id: Option<i64>) -> anyhow::Result<()> {
         match media_id {
-            Some(id) => sqlx::query("DELETE FROM history WHERE media_id = ?").bind(id).execute(&self.pool).await?,
-            None => sqlx::query("DELETE FROM history").execute(&self.pool).await?,
+            Some(id) => {
+                sqlx::query("DELETE FROM history WHERE media_id = ?")
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?
+            }
+            None => {
+                sqlx::query("DELETE FROM history")
+                    .execute(&self.pool)
+                    .await?
+            }
         };
         Ok(())
     }

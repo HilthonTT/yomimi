@@ -32,7 +32,9 @@ impl Updates {
             later: RwSignal::new(false),
             whats_new: RwSignal::new(None),
         };
-        ipc::on_event("update-progress", move |p| u.progress.set(serde_wasm_bindgen::from_value(p).ok()));
+        ipc::on_event("update-progress", move |p| {
+            u.progress.set(serde_wasm_bindgen::from_value(p).ok())
+        });
         provide_context(u);
         u
     }
@@ -81,12 +83,19 @@ pub fn updates() -> Updates {
 pub fn InstallButton(version: String) -> impl IntoView {
     let u = updates();
     let percent = move || {
-        u.progress.get().and_then(|p| p.total.filter(|t| *t > 0).map(|t| (p.downloaded as f64 / t as f64 * 100.0).min(100.0)))
+        u.progress.get().and_then(|p| {
+            p.total
+                .filter(|t| *t > 0)
+                .map(|t| (p.downloaded as f64 / t as f64 * 100.0).min(100.0))
+        })
     };
     let status = move || match u.progress.get() {
         Some(p) if p.total.is_some_and(|t| p.downloaded >= t) => t("update.starting").to_string(),
         Some(p) => match p.total {
-            Some(total) => tf("update.downloading", &[&fmt_bytes(p.downloaded), &fmt_bytes(total)]),
+            Some(total) => tf(
+                "update.downloading",
+                &[&fmt_bytes(p.downloaded), &fmt_bytes(total)],
+            ),
             None => tf("update.downloading_unknown", &[&fmt_bytes(p.downloaded)]),
         },
         None => t("update.preparing").to_string(),
@@ -125,11 +134,14 @@ pub fn Notes(text: String) -> impl IntoView {
     let flush = |items: &mut Vec<String>, blocks: &mut Vec<AnyView>| {
         if !items.is_empty() {
             let list = std::mem::take(items);
-            blocks.push(view! {
-                <ul class="mb-3 list-disc space-y-1 pl-5 text-sm text-muted">
-                    {list.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}
-                </ul>
-            }.into_any());
+            blocks.push(
+                view! {
+                    <ul class="mb-3 list-disc space-y-1 pl-5 text-sm text-muted">
+                        {list.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}
+                    </ul>
+                }
+                .into_any(),
+            );
         }
     };
     for line in text.lines().map(str::trim) {
@@ -145,7 +157,9 @@ pub fn Notes(text: String) -> impl IntoView {
         if heading.len() < line.len() {
             blocks.push(view! { <h3 class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-faint">{heading.trim().to_string()}</h3> }.into_any());
         } else {
-            blocks.push(view! { <p class="mb-3 text-sm text-muted">{line.to_string()}</p> }.into_any());
+            blocks.push(
+                view! { <p class="mb-3 text-sm text-muted">{line.to_string()}</p> }.into_any(),
+            );
         }
     }
     flush(&mut items, &mut blocks);
@@ -158,7 +172,11 @@ pub fn UpdateNotice() -> impl IntoView {
     let u = updates();
     let immersive = expect_context::<Immersive>().0;
     let expanded = RwSignal::new(false);
-    let visible = move || u.available.get().filter(|_| !u.later.get() && !immersive.get());
+    let visible = move || {
+        u.available
+            .get()
+            .filter(|_| !u.later.get() && !immersive.get())
+    };
     view! {
         {move || visible().map(|info| {
             let has_notes = !info.notes.is_empty();

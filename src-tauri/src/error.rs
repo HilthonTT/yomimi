@@ -41,20 +41,33 @@ pub fn describe(e: &anyhow::Error) -> String {
 }
 
 fn network(e: &reqwest::Error) -> String {
-    let host = e.url().and_then(|u| u.host_str()).map(|h| h.trim_start_matches("www.").to_string());
+    let host = e
+        .url()
+        .and_then(|u| u.host_str())
+        .map(|h| h.trim_start_matches("www.").to_string());
     let site = host.clone().unwrap_or_else(|| "The site".into());
     if let Some(status) = e.status() {
         let code = status.as_u16();
         return match code {
-            401 | 403 => format!("{site} refused the request (HTTP {code}). The site may be blocking yomimi, or you may need to log in again."),
-            404 | 410 => format!("{site} doesn't have this any more (HTTP {code}). It may have been moved or removed."),
-            429 => format!("{site} is getting too many requests (HTTP 429). Wait a minute, then try again."),
-            500..=599 => format!("{site} is having problems right now (HTTP {code}). Try again later."),
+            401 | 403 => format!(
+                "{site} refused the request (HTTP {code}). The site may be blocking yomimi, or you may need to log in again."
+            ),
+            404 | 410 => format!(
+                "{site} doesn't have this any more (HTTP {code}). It may have been moved or removed."
+            ),
+            429 => format!(
+                "{site} is getting too many requests (HTTP 429). Wait a minute, then try again."
+            ),
+            500..=599 => {
+                format!("{site} is having problems right now (HTTP {code}). Try again later.")
+            }
             _ => format!("{site} answered with an error (HTTP {code})."),
         };
     }
     if e.is_timeout() {
-        return format!("{site} took too long to answer. Check your internet connection and try again.");
+        return format!(
+            "{site} took too long to answer. Check your internet connection and try again."
+        );
     }
     if e.is_connect() {
         return format!(
@@ -63,18 +76,25 @@ fn network(e: &reqwest::Error) -> String {
         );
     }
     if e.is_decode() || e.is_body() {
-        return format!("{site} sent a response yomimi couldn't read. The site may have changed, or the connection dropped.");
+        return format!(
+            "{site} sent a response yomimi couldn't read. The site may have changed, or the connection dropped."
+        );
     }
     if e.is_redirect() {
         return format!("{site} redirected too many times. The link may be broken.");
     }
-    format!("The request to {} failed. Check your internet connection and try again.", host.as_deref().unwrap_or("the site"))
+    format!(
+        "The request to {} failed. Check your internet connection and try again.",
+        host.as_deref().unwrap_or("the site")
+    )
 }
 
 fn file_problem(e: &std::io::Error) -> Option<&'static str> {
     use std::io::ErrorKind as K;
     Some(match e.kind() {
-        K::PermissionDenied => "yomimi isn't allowed to use this file or folder. Check its permissions, or pick another folder.",
+        K::PermissionDenied => {
+            "yomimi isn't allowed to use this file or folder. Check its permissions, or pick another folder."
+        }
         K::StorageFull => "The disk is full. Free up some space and try again.",
         K::ReadOnlyFilesystem => "This drive is read-only. Pick a folder on another drive.",
         _ => return None,
@@ -104,8 +124,15 @@ mod tests {
 
     #[tokio::test]
     async fn network_errors_name_the_site() {
-        let e = reqwest::Client::new().get("http://127.0.0.1:9/x").send().await.unwrap_err();
+        let e = reqwest::Client::new()
+            .get("http://127.0.0.1:9/x")
+            .send()
+            .await
+            .unwrap_err();
         let text = describe(&anyhow::Error::from(e).context("searching"));
-        assert!(text.starts_with("searching: Couldn't connect to 127.0.0.1."), "{text}");
+        assert!(
+            text.starts_with("searching: Couldn't connect to 127.0.0.1."),
+            "{text}"
+        );
     }
 }

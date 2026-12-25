@@ -20,8 +20,16 @@ pub struct PendingLogin {
 
 impl PendingLogin {
     pub fn new() -> Self {
-        let verifier = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
-        Self { verifier, state: uuid::Uuid::new_v4().simple().to_string(), started: Instant::now() }
+        let verifier = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        Self {
+            verifier,
+            state: uuid::Uuid::new_v4().simple().to_string(),
+            started: Instant::now(),
+        }
     }
 
     pub fn fresh(&self) -> bool {
@@ -45,19 +53,27 @@ pub async fn clear(state: &AppState) {
 }
 
 pub async fn access(state: &AppState) -> anyhow::Result<Option<String>> {
-    let Some(t) = tokens(state).await else { return Ok(None) };
+    let Some(t) = tokens(state).await else {
+        return Ok(None);
+    };
     if !t.expiring(yomimi_mal::now()) || t.refresh.is_empty() {
         return Ok(Some(t.access));
     }
     let id = state.settings().await.mal_client_id;
-    let fresh = state.mal.refresh(id.trim(), &t.refresh).await.context("Couldn't renew your MyAnimeList login")?;
+    let fresh = state
+        .mal
+        .refresh(id.trim(), &t.refresh)
+        .await
+        .context("Couldn't renew your MyAnimeList login")?;
     save(state, &fresh).await?;
     Ok(Some(fresh.access))
 }
 
 pub async fn refresh_user(state: &AppState) -> anyhow::Result<()> {
     state.check_online().await?;
-    let Some(a) = access(state).await? else { return Ok(()) };
+    let Some(a) = access(state).await? else {
+        return Ok(());
+    };
     let user = state.mal.me(&a).await?;
     *state.mal_user.write().await = Some(user);
     Ok(())
@@ -74,7 +90,9 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<yomim
             && p.fresh()
             && s != p.state
         {
-            anyhow::bail!("This login link belongs to a different login attempt. Use the newest link MyAnimeList sent you, or start again with \"Log in with MyAnimeList\".");
+            anyhow::bail!(
+                "This login link belongs to a different login attempt. Use the newest link MyAnimeList sent you, or start again with \"Log in with MyAnimeList\"."
+            );
         }
         slot.take()
     };
@@ -82,20 +100,44 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<yomim
         anyhow::bail!("This login link has expired. Start again with \"Log in with MyAnimeList\".");
     };
     let id = state.settings().await.mal_client_id;
-    let tokens = state.mal.exchange(id.trim(), &code, &pending.verifier).await?;
+    let tokens = state
+        .mal
+        .exchange(id.trim(), &code, &pending.verifier)
+        .await?;
     let user = state.mal.me(&tokens.access).await?;
-    state.store.account_connected(ListService::MyAnimeList, &user.name).await?;
+    state
+        .store
+        .account_connected(ListService::MyAnimeList, &user.name)
+        .await?;
     save(state, &tokens).await?;
     *state.mal_user.write().await = Some(user.clone());
     Ok(user)
 }
 
-pub(crate) async fn mal_ids(state: &AppState, ids: &[i64]) -> anyhow::Result<HashMap<i64, Option<i64>>> {
+pub(crate) async fn mal_ids(
+    state: &AppState,
+    ids: &[i64],
+) -> anyhow::Result<HashMap<i64, Option<i64>>> {
     let mut known = state.store.mal_ids(ids).await?;
-    let missing: Vec<i64> = ids.iter().copied().filter(|id| !known.contains_key(id)).collect();
+    // AniList often learns a new title's MyAnimeList id later, so a missing one is looked up again.
+    let missing: Vec<i64> = ids
+        .iter()
+        .copied()
+        .filter(|id| known.get(id).copied().flatten().is_none())
+        .collect();
     if !missing.is_empty() {
-        let found: HashMap<i64, Option<i64>> = state.anilist.mal_ids(&missing).await?.into_iter().collect();
-        let pairs: Vec<(i64, Option<i64>)> = missing.iter().map(|id| (*id, found.get(id).copied().flatten())).collect();
+        let found: HashMap<i64, Option<i64>> = match state.anilist.mal_ids(&missing).await {
+            Ok(found) => found.into_iter().collect(),
+            Err(e) if missing.iter().any(|id| !known.contains_key(id)) => return Err(e),
+            Err(e) => {
+                tracing::warn!("couldn't look up MyAnimeList ids again: {e:#}");
+                return Ok(known);
+            }
+        };
+        let pairs: Vec<(i64, Option<i64>)> = missing
+            .iter()
+            .map(|id| (*id, found.get(id).copied().flatten()))
+            .collect();
         state.store.set_mal_ids(&pairs).await?;
         known.extend(pairs);
     }
@@ -112,7 +154,9 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
         return Ok(None);
     }
     let _guard = state.mal_lock.lock().await;
-    let Some(access) = access(state).await? else { return Ok(None) };
+    let Some(access) = access(state).await? else {
+        return Ok(None);
+    };
     let pending = state.store.mal_pending().await?;
     if pending.is_empty() {
         return Ok(Some(0));
@@ -126,7 +170,11 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
             state.store.mal_mark_pushed(&e).await?;
             continue;
         };
-        match state.mal.update(&access, e.media.kind, mal_id, e.status, e.progress, e.score).await {
+        match state
+            .mal
+            .update(&access, e.media.kind, mal_id, e.status, e.progress, e.score)
+            .await
+        {
             Ok(()) => {
                 state.store.mal_mark_pushed(&e).await?;
                 n += 1;
@@ -146,13 +194,21 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
 pub async fn import(state: &AppState) -> anyhow::Result<usize> {
     state.check_online().await?;
     let _guard = state.mal_lock.lock().await;
-    let access = access(state).await?.context("Log in to MyAnimeList first.")?;
+    let access = access(state)
+        .await?
+        .context("Log in to MyAnimeList first.")?;
     let mut n = 0;
     for kind in [MediaKind::Anime, MediaKind::Manga] {
         let list = state.mal.list(&access, kind).await?;
         let ids: Vec<i64> = list.iter().map(|e| e.mal_id).collect();
-        let found: HashMap<i64, yomimi_core::MediaSummary> = state.anilist.by_mal_ids(kind, &ids).await?.into_iter().collect();
-        let pairs: Vec<(i64, Option<i64>)> = found.iter().map(|(mal, m)| (m.id, Some(*mal))).collect();
+        let found: HashMap<i64, yomimi_core::MediaSummary> = state
+            .anilist
+            .by_mal_ids(kind, &ids)
+            .await?
+            .into_iter()
+            .collect();
+        let pairs: Vec<(i64, Option<i64>)> =
+            found.iter().map(|(mal, m)| (m.id, Some(*mal))).collect();
         state.store.set_mal_ids(&pairs).await?;
         let entries: Vec<LibraryEntry> = list
             .into_iter()
@@ -166,7 +222,11 @@ pub async fn import(state: &AppState) -> anyhow::Result<usize> {
                     position_unit: None,
                     score: e.score,
                     synced: false,
-                    updated_at: if e.updated_at > 0 { e.updated_at } else { yomimi_mal::now() },
+                    updated_at: if e.updated_at > 0 {
+                        e.updated_at
+                    } else {
+                        yomimi_mal::now()
+                    },
                 })
             })
             .collect();

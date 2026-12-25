@@ -2,14 +2,14 @@ mod airing;
 mod backup;
 mod cast;
 mod chapters;
-mod commands;
 mod clients;
+mod commands;
 mod covers;
 mod debrid;
 mod dns;
 mod error;
-mod kitsu;
 mod external;
+mod kitsu;
 mod lock;
 mod logs;
 mod mal;
@@ -54,7 +54,11 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             logs::init(&handle.path().app_log_dir()?);
-            tracing::info!("yomimi {} on {}", handle.package_info().version, std::env::consts::OS);
+            tracing::info!(
+                "yomimi {} on {}",
+                handle.package_info().version,
+                std::env::consts::OS
+            );
             let state = tauri::async_runtime::block_on(state::init(&handle))?;
             handle.manage(state);
 
@@ -72,10 +76,14 @@ pub fn run() {
                                 let _ = h.emit("toast", format!("MyAnimeList login failed: {e:#}"));
                             }
                         } else if url.as_str().starts_with("yomimi://shikimori") {
-                            if let Err(e) = commands::shikimori::handle_redirect(&h, url.as_str()).await {
+                            if let Err(e) =
+                                commands::shikimori::handle_redirect(&h, url.as_str()).await
+                            {
                                 let _ = h.emit("toast", format!("Shikimori login failed: {e:#}"));
                             }
-                        } else if let Err(e) = commands::auth::handle_redirect(&h, url.as_str()).await {
+                        } else if let Err(e) =
+                            commands::auth::handle_redirect(&h, url.as_str()).await
+                        {
                             let _ = h.emit("toast", format!("AniList login failed: {e:#}"));
                         }
                     });
@@ -95,7 +103,8 @@ pub fn run() {
             let h = handle.clone();
             tauri::async_runtime::spawn(async move {
                 let local = h.state::<AppState>().settings().await.local;
-                if local.scan_on_startup && !(local.anime_dirs.is_empty() && local.manga_dirs.is_empty())
+                if local.scan_on_startup
+                    && !(local.anime_dirs.is_empty() && local.manga_dirs.is_empty())
                     && let Err(e) = commands::local::scan(&h).await
                 {
                     tracing::warn!("library scan failed: {e:#}");
@@ -316,7 +325,10 @@ pub fn run() {
             tauri::async_runtime::block_on(cast::stop(&state));
             state.hub.close_all();
             tauri::async_runtime::block_on(async {
-                if tokio::time::timeout(std::time::Duration::from_secs(8), sync::push_all(&state)).await.is_err() {
+                if tokio::time::timeout(std::time::Duration::from_secs(8), sync::push_all(&state))
+                    .await
+                    .is_err()
+                {
                     tracing::warn!("sync on exit timed out");
                 }
             });

@@ -67,7 +67,11 @@ struct Control {
 
 impl Control {
     fn seek(&mut self, to: f64) {
-        let to = if self.item.duration > 0.0 { to.clamp(0.0, (self.item.duration - 1.0).max(0.0)) } else { to.max(0.0) };
+        let to = if self.item.duration > 0.0 {
+            to.clamp(0.0, (self.item.duration - 1.0).max(0.0))
+        } else {
+            to.max(0.0)
+        };
         if let Some(old) = self.loading.take() {
             old.abort();
         }
@@ -78,16 +82,36 @@ impl Control {
         self.loaded_at = to;
         let autoplay = self.status.state != CastState::Paused;
         self.status.position = to;
-        self.status.state = if autoplay { CastState::Loading } else { CastState::Paused };
-        let (client, server, source, item, load, tx) =
-            (self.client.clone(), self.server.clone(), self.source.clone(), self.item.clone(), self.load, self.loaded_tx.clone());
+        self.status.state = if autoplay {
+            CastState::Loading
+        } else {
+            CastState::Paused
+        };
+        let (client, server, source, item, load, tx) = (
+            self.client.clone(),
+            self.server.clone(),
+            self.source.clone(),
+            self.item.clone(),
+            self.load,
+            self.loaded_tx.clone(),
+        );
         let task = tokio::spawn(async move {
             let start = source.seek_start(&item.session, to).await;
             server.update(|s| {
-                *s = crate::server::Stream { load, session: item.session.clone(), start, audio: item.audio, track: item.track, delay: item.delay, sent: None };
+                *s = crate::server::Stream {
+                    load,
+                    session: item.session.clone(),
+                    start,
+                    audio: item.audio,
+                    track: item.track,
+                    delay: item.delay,
+                    sent: None,
+                };
             });
             let active: &[u32] = if item.track.is_some() { &[1] } else { &[] };
-            let media = client.load(describe(&server, &item, load, start), active, autoplay).await;
+            let media = client
+                .load(describe(&server, &item, load, start), active, autoplay)
+                .await;
             let _ = tx.send(Loaded { load, start, media });
         });
         self.loading = Some(task.abort_handle());
@@ -147,7 +171,11 @@ impl Control {
             CastAction::Play => match self.media {
                 Some(id) => self.client.media("PLAY", id).await?,
                 None => {
-                    let from = if self.status.state == CastState::Finished { 0.0 } else { self.status.position };
+                    let from = if self.status.state == CastState::Finished {
+                        0.0
+                    } else {
+                        self.status.position
+                    };
                     self.status.state = CastState::Loading;
                     self.seek(from);
                 }
@@ -184,7 +212,8 @@ impl Control {
                     }
                     return Ok(());
                 }
-                self.server.update(|s| (s.track, s.delay, s.sent) = (track, delay, None));
+                self.server
+                    .update(|s| (s.track, s.delay, s.sent) = (track, delay, None));
                 self.read_subtitles_again().await?;
             }
         }
@@ -209,9 +238,14 @@ impl Control {
 
     /// Gets lines to the device that weren't read yet when it fetched the subtitles.
     async fn follow_subtitles(&mut self) -> anyhow::Result<()> {
-        let (Some(track), Some(_)) = (self.item.track, self.media) else { return Ok(()) };
+        let (Some(track), Some(_)) = (self.item.track, self.media) else {
+            return Ok(());
+        };
         let Some(sent) = self.server.update(|s| s.sent) else {
-            if self.switched.is_some_and(|t| t.elapsed() > Duration::from_secs(8)) {
+            if self
+                .switched
+                .is_some_and(|t| t.elapsed() > Duration::from_secs(8))
+            {
                 self.can_switch = false;
                 self.seek(self.status.position);
             }
@@ -221,7 +255,9 @@ impl Control {
         if self.status.position + 30.0 < sent {
             return Ok(());
         }
-        let Some((events, complete)) = self.source.subtitles(&self.item.session, track) else { return Ok(()) };
+        let Some((events, complete)) = self.source.subtitles(&self.item.session, track) else {
+            return Ok(());
+        };
         let last = vtt::last_end(&events);
         if last > sent + if complete { 0.0 } else { 5.0 } {
             self.read_subtitles_again().await?;
@@ -269,7 +305,14 @@ pub async fn run(
 ) -> anyhow::Result<()> {
     let server = Arc::new(Server::start(source.clone(), client.local, client.peer).await?);
     let (loaded_tx, mut loaded) = mpsc::unbounded_channel();
-    let status = CastStatus { device, session: item.session.clone(), state: CastState::Loading, position: item.position, volume: 1.0, muted: false };
+    let status = CastStatus {
+        device,
+        session: item.session.clone(),
+        state: CastState::Loading,
+        position: item.position,
+        volume: 1.0,
+        muted: false,
+    };
     let position = item.position;
     let mut c = Control {
         client: Arc::new(client),

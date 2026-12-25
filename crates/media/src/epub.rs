@@ -24,7 +24,12 @@ fn utc_timestamp() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, (rem / 60) % 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        (rem / 60) % 60,
+        rem % 60
+    )
 }
 
 const CONTAINER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n  <rootfiles>\n    <rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/>\n  </rootfiles>\n</container>\n";
@@ -60,13 +65,16 @@ pub fn write_epub<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<(
             n += 1;
             let ext = image_ext(&bytes);
             let (width, height) = dimensions(&bytes).unwrap_or(FALLBACK_SIZE);
-            pages.push((c, Page {
-                image: format!("{n:05}.{ext}"),
-                xhtml: format!("p{n:05}.xhtml"),
-                mime: mime_for(ext),
-                width,
-                height,
-            }));
+            pages.push((
+                c,
+                Page {
+                    image: format!("{n:05}.{ext}"),
+                    xhtml: format!("p{n:05}.xhtml"),
+                    mime: mime_for(ext),
+                    width,
+                    height,
+                },
+            ));
         }
     }
     if pages.is_empty() {
@@ -77,17 +85,27 @@ pub fn write_epub<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<(
     let direction = if book.rtl { "rtl" } else { "ltr" };
     let (first_w, first_h) = (pages[0].1.width, pages[0].1.height);
 
-    let mut manifest = String::from("    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n");
+    let mut manifest = String::from(
+        "    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n",
+    );
     let mut spine = String::new();
     for (i, (_, p)) in pages.iter().enumerate() {
-        let cover = if i == 0 { " properties=\"cover-image\"" } else { "" };
+        let cover = if i == 0 {
+            " properties=\"cover-image\""
+        } else {
+            ""
+        };
         manifest.push_str(&format!(
             "    <item id=\"img{}\" href=\"images/{}\" media-type=\"{}\"{cover}/>\n    <item id=\"page{}\" href=\"pages/{}\" media-type=\"application/xhtml+xml\"/>\n",
             i + 1, p.image, p.mime, i + 1, p.xhtml
         ));
         spine.push_str(&format!("    <itemref idref=\"page{}\"/>\n", i + 1));
     }
-    let writing_mode = if book.rtl { "horizontal-rl" } else { "horizontal-lr" };
+    let writing_mode = if book.rtl {
+        "horizontal-rl"
+    } else {
+        "horizontal-lr"
+    };
     let opf = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\" prefix=\"rendition: http://www.idpf.org/vocab/rendition/#\">\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n    <dc:identifier id=\"bookid\">urn:uuid:{id}</dc:identifier>\n    <dc:title>{title}</dc:title>\n    <dc:language>{}</dc:language>\n    <meta property=\"dcterms:modified\">{}</meta>\n    <meta property=\"rendition:layout\">pre-paginated</meta>\n    <meta property=\"rendition:orientation\">auto</meta>\n    <meta property=\"rendition:spread\">landscape</meta>\n    <meta name=\"cover\" content=\"img1\"/>\n    <meta name=\"fixed-layout\" content=\"true\"/>\n    <meta name=\"original-resolution\" content=\"{first_w}x{first_h}\"/>\n    <meta name=\"primary-writing-mode\" content=\"{writing_mode}\"/>\n  </metadata>\n  <manifest>\n{manifest}  </manifest>\n  <spine page-progression-direction=\"{direction}\">\n{spine}  </spine>\n</package>\n",
         xml_escape(book.language),
@@ -97,15 +115,21 @@ pub fn write_epub<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<(
     let mut toc = String::new();
     for (c, chapter) in book.chapters.iter().enumerate() {
         if let Some((_, p)) = pages.iter().find(|(pc, _)| *pc == c) {
-            toc.push_str(&format!("      <li><a href=\"pages/{}\">{}</a></li>\n", p.xhtml, xml_escape(&chapter.title)));
+            toc.push_str(&format!(
+                "      <li><a href=\"pages/{}\">{}</a></li>\n",
+                p.xhtml,
+                xml_escape(&chapter.title)
+            ));
         }
     }
     let nav = nav_xhtml(&title, &toc);
 
     write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
-        let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let deflated = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("mimetype", stored)?;
         zip.write_all(b"application/epub+zip")?;
         zip.start_file("META-INF/container.xml", deflated)?;
@@ -147,7 +171,10 @@ fn place_images(text: &str, address: impl Fn(usize) -> Option<String>) -> String
         // Text and attributes are escaped, so the next `>` is the end of the tag.
         let end = rest[at..].find('>').map_or(rest.len(), |i| at + i + 1);
         let tag = &rest[at..end];
-        match tag.split_once(&mark).and_then(|(a, b)| Some((a, b.split_once('"')?))) {
+        match tag
+            .split_once(&mark)
+            .and_then(|(a, b)| Some((a, b.split_once('"')?)))
+        {
             None => out.push_str(tag),
             Some((before, (n, after))) => {
                 if let Some(src) = n.parse().ok().and_then(&address) {
@@ -162,7 +189,12 @@ fn place_images(text: &str, address: impl Fn(usize) -> Option<String>) -> String
 }
 
 /// Writes a novel as an EPUB whose text adapts to the screen. Chapter `i` is item `i` of its spine.
-pub fn write_text_epub(path: &Path, title: &str, language: &str, chapters: &[TextChapter]) -> anyhow::Result<()> {
+pub fn write_text_epub(
+    path: &Path,
+    title: &str,
+    language: &str,
+    chapters: &[TextChapter],
+) -> anyhow::Result<()> {
     if chapters.is_empty() {
         anyhow::bail!("nothing to write: there are no chapters");
     }
@@ -176,12 +208,18 @@ pub fn write_text_epub(path: &Path, title: &str, language: &str, chapters: &[Tex
         let n = c + 1;
         manifest.push_str(&format!("    <item id=\"chapter{n}\" href=\"text/c{n:05}.xhtml\" media-type=\"application/xhtml+xml\"/>\n"));
         spine.push_str(&format!("    <itemref idref=\"chapter{n}\"/>\n"));
-        toc.push_str(&format!("      <li><a href=\"text/c{n:05}.xhtml\">{}</a></li>\n", xml_escape(&chapter.title)));
+        toc.push_str(&format!(
+            "      <li><a href=\"text/c{n:05}.xhtml\">{}</a></li>\n",
+            xml_escape(&chapter.title)
+        ));
         let mut names = vec![];
         for (i, file) in &chapter.images {
             let ext = image_ext(&file.bytes()?);
             let name = format!("c{n:05}-{i:04}.{ext}");
-            manifest.push_str(&format!("    <item id=\"image{n}-{i}\" href=\"images/{name}\" media-type=\"{}\"/>\n", mime_for(ext)));
+            manifest.push_str(&format!(
+                "    <item id=\"image{n}-{i}\" href=\"images/{name}\" media-type=\"{}\"/>\n",
+                mime_for(ext)
+            ));
             names.push((*i, name));
         }
         images.push(names);
@@ -208,8 +246,10 @@ pub fn write_text_epub(path: &Path, title: &str, language: &str, chapters: &[Tex
 
     write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
-        let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let deflated = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("mimetype", stored)?;
         zip.write_all(b"application/epub+zip")?;
         for (name, body) in [
@@ -223,10 +263,19 @@ pub fn write_text_epub(path: &Path, title: &str, language: &str, chapters: &[Tex
         }
         for (c, (chapter, names)) in chapters.iter().zip(&images).enumerate() {
             let text = String::from_utf8(chapter.text.bytes()?.into_owned())?;
-            let text = place_images(&text, |i| names.iter().find(|(n, _)| *n == i).map(|(_, name)| format!("../images/{name}")));
+            let text = place_images(&text, |i| {
+                names
+                    .iter()
+                    .find(|(n, _)| *n == i)
+                    .map(|(_, name)| format!("../images/{name}"))
+            });
             let name = xml_escape(&chapter.title);
             // Many sites already start the text with the chapter's title.
-            let heading = if ["<h1", "<h2", "<h3"].iter().any(|h| text.contains(h)) { String::new() } else { format!("<h2>{name}</h2>\n") };
+            let heading = if ["<h1", "<h2", "<h3"].iter().any(|h| text.contains(h)) {
+                String::new()
+            } else {
+                format!("<h2>{name}</h2>\n")
+            };
             zip.start_file(format!("OEBPS/text/c{:05}.xhtml", c + 1), deflated)?;
             zip.write_all(
                 format!(
@@ -261,7 +310,14 @@ mod tests {
     use crate::imgsize::fixtures::{jpeg, png};
 
     fn parse(s: &str) -> roxmltree::Document<'_> {
-        roxmltree::Document::parse_with_options(s, roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() }).unwrap()
+        roxmltree::Document::parse_with_options(
+            s,
+            roxmltree::ParsingOptions {
+                allow_dtd: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
     }
 
     fn read(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> String {
@@ -275,10 +331,25 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yomimi-epub-{}", std::process::id()));
         let path = dir.join("book.epub");
         let chapters = vec![
-            BookChapter { title: "Chapter 1".into(), pages: vec![jpeg(600, 900), png(700, 1000)] },
-            BookChapter { title: "Chapter 2 & more".into(), pages: vec![jpeg(640, 960)] },
+            BookChapter {
+                title: "Chapter 1".into(),
+                pages: vec![jpeg(600, 900), png(700, 1000)],
+            },
+            BookChapter {
+                title: "Chapter 2 & more".into(),
+                pages: vec![jpeg(640, 960)],
+            },
         ];
-        write_epub(&path, &Book { title: "Series <1>", language: "en", rtl: true, chapters: &chapters }).unwrap();
+        write_epub(
+            &path,
+            &Book {
+                title: "Series <1>",
+                language: "en",
+                rtl: true,
+                chapters: &chapters,
+            },
+        )
+        .unwrap();
 
         let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
         {
@@ -298,16 +369,32 @@ mod tests {
         let doc = parse(&opf);
         let spine = doc.descendants().find(|n| n.has_tag_name("spine")).unwrap();
         assert_eq!(spine.attribute("page-progression-direction"), Some("rtl"));
-        let order: Vec<&str> = spine.children().filter(|n| n.is_element()).map(|n| n.attribute("idref").unwrap()).collect();
+        let order: Vec<&str> = spine
+            .children()
+            .filter(|n| n.is_element())
+            .map(|n| n.attribute("idref").unwrap())
+            .collect();
         assert_eq!(order, ["page1", "page2", "page3"]);
-        let layout = doc.descendants().find(|n| n.attribute("property") == Some("rendition:layout")).unwrap();
+        let layout = doc
+            .descendants()
+            .find(|n| n.attribute("property") == Some("rendition:layout"))
+            .unwrap();
         assert_eq!(layout.text(), Some("pre-paginated"));
         let hrefs: Vec<&str> = doc
             .descendants()
-            .filter(|n| n.has_tag_name("item") && n.attribute("id").is_some_and(|i| i.starts_with("page")))
+            .filter(|n| {
+                n.has_tag_name("item") && n.attribute("id").is_some_and(|i| i.starts_with("page"))
+            })
             .map(|n| n.attribute("href").unwrap())
             .collect();
-        assert_eq!(hrefs, ["pages/p00001.xhtml", "pages/p00002.xhtml", "pages/p00003.xhtml"]);
+        assert_eq!(
+            hrefs,
+            [
+                "pages/p00001.xhtml",
+                "pages/p00002.xhtml",
+                "pages/p00003.xhtml"
+            ]
+        );
 
         let page2 = read(&mut zip, "OEBPS/pages/p00002.xhtml");
         parse(&page2);
@@ -319,27 +406,53 @@ mod tests {
         let links: Vec<(&str, String)> = nav_doc
             .descendants()
             .filter(|n| n.has_tag_name("a"))
-            .map(|n| (n.attribute("href").unwrap(), n.text().unwrap_or_default().to_string()))
+            .map(|n| {
+                (
+                    n.attribute("href").unwrap(),
+                    n.text().unwrap_or_default().to_string(),
+                )
+            })
             .collect();
-        assert_eq!(links, [("pages/p00001.xhtml", "Chapter 1".to_string()), ("pages/p00003.xhtml", "Chapter 2 & more".to_string())]);
+        assert_eq!(
+            links,
+            [
+                ("pages/p00001.xhtml", "Chapter 1".to_string()),
+                ("pages/p00003.xhtml", "Chapter 2 & more".to_string())
+            ]
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn writes_novels_the_reader_can_open() {
         use crate::novel::{chapter_html, is_fixed_layout, open_book, read_resource, web_to_xhtml};
-        let dir = std::env::temp_dir().join(format!("yomimi-epub-text-{}", uuid::Uuid::new_v4().simple()));
+        let dir = std::env::temp_dir().join(format!(
+            "yomimi-epub-text-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let save = |name: &str, bytes: &[u8]| {
             let p = dir.join(name);
             std::fs::write(&p, bytes).unwrap();
             p
         };
-        let one = web_to_xhtml("<p>Hi &amp; <i>you</i><br><img src=/a.png><img src=/gone.png>end <a href=/x>x</a>", Some("https://example.com/")).0;
+        let one = web_to_xhtml(
+            "<p>Hi &amp; <i>you</i><br><img src=/a.png><img src=/gone.png>end <a href=/x>x</a>",
+            Some("https://example.com/"),
+        )
+        .0;
         let two = web_to_xhtml("<h2>Two</h2><p>\u{d6}k", None).0;
         let chapters = [
-            TextChapter { title: "Chapter 1: A <b>".into(), text: save("1", one.as_bytes()), images: vec![(0, save("a", &png(4, 4)))] },
-            TextChapter { title: "Chapter 2".into(), text: save("2", two.as_bytes()), images: vec![] },
+            TextChapter {
+                title: "Chapter 1: A <b>".into(),
+                text: save("1", one.as_bytes()),
+                images: vec![(0, save("a", &png(4, 4)))],
+            },
+            TextChapter {
+                title: "Chapter 2".into(),
+                text: save("2", two.as_bytes()),
+                images: vec![],
+            },
         ];
         let path = dir.join("novel.epub");
         write_text_epub(&path, "A & B", "und", &chapters).unwrap();
@@ -355,14 +468,39 @@ mod tests {
 
         let book = open_book(&path).unwrap();
         assert!(!is_fixed_layout(&path));
-        assert_eq!((book.title.as_deref(), book.language.as_deref(), book.spine.len()), (Some("A & B"), None, 2));
-        let toc: Vec<_> = book.toc.iter().map(|t| (t.title.as_str(), t.chapter)).collect();
+        assert_eq!(
+            (
+                book.title.as_deref(),
+                book.language.as_deref(),
+                book.spine.len()
+            ),
+            (Some("A & B"), None, 2)
+        );
+        let toc: Vec<_> = book
+            .toc
+            .iter()
+            .map(|t| (t.title.as_str(), t.chapter))
+            .collect();
         assert_eq!(toc, [("Chapter 1: A <b>", 0), ("Chapter 2", 1)]);
         let html = chapter_html(&path, &book, 0, "/r/").unwrap();
-        assert!(html.contains("<h2>Chapter 1: A &lt;b&gt;</h2>") && html.contains("data-external=\"https://example.com/x\""), "{html}");
-        assert_eq!(html.matches("<img").count(), 1, "the image that couldn't be fetched is left out: {html}");
-        assert!(html.contains("src=\"/r/OEBPS/images/c00001-0000.png\""), "{html}");
-        assert_eq!(read_resource(&path, "OEBPS/images/c00001-0000.png").unwrap(), (png(4, 4), "image/png"));
+        assert!(
+            html.contains("<h2>Chapter 1: A &lt;b&gt;</h2>")
+                && html.contains("data-external=\"https://example.com/x\""),
+            "{html}"
+        );
+        assert_eq!(
+            html.matches("<img").count(),
+            1,
+            "the image that couldn't be fetched is left out: {html}"
+        );
+        assert!(
+            html.contains("src=\"/r/OEBPS/images/c00001-0000.png\""),
+            "{html}"
+        );
+        assert_eq!(
+            read_resource(&path, "OEBPS/images/c00001-0000.png").unwrap(),
+            (png(4, 4), "image/png")
+        );
         let html = chapter_html(&path, &book, 1, "/r/").unwrap();
         assert_eq!(html.matches("<h2>").count(), 1, "{html}");
         std::fs::remove_dir_all(dir).unwrap();
@@ -372,8 +510,20 @@ mod tests {
     fn ltr_spine() {
         let dir = std::env::temp_dir().join(format!("yomimi-epub-ltr-{}", std::process::id()));
         let path = dir.join("book.epub");
-        let chapters = vec![BookChapter { title: "One".into(), pages: vec![jpeg(10, 10)] }];
-        write_epub(&path, &Book { title: "T", language: "en", rtl: false, chapters: &chapters }).unwrap();
+        let chapters = vec![BookChapter {
+            title: "One".into(),
+            pages: vec![jpeg(10, 10)],
+        }];
+        write_epub(
+            &path,
+            &Book {
+                title: "T",
+                language: "en",
+                rtl: false,
+                chapters: &chapters,
+            },
+        )
+        .unwrap();
         let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
         assert!(read(&mut zip, "OEBPS/content.opf").contains("page-progression-direction=\"ltr\""));
         std::fs::remove_dir_all(dir).unwrap();

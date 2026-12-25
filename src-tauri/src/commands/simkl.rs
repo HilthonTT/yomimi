@@ -10,7 +10,11 @@ use crate::sync::Service;
 pub async fn simkl_state(state: State<'_, AppState>) -> Result<SimklState> {
     let session = simkl::session(&state).await;
     Ok(SimklState {
-        pending: if session.is_some() { state.store.simkl_pending_count().await? } else { 0 },
+        pending: if session.is_some() {
+            state.store.simkl_pending_count().await?
+        } else {
+            0
+        },
         name: session.as_ref().map(|s| s.user.name.clone()),
         avatar: session.and_then(|s| s.user.avatar),
         client_id_set: !state.settings().await.simkl_client_id.trim().is_empty(),

@@ -23,12 +23,28 @@ pub struct HttpReader {
 }
 
 impl HttpReader {
-    pub fn new(client: reqwest::Client, url: String, headers: BTreeMap<String, String>, rt: Handle) -> Self {
-        Self { client, url, headers, rt, pos: 0, len: None, body: None }
+    pub fn new(
+        client: reqwest::Client,
+        url: String,
+        headers: BTreeMap<String, String>,
+        rt: Handle,
+    ) -> Self {
+        Self {
+            client,
+            url,
+            headers,
+            rt,
+            pos: 0,
+            len: None,
+            body: None,
+        }
     }
 
     fn open(&mut self) -> io::Result<()> {
-        let mut req = self.client.get(&self.url).header(RANGE, format!("bytes={}-", self.pos));
+        let mut req = self
+            .client
+            .get(&self.url)
+            .header(RANGE, format!("bytes={}-", self.pos));
         for (k, v) in &self.headers {
             req = req.header(k, v);
         }
@@ -39,7 +55,10 @@ impl HttpReader {
             return Ok(());
         }
         if status == 200 && self.pos > 0 {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "server ignores range requests"));
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "server ignores range requests",
+            ));
         }
         if !(200..300).contains(&status) {
             return Err(io::Error::other(format!("HTTP {status}")));
@@ -50,9 +69,18 @@ impl HttpReader {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.rsplit('/').next())
             .and_then(|v| v.parse().ok());
-        self.len = total.or(if status == 200 { res.content_length() } else { None }).or(self.len);
+        self.len = total
+            .or(if status == 200 {
+                res.content_length()
+            } else {
+                None
+            })
+            .or(self.len);
         let stream = Box::pin(res.bytes_stream().map_err(io::Error::other));
-        self.body = Some(Box::new(SyncIoBridge::new_with_handle(StreamReader::new(stream), self.rt.clone())));
+        self.body = Some(Box::new(SyncIoBridge::new_with_handle(
+            StreamReader::new(stream),
+            self.rt.clone(),
+        )));
         Ok(())
     }
 }
@@ -77,11 +105,14 @@ impl Seek for HttpReader {
                 if self.len.is_none() {
                     self.open()?;
                 }
-                let len = self.len.ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "unknown length"))?;
+                let len = self
+                    .len
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "unknown length"))?;
                 len as i128 + d as i128
             }
         };
-        let target = u64::try_from(target).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "seek before start"))?;
+        let target = u64::try_from(target)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "seek before start"))?;
         if target == self.pos {
             return Ok(target);
         }
@@ -121,7 +152,9 @@ pub(crate) mod tests {
                     let mut req = vec![];
                     let mut buf = [0u8; 1024];
                     while !req.windows(4).any(|w| w == b"\r\n\r\n") {
-                        let Ok(n) = sock.read(&mut buf).await else { return };
+                        let Ok(n) = sock.read(&mut buf).await else {
+                            return;
+                        };
                         if n == 0 {
                             return;
                         }
@@ -134,7 +167,10 @@ pub(crate) mod tests {
                         .and_then(|r| r.trim_end_matches('-').parse().ok())
                         .unwrap_or(0);
                     let head = if start >= data.len() {
-                        format!("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\n\r\n", data.len())
+                        format!(
+                            "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\n\r\n",
+                            data.len()
+                        )
                     } else {
                         format!(
                             "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

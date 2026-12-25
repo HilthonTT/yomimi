@@ -27,7 +27,11 @@ impl Store {
             .into_iter()
             .map(|(media_id, id, title, chapter)| SourceTitle {
                 media_id: Some(media_id),
-                entry: SourceEntry { id, title, cover: None },
+                entry: SourceEntry {
+                    id,
+                    title,
+                    cover: None,
+                },
                 chapter: chapter.filter(|c| *c > 0.0),
             })
             .collect();
@@ -36,13 +40,22 @@ impl Store {
                 .await?
                 .into_iter()
                 .filter(|b| b.source_id == source_id)
-                .map(|b| SourceTitle { media_id: None, entry: b.entry, chapter: b.seen }),
+                .map(|b| SourceTitle {
+                    media_id: None,
+                    entry: b.entry,
+                    chapter: b.seen,
+                }),
         );
         Ok(out)
     }
 
     /// Moves titles in one go: if one fails, none are moved. Returns how many were still there to move.
-    pub async fn move_titles(&self, from: &str, to: &str, moves: &[SourceMove]) -> anyhow::Result<usize> {
+    pub async fn move_titles(
+        &self,
+        from: &str,
+        to: &str,
+        moves: &[SourceMove],
+    ) -> anyhow::Result<usize> {
         anyhow::ensure!(from != to, "Choose a different source to move to.");
         let mut tx = self.pool.begin().await?;
         let mut moved = 0;

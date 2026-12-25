@@ -3,8 +3,9 @@ use std::collections::{HashMap, HashSet};
 use tauri::{AppHandle, Emitter, State};
 use yomimi_builtin::UrlTarget;
 use yomimi_core::{
-    BatchRequest, Chapter, DownloadPreview, DownloadSettings, OutputFormat, ResolvedUrl, SourceEntry, TemplateVars, output_name, parse_ranges,
-    plan_jobs, safe_name, select_chapters, unique_name,
+    BatchRequest, Chapter, DownloadPreview, DownloadSettings, OutputFormat, ResolvedUrl,
+    SourceEntry, TemplateVars, output_name, parse_ranges, plan_jobs, safe_name, select_chapters,
+    unique_name,
 };
 use yomimi_store::{DownloadJob, NewJob};
 
@@ -20,38 +21,69 @@ pub async fn resolve_url(state: State<'_, AppState>, url: String) -> Result<Reso
     state.check_online().await?;
     let Some((source, target)) = state.builtins.resolve_url(url) else {
         if let Some(name) = state.builtins.disabled_match(url) {
-            return err(format!("{name} is turned off. Turn it on in Settings → Downloads."));
+            return err(format!(
+                "{name} is turned off. Turn it on in Settings → Downloads."
+            ));
         }
         if let Some((ext, found)) = state.sources.resolve_url(url).await {
             return Ok(ResolvedUrl {
                 source_id: ext.id.clone(),
                 source_name: ext.name.clone(),
-                entry: SourceEntry { id: found.id, title: found.title, cover: found.cover },
+                entry: SourceEntry {
+                    id: found.id,
+                    title: found.title,
+                    cover: found.cover,
+                },
                 chapter_id: found.chapter,
             });
         }
-        return err("yomimi doesn't recognise this link. Paste a MangaDex link or a link to a site one of your extensions supports, or search a source instead.");
+        return err(
+            "yomimi doesn't recognise this link. Paste a MangaDex link or a link to a site one of your extensions supports, or search a source instead.",
+        );
     };
     let (entry, chapter_id) = match target {
         UrlTarget::Series(id) => (source.entry(&id).await?, None),
         UrlTarget::Chapter(id) => (source.chapter_series(&id).await?, Some(id)),
     };
-    Ok(ResolvedUrl { source_id: source.id().to_string(), source_name: source.name().to_string(), entry, chapter_id })
+    Ok(ResolvedUrl {
+        source_id: source.id().to_string(),
+        source_name: source.name().to_string(),
+        entry,
+        chapter_id,
+    })
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn download_preview(state: State<'_, AppState>, source_id: String, entry_id: String) -> Result<DownloadPreview> {
+pub async fn download_preview(
+    state: State<'_, AppState>,
+    source_id: String,
+    entry_id: String,
+) -> Result<DownloadPreview> {
     let source = state.online_source(&source_id).await?;
     let chapters = source.chapters(&entry_id).await?;
     if let Some(n) = super::bookmarks::newest(&chapters) {
         state.store.bookmark_seen(&source_id, &entry_id, n).await?;
     }
-    let credit = state.builtins.get(&source_id).ok().map(|b| b.credit().to_string());
-    Ok(DownloadPreview { source_name: state.source_name(&source_id), source_id, credit, novel: source.is_novel(), chapters })
+    let credit = state
+        .builtins
+        .get(&source_id)
+        .ok()
+        .map(|b| b.credit().to_string());
+    Ok(DownloadPreview {
+        source_name: state.source_name(&source_id),
+        source_id,
+        credit,
+        novel: source.is_novel(),
+        chapters,
+    })
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn queue_batch(app: AppHandle, state: State<'_, AppState>, request: BatchRequest) -> Result<usize> {
+pub async fn queue_batch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: BatchRequest,
+) -> Result<usize> {
     if request.series.trim().is_empty() {
         return err("The series needs a name.");
     }
@@ -59,15 +91,31 @@ pub async fn queue_batch(app: AppHandle, state: State<'_, AppState>, request: Ba
     let all = source.chapters(&request.entry_id).await?;
     let selected: Vec<Chapter> = if request.chapter_ids.is_empty() {
         let ranges = parse_ranges(request.range.as_deref().unwrap_or("all"))?;
-        select_chapters(&all, &ranges, request.language.as_deref(), request.group.as_deref())
+        select_chapters(
+            &all,
+            &ranges,
+            request.language.as_deref(),
+            request.group.as_deref(),
+        )
     } else {
         let wanted: HashSet<&str> = request.chapter_ids.iter().map(String::as_str).collect();
-        all.iter().filter(|c| wanted.contains(c.id.as_str())).cloned().collect()
+        all.iter()
+            .filter(|c| wanted.contains(c.id.as_str()))
+            .cloned()
+            .collect()
     };
     if selected.is_empty() {
         return err("No chapters match your selection.");
     }
-    let n = queue_chapters(&state, request.media_id, &request.source_id, &request.series, &selected, request.options).await?;
+    let n = queue_chapters(
+        &state,
+        request.media_id,
+        &request.source_id,
+        &request.series,
+        &selected,
+        request.options,
+    )
+    .await?;
     let _ = app.emit("downloads-changed", ());
     Ok(n)
 }
@@ -95,7 +143,10 @@ pub(crate) async fn queue_chapters(
     let key = |name: &str| dir.join(name).to_string_lossy().to_lowercase();
     let mut known: HashMap<String, Vec<DownloadJob>> = HashMap::new();
     for j in state.store.jobs().await? {
-        known.entry(j.download.path.to_lowercase()).or_default().push(j);
+        known
+            .entry(j.download.path.to_lowercase())
+            .or_default()
+            .push(j);
     }
     let mut n = 0;
     // Chapters with the same number, or a template without one, would all save to one file.
@@ -103,12 +154,20 @@ pub(crate) async fn queue_chapters(
     for job in jobs {
         let vars = TemplateVars::for_job(series, job.kind, job.volume.as_deref(), &job.items);
         // A file with other chapters in it doesn't count as this download.
-        let name = unique_name(output_name(&options, job.kind, &vars), options.format, |name| {
-            let key = key(name);
-            used.contains(&key) || known.get(&key).is_some_and(|all| !all.iter().all(|j| j.holds(media_id, source_id, &job.items)))
-        });
+        let name = unique_name(
+            output_name(&options, job.kind, &vars),
+            options.format,
+            |name| {
+                let key = key(name);
+                used.contains(&key)
+                    || known.get(&key).is_some_and(|all| {
+                        !all.iter().all(|j| j.holds(media_id, source_id, &job.items))
+                    })
+            },
+        );
         let key = key(&name);
-        let waiting = |j: &DownloadJob| matches!(j.download.state.as_str(), "queued" | "active" | "paused");
+        let waiting =
+            |j: &DownloadJob| matches!(j.download.state.as_str(), "queued" | "active" | "paused");
         let queued = known.get(&key).is_some_and(|all| all.iter().any(waiting));
         used.insert(key);
         if queued {

@@ -120,12 +120,22 @@ struct ApiErrorItem {
 
 fn is_uuid(s: &str) -> bool {
     s.len() == 36
-        && s.char_indices().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() })
+        && s.char_indices().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
 }
 
 pub fn parse_url(input: &str) -> Option<UrlTarget> {
     let s = input.trim();
-    let with_scheme = if s.contains("://") { s.to_string() } else { format!("https://{s}") };
+    let with_scheme = if s.contains("://") {
+        s.to_string()
+    } else {
+        format!("https://{s}")
+    };
     let url = url::Url::parse(&with_scheme).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
         return None;
@@ -149,7 +159,11 @@ pub fn parse_url(input: &str) -> Option<UrlTarget> {
 
 fn pick_title(attrs: &MangaAttrs) -> String {
     let from_map = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_string);
-    let first = |v: &Value| v.as_object().and_then(|m| m.values().find_map(Value::as_str)).map(str::to_string);
+    let first = |v: &Value| {
+        v.as_object()
+            .and_then(|m| m.values().find_map(Value::as_str))
+            .map(str::to_string)
+    };
     let alt_en = attrs
         .alt_titles
         .as_array()
@@ -165,9 +179,19 @@ fn manga_entry(m: &Resource<MangaAttrs>) -> SourceEntry {
         .relationships
         .iter()
         .find(|r| r.kind == "cover_art")
-        .and_then(|r| r.attributes.as_ref()?.get("fileName")?.as_str().map(str::to_string))
+        .and_then(|r| {
+            r.attributes
+                .as_ref()?
+                .get("fileName")?
+                .as_str()
+                .map(str::to_string)
+        })
         .map(|file| format!("{COVERS}/{}/{file}.256.jpg", m.id));
-    SourceEntry { id: m.id.clone(), title: pick_title(&m.attributes), cover }
+    SourceEntry {
+        id: m.id.clone(),
+        title: pick_title(&m.attributes),
+        cover,
+    }
 }
 
 fn map_search(body: Collection<Resource<MangaAttrs>>) -> Vec<SourceEntry> {
@@ -179,25 +203,45 @@ fn map_chapter(c: &Resource<ChapterAttrs>) -> Option<Chapter> {
     if a.external_url.as_deref().is_some_and(|u| !u.is_empty()) || a.pages == 0 || a.unavailable {
         return None;
     }
-    let chapter = a.chapter.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let chapter = a
+        .chapter
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let number = match chapter {
         None => 0.0,
-        Some(s) => s.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0)?,
+        Some(s) => s
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && *n >= 0.0)?,
     };
     let groups: Vec<String> = c
         .relationships
         .iter()
         .filter(|r| r.kind == "scanlation_group")
-        .filter_map(|r| r.attributes.as_ref()?.get("name")?.as_str().map(str::to_string))
+        .filter_map(|r| {
+            r.attributes
+                .as_ref()?
+                .get("name")?
+                .as_str()
+                .map(str::to_string)
+        })
         .collect();
-    let title = a.title.clone().filter(|t| !t.trim().is_empty()).or_else(|| chapter.is_none().then(|| "Oneshot".into()));
+    let title = a
+        .title
+        .clone()
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| chapter.is_none().then(|| "Oneshot".into()));
     Some(Chapter {
         id: c.id.clone(),
         number,
         title,
         volume: a.volume.clone().filter(|v| !v.trim().is_empty()),
         group: (!groups.is_empty()).then(|| groups.join(" & ")),
-        date: a.publish_at.as_deref().map(|d| d.chars().take(10).collect()),
+        date: a
+            .publish_at
+            .as_deref()
+            .map(|d| d.chars().take(10).collect()),
         language: a.language.clone(),
     })
 }
@@ -215,7 +259,10 @@ fn map_at_home(body: AtHome, data_saver: bool) -> Vec<PageUrl> {
     let base = body.base_url.trim_end_matches('/');
     files
         .into_iter()
-        .map(|f| PageUrl { url: format!("{base}/{dir}/{}/{f}", body.chapter.hash), headers: BTreeMap::new() })
+        .map(|f| PageUrl {
+            url: format!("{base}/{dir}/{}/{f}", body.chapter.hash),
+            headers: BTreeMap::new(),
+        })
         .collect()
 }
 
@@ -227,7 +274,11 @@ fn chapter_manga(body: &Entity<Resource<ChapterAttrs>>) -> Option<SourceEntry> {
         .and_then(|a| serde_json::from_value::<MangaAttrs>(a.clone()).ok())
         .map(|a| pick_title(&a))
         .unwrap_or_else(|| "Untitled".into());
-    Some(SourceEntry { id: rel.id.clone(), title, cover: None })
+    Some(SourceEntry {
+        id: rel.id.clone(),
+        title,
+        cover: None,
+    })
 }
 
 fn error_message(status: reqwest::StatusCode, body: &str) -> String {
@@ -246,7 +297,11 @@ impl MangaDex {
             http,
             api: RateLimiter::new(Duration::from_millis(220)),
             at_home: RateLimiter::new(Duration::from_millis(1600)),
-            config: RwLock::new(Config { languages: vec!["en".into()], data_saver: false, adult: false }),
+            config: RwLock::new(Config {
+                languages: vec!["en".into()],
+                data_saver: false,
+                adult: false,
+            }),
         }
     }
 
@@ -264,7 +319,12 @@ impl MangaDex {
         }
     }
 
-    async fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)], at_home: bool) -> anyhow::Result<T> {
+    async fn get<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        at_home: bool,
+    ) -> anyhow::Result<T> {
         let mut last = None;
         for attempt in 0..MAX_ATTEMPTS {
             if at_home {
@@ -294,15 +354,23 @@ impl MangaDex {
                     self.at_home.pause(delay).await;
                 }
                 self.api.pause(delay).await;
-                last = Some(anyhow::anyhow!("MangaDex is rate limiting requests; try again in a minute"));
+                last = Some(anyhow::anyhow!(
+                    "MangaDex is rate limiting requests; try again in a minute"
+                ));
                 continue;
             }
             if status.is_server_error() {
-                last = Some(anyhow::anyhow!("MangaDex is having problems right now (HTTP {}). Try again later.", status.as_u16()));
+                last = Some(anyhow::anyhow!(
+                    "MangaDex is having problems right now (HTTP {}). Try again later.",
+                    status.as_u16()
+                ));
                 tokio::time::sleep(Duration::from_millis(1000 << attempt)).await;
                 continue;
             }
-            let body = res.text().await.context("Lost the connection to MangaDex while loading. Try again")?;
+            let body = res
+                .text()
+                .await
+                .context("Lost the connection to MangaDex while loading. Try again")?;
             if !status.is_success() {
                 bail!(error_message(status, &body));
             }
@@ -360,7 +428,9 @@ impl MangaSource for MangaDex {
                 q.push(("translatedLanguage[]", l.clone()));
             }
             self.ratings(&mut q);
-            let body: Collection<Resource<ChapterAttrs>> = self.get(&format!("/manga/{entry_id}/feed"), &q, false).await?;
+            let body: Collection<Resource<ChapterAttrs>> = self
+                .get(&format!("/manga/{entry_id}/feed"), &q, false)
+                .await?;
             let got = body.data.len();
             for c in map_feed(&body) {
                 if seen.insert(c.id.clone()) {
@@ -380,7 +450,9 @@ impl MangaSource for MangaDex {
         if !is_uuid(chapter_id) {
             bail!("not a MangaDex chapter id: {chapter_id}");
         }
-        let body: AtHome = self.get(&format!("/at-home/server/{chapter_id}"), &[], true).await?;
+        let body: AtHome = self
+            .get(&format!("/at-home/server/{chapter_id}"), &[], true)
+            .await?;
         Ok(map_at_home(body, self.config().data_saver))
     }
 }
@@ -404,7 +476,8 @@ impl BuiltinSource for MangaDex {
             bail!("not a MangaDex series id: {entry_id}");
         }
         let q = [("includes[]", "cover_art".to_string())];
-        let body: Entity<Resource<MangaAttrs>> = self.get(&format!("/manga/{entry_id}"), &q, false).await?;
+        let body: Entity<Resource<MangaAttrs>> =
+            self.get(&format!("/manga/{entry_id}"), &q, false).await?;
         Ok(manga_entry(&body.data))
     }
 
@@ -413,14 +486,22 @@ impl BuiltinSource for MangaDex {
             bail!("not a MangaDex chapter id: {chapter_id}");
         }
         let q = [("includes[]", "manga".to_string())];
-        let body: Entity<Resource<ChapterAttrs>> = self.get(&format!("/chapter/{chapter_id}"), &q, false).await?;
-        let manga = chapter_manga(&body).context("MangaDex didn't say which series this chapter belongs to")?;
+        let body: Entity<Resource<ChapterAttrs>> = self
+            .get(&format!("/chapter/{chapter_id}"), &q, false)
+            .await?;
+        let manga = chapter_manga(&body)
+            .context("MangaDex didn't say which series this chapter belongs to")?;
         Ok(self.entry(&manga.id).await.unwrap_or(manga))
     }
 
     fn configure(&self, settings: &Settings) {
         let next = Config {
-            languages: settings.mangadex.language_list().into_iter().map(|l| l.to_ascii_lowercase()).collect(),
+            languages: settings
+                .mangadex
+                .language_list()
+                .into_iter()
+                .map(|l| l.to_ascii_lowercase())
+                .collect(),
             data_saver: settings.mangadex.data_saver,
             adult: settings.show_adult,
         };
@@ -450,8 +531,14 @@ mod tests {
         ] {
             assert_eq!(parse_url(&u), Some(UrlTarget::Series(id.into())), "{u}");
         }
-        assert_eq!(parse_url(&format!("https://mangadex.org/chapter/{id}")), Some(UrlTarget::Chapter(id.into())));
-        assert_eq!(parse_url(&format!("https://mangadex.org/chapter/{id}/3")), Some(UrlTarget::Chapter(id.into())));
+        assert_eq!(
+            parse_url(&format!("https://mangadex.org/chapter/{id}")),
+            Some(UrlTarget::Chapter(id.into()))
+        );
+        assert_eq!(
+            parse_url(&format!("https://mangadex.org/chapter/{id}/3")),
+            Some(UrlTarget::Chapter(id.into()))
+        );
         for bad in [
             "https://mangadex.org/title/not-a-uuid",
             "https://mangadex.org/",
@@ -475,7 +562,9 @@ mod tests {
         assert_eq!(out[0].title, "Kimi wa Yotsuba no Clover");
         assert_eq!(
             out[0].cover.as_deref(),
-            Some("https://uploads.mangadex.org/covers/0a580438-bc72-4503-940b-12a5da881b56/212957c6-e35e-4746-9e89-0e22f451e77a.jpg.256.jpg")
+            Some(
+                "https://uploads.mangadex.org/covers/0a580438-bc72-4503-940b-12a5da881b56/212957c6-e35e-4746-9e89-0e22f451e77a.jpg.256.jpg"
+            )
         );
         assert_eq!(out[1].title, "Sample & Title");
         assert_eq!(out[1].cover, None);
@@ -499,7 +588,10 @@ mod tests {
         assert_eq!(out[3].group.as_deref(), Some("Team A & Team B"));
         assert_eq!(out[3].language.as_deref(), Some("fr"));
         assert_eq!(out[4].title, None);
-        assert!(!out.iter().any(|c| c.id.ends_with("000000000001") || c.id.ends_with("000000000002")));
+        assert!(
+            !out.iter()
+                .any(|c| c.id.ends_with("000000000001") || c.id.ends_with("000000000002"))
+        );
     }
 
     #[test]
@@ -513,7 +605,11 @@ mod tests {
         );
         let body: AtHome = serde_json::from_str(AT_HOME).unwrap();
         let saver = map_at_home(body, true);
-        assert!(saver[2].url.contains("/data-saver/8a121aaf3466fa985cba9935d65ea1ed/3-"));
+        assert!(
+            saver[2]
+                .url
+                .contains("/data-saver/8a121aaf3466fa985cba9935d65ea1ed/3-")
+        );
         assert!(saver[2].url.ends_with(".jpg"));
     }
 
@@ -527,15 +623,23 @@ mod tests {
 
     #[test]
     fn reads_api_errors() {
-        assert_eq!(error_message(reqwest::StatusCode::NOT_FOUND, ERROR), "MangaDex: Manga not found (404 Not Found)");
-        assert_eq!(error_message(reqwest::StatusCode::BAD_GATEWAY, "<html>"), "MangaDex returned 502 Bad Gateway");
+        assert_eq!(
+            error_message(reqwest::StatusCode::NOT_FOUND, ERROR),
+            "MangaDex: Manga not found (404 Not Found)"
+        );
+        assert_eq!(
+            error_message(reqwest::StatusCode::BAD_GATEWAY, "<html>"),
+            "MangaDex returned 502 Bad Gateway"
+        );
     }
 
     #[test]
     fn titles_fall_back() {
-        let attrs: MangaAttrs = serde_json::from_str(r#"{"title":{"en":"English","ja-ro":"Romaji"}}"#).unwrap();
+        let attrs: MangaAttrs =
+            serde_json::from_str(r#"{"title":{"en":"English","ja-ro":"Romaji"}}"#).unwrap();
         assert_eq!(pick_title(&attrs), "English");
-        let attrs: MangaAttrs = serde_json::from_str(r#"{"title":[],"altTitles":[{"ja":"x"},{"en":"Alt"}]}"#).unwrap();
+        let attrs: MangaAttrs =
+            serde_json::from_str(r#"{"title":[],"altTitles":[{"ja":"x"},{"en":"Alt"}]}"#).unwrap();
         assert_eq!(pick_title(&attrs), "Alt");
         assert_eq!(pick_title(&MangaAttrs::default()), "Untitled");
     }
@@ -548,6 +652,13 @@ mod tests {
         s.mangadex.data_saver = true;
         s.show_adult = true;
         md.configure(&s);
-        assert_eq!(md.config(), Config { languages: vec!["en".into(), "es-la".into()], data_saver: true, adult: true });
+        assert_eq!(
+            md.config(),
+            Config {
+                languages: vec!["en".into(), "es-la".into()],
+                data_saver: true,
+                adult: true
+            }
+        );
     }
 }

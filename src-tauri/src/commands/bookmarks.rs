@@ -6,7 +6,11 @@ use crate::AppState;
 use crate::error::Result;
 
 pub(crate) fn newest(chapters: &[Chapter]) -> Option<f64> {
-    chapters.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max)
+    chapters
+        .iter()
+        .map(|c| c.number)
+        .filter(|n| n.is_finite())
+        .reduce(f64::max)
 }
 
 async fn named(state: &AppState) -> anyhow::Result<Vec<Bookmark>> {
@@ -23,13 +27,22 @@ pub async fn bookmarks(state: State<'_, AppState>) -> Result<Vec<Bookmark>> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn add_bookmark(state: State<'_, AppState>, source_id: String, entry: SourceEntry, latest: Option<f64>) -> Result<()> {
+pub async fn add_bookmark(
+    state: State<'_, AppState>,
+    source_id: String,
+    entry: SourceEntry,
+    latest: Option<f64>,
+) -> Result<()> {
     state.store.add_bookmark(&source_id, &entry, latest).await?;
     Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn remove_bookmark(state: State<'_, AppState>, source_id: String, entry_id: String) -> Result<()> {
+pub async fn remove_bookmark(
+    state: State<'_, AppState>,
+    source_id: String,
+    entry_id: String,
+) -> Result<()> {
     state.store.remove_bookmark(&source_id, &entry_id).await?;
     Ok(())
 }
@@ -63,9 +76,18 @@ pub async fn check_bookmarks(state: State<'_, AppState>) -> Result<Vec<Bookmark>
         .await;
     for (b, latest) in found {
         match latest {
-            Ok(Some(n)) => state.store.bookmark_latest(&b.source_id, &b.entry.id, n).await?,
+            Ok(Some(n)) => {
+                state
+                    .store
+                    .bookmark_latest(&b.source_id, &b.entry.id, n)
+                    .await?
+            }
             Ok(None) => {}
-            Err(e) => tracing::warn!("checking {} on {} failed: {e:#}", b.entry.title, b.source_id),
+            Err(e) => tracing::warn!(
+                "checking {} on {} failed: {e:#}",
+                b.entry.title,
+                b.source_id
+            ),
         }
     }
     Ok(named(state).await?)

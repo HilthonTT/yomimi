@@ -49,11 +49,20 @@ async fn client() -> (Shikimori, Log) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    (Shikimori::with_base(reqwest::Client::new(), base, Duration::ZERO), log)
+    (
+        Shikimori::with_base(reqwest::Client::new(), base, Duration::ZERO),
+        log,
+    )
 }
 
 fn change(kind: MediaKind, mal_id: i64, status: ListStatus, score: Option<i64>) -> Change {
-    Change { kind, mal_id, status, progress: 12.5, score }
+    Change {
+        kind,
+        mal_id,
+        status,
+        progress: 12.5,
+        score,
+    }
 }
 
 #[test]
@@ -61,47 +70,147 @@ fn the_login_page_gets_a_hashed_challenge() {
     // The example in RFC 7636, appendix B.
     let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     let url = authorize_url("my id", verifier, "S");
-    assert!(url.contains("code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"), "{url}");
-    assert!(url.contains("client_id=my+id&redirect_uri=yomimi%3A%2F%2Fshikimori&scope=user_rates&state=S"), "{url}");
+    assert!(
+        url.contains(
+            "code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+        ),
+        "{url}"
+    );
+    assert!(
+        url.contains(
+            "client_id=my+id&redirect_uri=yomimi%3A%2F%2Fshikimori&scope=user_rates&state=S"
+        ),
+        "{url}"
+    );
     assert!(!url.contains(verifier));
 }
 
 #[tokio::test]
 async fn logs_in_with_and_without_a_secret() {
     let (s, log) = client().await;
-    let public = App { id: "x".into(), secret: None };
+    let public = App {
+        id: "x".into(),
+        secret: None,
+    };
     let t = s.exchange(&public, "C", "V").await.unwrap();
-    assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expiring()), ("A", "R2", false));
-    s.exchange(&App { secret: Some("shh".into()), ..public.clone() }, "C", "V").await.unwrap();
+    assert_eq!(
+        (t.access.as_str(), t.refresh.as_str(), t.expiring()),
+        ("A", "R2", false)
+    );
+    s.exchange(
+        &App {
+            secret: Some("shh".into()),
+            ..public.clone()
+        },
+        "C",
+        "V",
+    )
+    .await
+    .unwrap();
     {
         let log = log.lock().unwrap();
-        assert_eq!(log[0], json!({ "grant_type": "authorization_code", "code": "C", "redirect_uri": REDIRECT, "code_verifier": "V", "client_id": "x" }));
+        assert_eq!(
+            log[0],
+            json!({ "grant_type": "authorization_code", "code": "C", "redirect_uri": REDIRECT, "code_verifier": "V", "client_id": "x" })
+        );
         assert_eq!(log[1]["client_secret"], "shh");
     }
-    assert_eq!(s.me("A").await.unwrap(), ShikimoriUser { id: 7, name: "ann".into(), avatar: None });
+    assert_eq!(
+        s.me("A").await.unwrap(),
+        ShikimoriUser {
+            id: 7,
+            name: "ann".into(),
+            avatar: None
+        }
+    );
     assert!(s.me("old").await.is_err());
 
-    assert!(s.refresh(&public, "used").await.unwrap_err().to_string().contains("expired"));
-    let e = s.refresh(&App { id: "bad".into(), secret: None }, "R").await.unwrap_err().to_string();
+    assert!(
+        s.refresh(&public, "used")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("expired")
+    );
+    let e = s
+        .refresh(
+            &App {
+                id: "bad".into(),
+                secret: None,
+            },
+            "R",
+        )
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("client ID"), "{e}");
 }
 
 #[tokio::test]
 async fn sends_anime_and_manga() {
     let (s, log) = client().await;
-    assert_eq!(s.update("A", 7, &change(MediaKind::Anime, 1, ListStatus::Repeating, Some(8))).await.unwrap(), Outcome::Sent);
-    assert_eq!(s.update("A", 7, &change(MediaKind::Manga, 2, ListStatus::Current, None)).await.unwrap(), Outcome::Sent);
+    assert_eq!(
+        s.update(
+            "A",
+            7,
+            &change(MediaKind::Anime, 1, ListStatus::Repeating, Some(8))
+        )
+        .await
+        .unwrap(),
+        Outcome::Sent
+    );
+    assert_eq!(
+        s.update(
+            "A",
+            7,
+            &change(MediaKind::Manga, 2, ListStatus::Current, None)
+        )
+        .await
+        .unwrap(),
+        Outcome::Sent
+    );
     let log = log.lock().unwrap();
-    assert_eq!(log[0], json!({ "user_id": 7, "target_id": 1, "target_type": "Anime", "status": "rewatching", "episodes": 12, "score": 8 }));
-    assert_eq!(log[1], json!({ "user_id": 7, "target_id": 2, "target_type": "Manga", "status": "watching", "chapters": 12 }));
+    assert_eq!(
+        log[0],
+        json!({ "user_id": 7, "target_id": 1, "target_type": "Anime", "status": "rewatching", "episodes": 12, "score": 8 })
+    );
+    assert_eq!(
+        log[1],
+        json!({ "user_id": 7, "target_id": 2, "target_type": "Manga", "status": "watching", "chapters": 12 })
+    );
 }
 
 #[tokio::test]
 async fn tells_missing_titles_from_refused_ones() {
     let (s, _) = client().await;
-    assert_eq!(s.update("A", 7, &change(MediaKind::Anime, 404, ListStatus::Current, None)).await.unwrap(), Outcome::Missing);
-    assert!(matches!(s.update("A", 7, &change(MediaKind::Anime, 5, ListStatus::Current, None)).await.unwrap(), Outcome::Refused(_)));
-    let e = s.update("old", 7, &change(MediaKind::Anime, 1, ListStatus::Current, None)).await.unwrap_err();
+    assert_eq!(
+        s.update(
+            "A",
+            7,
+            &change(MediaKind::Anime, 404, ListStatus::Current, None)
+        )
+        .await
+        .unwrap(),
+        Outcome::Missing
+    );
+    assert!(matches!(
+        s.update(
+            "A",
+            7,
+            &change(MediaKind::Anime, 5, ListStatus::Current, None)
+        )
+        .await
+        .unwrap(),
+        Outcome::Refused(_)
+    ));
+    let e = s
+        .update(
+            "old",
+            7,
+            &change(MediaKind::Anime, 1, ListStatus::Current, None),
+        )
+        .await
+        .unwrap_err();
     assert!(e.to_string().contains("expired"));
 }
 

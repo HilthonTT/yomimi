@@ -32,7 +32,9 @@ pub fn routes() -> Router<AppHandle> {
 
 pub async fn auth(State(app): State<AppHandle>, req: Request, next: Next) -> Response {
     let state = app.state::<AppState>();
-    if super::session_cookie(req.headers()).is_some_and(|c| state.remote.sessions.lock().unwrap().contains(&c)) {
+    if super::session_cookie(req.headers())
+        .is_some_and(|c| state.remote.sessions.lock().unwrap().contains(&c))
+    {
         return next.run(req).await;
     }
     if let Some(password) = basic_password(req.headers()) {
@@ -45,20 +47,35 @@ pub async fn auth(State(app): State<AppHandle>, req: Request, next: Next) -> Res
         }
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
-    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"yomimi\", charset=\"UTF-8\"")], "Sign in with your remote access password.")
+    (
+        StatusCode::UNAUTHORIZED,
+        [(
+            header::WWW_AUTHENTICATE,
+            "Basic realm=\"yomimi\", charset=\"UTF-8\"",
+        )],
+        "Sign in with your remote access password.",
+    )
         .into_response()
 }
 
 fn basic_password(h: &HeaderMap) -> Option<String> {
     let v = h.get(header::AUTHORIZATION)?.to_str().ok()?;
-    let encoded = v.strip_prefix("Basic ").or_else(|| v.strip_prefix("basic "))?;
-    let decoded = base64::engine::general_purpose::STANDARD.decode(encoded.trim()).ok()?;
+    let encoded = v
+        .strip_prefix("Basic ")
+        .or_else(|| v.strip_prefix("basic "))?;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(encoded.trim())
+        .ok()?;
     let text = String::from_utf8(decoded).ok()?;
     text.split_once(':').map(|(_, p)| p.to_string())
 }
 
 pub fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 pub fn encode_id(s: &str) -> String {
@@ -69,7 +86,10 @@ pub fn decode_id(s: &str) -> Option<String> {
     if !s.len().is_multiple_of(2) {
         return None;
     }
-    let bytes: Option<Vec<u8>> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect();
+    let bytes: Option<Vec<u8>> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect();
     String::from_utf8(bytes?).ok()
 }
 
@@ -85,11 +105,22 @@ pub fn rfc3339(secs: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, (rem / 60) % 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        (rem / 60) % 60,
+        rem % 60
+    )
 }
 
 pub fn mime_for(path: &str) -> &'static str {
-    match path.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+    match path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "cbz" => "application/vnd.comicbook+zip",
         "zip" => "application/zip",
         "epub" => "application/epub+zip",
@@ -100,11 +131,16 @@ pub fn mime_for(path: &str) -> &'static str {
 }
 
 fn file_name(path: &str) -> String {
-    FsPath::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into())
+    FsPath::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into())
 }
 
 fn url_segment(s: &str) -> String {
-    url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")
+    url::form_urlencoded::byte_serialize(s.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20")
 }
 
 pub struct Entry {
@@ -117,7 +153,11 @@ pub struct Entry {
 
 impl Entry {
     fn xml(&self) -> String {
-        let summary = self.summary.as_ref().map(|s| format!("<content type=\"text\">{}</content>", escape(s))).unwrap_or_default();
+        let summary = self
+            .summary
+            .as_ref()
+            .map(|s| format!("<content type=\"text\">{}</content>", escape(s)))
+            .unwrap_or_default();
         format!(
             "<entry><title>{}</title><id>{}</id><updated>{}</updated>{summary}{}</entry>",
             escape(&self.title),
@@ -129,7 +169,12 @@ impl Entry {
 }
 
 pub fn link(rel: &str, kind: &str, href: &str) -> String {
-    format!("<link rel=\"{}\" type=\"{}\" href=\"{}\"/>", escape(rel), escape(kind), escape(href))
+    format!(
+        "<link rel=\"{}\" type=\"{}\" href=\"{}\"/>",
+        escape(rel),
+        escape(kind),
+        escape(href)
+    )
 }
 
 pub fn feed(id: &str, title: &str, self_href: &str, kind: &str, entries: &[Entry]) -> String {
@@ -147,7 +192,14 @@ pub fn feed(id: &str, title: &str, self_href: &str, kind: &str, entries: &[Entry
 }
 
 fn respond(kind: &str, xml: String) -> Response {
-    ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], xml).into_response()
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        xml,
+    )
+        .into_response()
 }
 
 fn fail(code: StatusCode, msg: &str) -> Response {
@@ -172,7 +224,10 @@ async fn root() -> Response {
             links: vec![link("subsection", ACQ, "/opds/downloads")],
         },
     ];
-    respond(NAV, feed("urn:yomimi:root", "yomimi", "/opds", NAV, &entries))
+    respond(
+        NAV,
+        feed("urn:yomimi:root", "yomimi", "/opds", NAV, &entries),
+    )
 }
 
 async fn library(State(app): State<AppHandle>) -> Response {
@@ -191,11 +246,22 @@ async fn library(State(app): State<AppHandle>) -> Response {
             Some(id) => state.store.cached_media(id).await.ok().flatten(),
             None => None,
         };
-        let title = media.as_ref().map(|m| m.title.display()).unwrap_or_else(|| group[0].title.clone());
-        let mut links = vec![link("subsection", ACQ, &format!("/opds/series/{}", encode_id(&key)))];
+        let title = media
+            .as_ref()
+            .map(|m| m.title.display())
+            .unwrap_or_else(|| group[0].title.clone());
+        let mut links = vec![link(
+            "subsection",
+            ACQ,
+            &format!("/opds/series/{}", encode_id(&key)),
+        )];
         if let Some(cover) = media.as_ref().and_then(|m| m.cover.clone()) {
             links.push(link("http://opds-spec.org/image", "image/jpeg", &cover));
-            links.push(link("http://opds-spec.org/image/thumbnail", "image/jpeg", &cover));
+            links.push(link(
+                "http://opds-spec.org/image/thumbnail",
+                "image/jpeg",
+                &cover,
+            ));
         }
         let n = group.len();
         entries.push(Entry {
@@ -207,7 +273,16 @@ async fn library(State(app): State<AppHandle>) -> Response {
         });
     }
     entries.sort_by_key(|e| e.title.to_lowercase());
-    respond(NAV, feed("urn:yomimi:library", "Local library", "/opds/library", NAV, &entries))
+    respond(
+        NAV,
+        feed(
+            "urn:yomimi:library",
+            "Local library",
+            "/opds/library",
+            NAV,
+            &entries,
+        ),
+    )
 }
 
 async fn acquisition(path: &str, title: String, number: Option<f64>, cover: Option<&str>) -> Entry {
@@ -222,10 +297,15 @@ async fn acquisition(path: &str, title: String, number: Option<f64>, cover: Opti
     let id = encode_id(path);
     let name = file_name(path);
     let mime = mime_for(path);
-    let mut links = vec![link("http://opds-spec.org/acquisition", mime, &format!("/opds/file/{id}/{}", url_segment(&name)))];
+    let mut links = vec![link(
+        "http://opds-spec.org/acquisition",
+        mime,
+        &format!("/opds/file/{id}/{}", url_segment(&name)),
+    )];
     if matches!(mime, "application/vnd.comicbook+zip" | "application/zip") {
         let p2 = p.clone();
-        if let Ok(Ok(count)) = tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p2)).await
+        if let Ok(Ok(count)) =
+            tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p2)).await
             && count > 0
         {
             links.push(format!(
@@ -234,7 +314,11 @@ async fn acquisition(path: &str, title: String, number: Option<f64>, cover: Opti
         }
     }
     if let Some(c) = cover {
-        links.push(link("http://opds-spec.org/image/thumbnail", "image/jpeg", c));
+        links.push(link(
+            "http://opds-spec.org/image/thumbnail",
+            "image/jpeg",
+            c,
+        ));
     }
     let size = meta.map(|m| m.len()).unwrap_or(0);
     let label = match number {
@@ -252,8 +336,14 @@ async fn acquisition(path: &str, title: String, number: Option<f64>, cover: Opti
 
 async fn series(State(app): State<AppHandle>, Path(key): Path<String>) -> Response {
     let state = app.state::<AppState>();
-    let Some(series_key) = decode_id(&key) else { return fail(StatusCode::NOT_FOUND, "Not found") };
-    let files = match state.store.local_series_files(MediaKind::Manga, &series_key).await {
+    let Some(series_key) = decode_id(&key) else {
+        return fail(StatusCode::NOT_FOUND, "Not found");
+    };
+    let files = match state
+        .store
+        .local_series_files(MediaKind::Manga, &series_key)
+        .await
+    {
         Ok(f) if !f.is_empty() => f,
         Ok(_) => return fail(StatusCode::NOT_FOUND, "Not found"),
         Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
@@ -262,14 +352,34 @@ async fn series(State(app): State<AppHandle>, Path(key): Path<String>) -> Respon
         Some(id) => state.store.cached_media(id).await.ok().flatten(),
         None => None,
     };
-    let title = media.as_ref().map(|m| m.title.display()).unwrap_or_else(|| files[0].title.clone());
+    let title = media
+        .as_ref()
+        .map(|m| m.title.display())
+        .unwrap_or_else(|| files[0].title.clone());
     let cover = media.as_ref().and_then(|m| m.cover.clone());
     let mut entries = vec![];
     for f in files.iter().filter(|f| FsPath::new(&f.path).is_file()) {
-        entries.push(acquisition(&f.path, title.clone(), f.unit.or(f.volume), cover.as_deref()).await);
+        entries.push(
+            acquisition(
+                &f.path,
+                title.clone(),
+                f.unit.or(f.volume),
+                cover.as_deref(),
+            )
+            .await,
+        );
     }
     let href = format!("/opds/series/{key}");
-    respond(ACQ, feed(&format!("urn:yomimi:series:{key}"), &title, &href, ACQ, &entries))
+    respond(
+        ACQ,
+        feed(
+            &format!("urn:yomimi:series:{key}"),
+            &title,
+            &href,
+            ACQ,
+            &entries,
+        ),
+    )
 }
 
 async fn downloads(State(app): State<AppHandle>) -> Response {
@@ -279,21 +389,43 @@ async fn downloads(State(app): State<AppHandle>) -> Response {
         Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
     let mut entries = vec![];
-    for j in jobs.iter().filter(|j| j.state == "done" && FsPath::new(&j.path).is_file()) {
+    for j in jobs
+        .iter()
+        .filter(|j| j.state == "done" && FsPath::new(&j.path).is_file())
+    {
         let cover = match j.media_id {
-            Some(id) => state.store.cached_media(id).await.ok().flatten().and_then(|m| m.cover),
+            Some(id) => state
+                .store
+                .cached_media(id)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|m| m.cover),
             None => None,
         };
         entries.push(acquisition(&j.path, j.title.clone(), None, cover.as_deref()).await);
     }
-    respond(ACQ, feed("urn:yomimi:downloads", "Downloaded chapters", "/opds/downloads", ACQ, &entries))
+    respond(
+        ACQ,
+        feed(
+            "urn:yomimi:downloads",
+            "Downloaded chapters",
+            "/opds/downloads",
+            ACQ,
+            &entries,
+        ),
+    )
 }
 
 async fn allowed(state: &AppState, path: &str) -> bool {
     if state.store.is_local_file(path).await.unwrap_or(false) {
         return true;
     }
-    state.store.downloads().await.is_ok_and(|jobs| jobs.iter().any(|j| j.state == "done" && j.path == path))
+    state
+        .store
+        .downloads()
+        .await
+        .is_ok_and(|jobs| jobs.iter().any(|j| j.state == "done" && j.path == path))
 }
 
 async fn resolve(app: &AppHandle, id: &str) -> Result<PathBuf, Response> {
@@ -304,7 +436,10 @@ async fn resolve(app: &AppHandle, id: &str) -> Result<PathBuf, Response> {
     }
     let p = PathBuf::from(path);
     if !p.is_file() {
-        return Err(fail(StatusCode::NOT_FOUND, "The file was moved or deleted."));
+        return Err(fail(
+            StatusCode::NOT_FOUND,
+            "The file was moved or deleted.",
+        ));
     }
     Ok(p)
 }
@@ -314,7 +449,9 @@ async fn file(State(app): State<AppHandle>, Path((id, _name)): Path<(String, Str
         Ok(p) => p,
         Err(r) => return r,
     };
-    let Ok(f) = tokio::fs::File::open(&p).await else { return fail(StatusCode::NOT_FOUND, "Not found") };
+    let Ok(f) = tokio::fs::File::open(&p).await else {
+        return fail(StatusCode::NOT_FOUND, "Not found");
+    };
     let len = f.metadata().await.map(|m| m.len()).unwrap_or(0);
     let name = file_name(&p.to_string_lossy());
     let disposition = format!("attachment; filename*=UTF-8''{}", url_segment(&name));
@@ -338,7 +475,14 @@ async fn page(State(app): State<AppHandle>, Path((id, page)): Path<(String, usiz
     match tokio::task::spawn_blocking(move || yomimi_media::cbz::read_page(&p, page)).await {
         Ok(Ok(bytes)) => {
             let mime = yomimi_media::cbz::mime_for(yomimi_media::cbz::image_ext(&bytes));
-            ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "max-age=3600")], bytes).into_response()
+            (
+                [
+                    (header::CONTENT_TYPE, mime),
+                    (header::CACHE_CONTROL, "max-age=3600"),
+                ],
+                bytes,
+            )
+                .into_response()
         }
         _ => fail(StatusCode::NOT_FOUND, "Page not found"),
     }
@@ -350,7 +494,11 @@ mod tests {
 
     #[test]
     fn round_trips_ids() {
-        for s in ["/home/a b/Ink & Ash - Ch. 001.cbz", "C:\\Manga\\漫画.epub", ""] {
+        for s in [
+            "/home/a b/Ink & Ash - Ch. 001.cbz",
+            "C:\\Manga\\漫画.epub",
+            "",
+        ] {
             assert_eq!(decode_id(&encode_id(s)).as_deref(), Some(s));
         }
         assert_eq!(decode_id("abc"), None);
@@ -369,7 +517,10 @@ mod tests {
     #[test]
     fn reads_basic_auth() {
         let mut h = HeaderMap::new();
-        h.insert(header::AUTHORIZATION, "Basic dXNlcjpwYXNzOndvcmQ=".parse().unwrap());
+        h.insert(
+            header::AUTHORIZATION,
+            "Basic dXNlcjpwYXNzOndvcmQ=".parse().unwrap(),
+        );
         assert_eq!(basic_password(&h).as_deref(), Some("pass:word"));
         h.insert(header::AUTHORIZATION, "Bearer x".parse().unwrap());
         assert_eq!(basic_password(&h), None);
@@ -382,12 +533,23 @@ mod tests {
             title: "Ink & Ash <1>".into(),
             updated: 0,
             summary: Some("a \"b\"".into()),
-            links: vec![link("http://opds-spec.org/acquisition", "application/epub+zip", "/opds/file/ab/x%20y.epub")],
+            links: vec![link(
+                "http://opds-spec.org/acquisition",
+                "application/epub+zip",
+                "/opds/file/ab/x%20y.epub",
+            )],
         };
         let xml = feed("urn:root", "Root", "/opds", NAV, &[e]);
         let doc = roxmltree::Document::parse(&xml).expect("feed must be valid XML");
         let entry = doc.descendants().find(|n| n.has_tag_name("entry")).unwrap();
-        assert_eq!(entry.descendants().find(|n| n.has_tag_name("title")).unwrap().text(), Some("Ink & Ash <1>"));
+        assert_eq!(
+            entry
+                .descendants()
+                .find(|n| n.has_tag_name("title"))
+                .unwrap()
+                .text(),
+            Some("Ink & Ash <1>")
+        );
         assert!(xml.contains("kind=navigation"));
     }
 }

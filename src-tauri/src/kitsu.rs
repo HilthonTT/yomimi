@@ -29,9 +29,15 @@ pub async fn clear(state: &AppState) {
 }
 
 async fn fresh(state: &AppState) -> anyhow::Result<Option<Session>> {
-    let Some(mut s) = session(state).await else { return Ok(None) };
+    let Some(mut s) = session(state).await else {
+        return Ok(None);
+    };
     if s.tokens.expiring(yomimi_kitsu::now()) && !s.tokens.refresh.is_empty() {
-        s.tokens = state.kitsu.refresh(&s.tokens.refresh).await.context("Couldn't renew your Kitsu login")?;
+        s.tokens = state
+            .kitsu
+            .refresh(&s.tokens.refresh)
+            .await
+            .context("Couldn't renew your Kitsu login")?;
         save(state, &s).await?;
     }
     Ok(Some(s))
@@ -41,8 +47,18 @@ pub async fn login(state: &AppState, email: &str, password: &str) -> anyhow::Res
     state.check_online().await?;
     let tokens = state.kitsu.login(email, password).await?;
     let user = state.kitsu.me(&tokens.access).await?;
-    state.store.account_connected(ListService::Kitsu, &user.id).await?;
-    save(state, &Session { tokens, user: user.clone() }).await?;
+    state
+        .store
+        .account_connected(ListService::Kitsu, &user.id)
+        .await?;
+    save(
+        state,
+        &Session {
+            tokens,
+            user: user.clone(),
+        },
+    )
+    .await?;
     Ok(user)
 }
 
@@ -56,7 +72,9 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
         return Ok(None);
     }
     let _guard = state.kitsu_lock.lock().await;
-    let Some(s) = fresh(state).await? else { return Ok(None) };
+    let Some(s) = fresh(state).await? else {
+        return Ok(None);
+    };
     let pending = state.store.kitsu_pending().await?;
     if pending.is_empty() {
         return Ok(Some(0));
@@ -67,9 +85,18 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
     let mut n = 0;
     let mut first_error = None;
     for e in pending {
-        let kitsu_id = match known.remove(&e.media.id) {
-            Some(id) => id,
-            None => match state.kitsu.kitsu_id(e.media.kind, e.media.id, mal.get(&e.media.id).copied().flatten()).await {
+        // Kitsu may have added the title since it was last looked up.
+        let kitsu_id = match known.remove(&e.media.id).flatten() {
+            Some(id) => Some(id),
+            None => match state
+                .kitsu
+                .kitsu_id(
+                    e.media.kind,
+                    e.media.id,
+                    mal.get(&e.media.id).copied().flatten(),
+                )
+                .await
+            {
                 Ok(id) => {
                     state.store.set_kitsu_id(e.media.id, id.as_deref()).await?;
                     id
@@ -84,7 +111,11 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
             state.store.kitsu_mark_pushed(&e).await?;
             continue;
         };
-        match state.kitsu.update(&s.tokens.access, &s.user.id, &kitsu_id, &e).await {
+        match state
+            .kitsu
+            .update(&s.tokens.access, &s.user.id, &kitsu_id, &e)
+            .await
+        {
             Ok(()) => {
                 state.store.kitsu_mark_pushed(&e).await?;
                 n += 1;

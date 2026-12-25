@@ -156,22 +156,41 @@ fn Editor(playlist: Playlist, on_done: Callback<bool>) -> impl IntoView {
     let saving = RwSignal::new(false);
 
     let anime = move || -> Vec<LocalSeries> {
-        series.get().and_then(|r| r.ok()).unwrap_or_default().into_iter().filter(|s| s.kind == MediaKind::Anime && s.media.is_some()).collect()
+        series
+            .get()
+            .and_then(|r| r.ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| s.kind == MediaKind::Anime && s.media.is_some())
+            .collect()
     };
-    let current = move || picked.get().and_then(|k| anime().into_iter().find(|s| s.series_key == k));
+    let current = move || {
+        picked
+            .get()
+            .and_then(|k| anime().into_iter().find(|s| s.series_key == k))
+    };
     let add = move |s: &LocalSeries, eps: Vec<f64>| {
         let Some(m) = s.media.clone() else { return };
         items.update(|list| {
             for e in eps {
                 if !list.iter().any(|i| i.media_id == m.id && i.episode == e) {
-                    list.push(PlaylistItem { media_id: m.id, episode: e, media: Some(m.clone()), available: true });
+                    list.push(PlaylistItem {
+                        media_id: m.id,
+                        episode: e,
+                        media: Some(m.clone()),
+                        available: true,
+                    });
                 }
             }
         });
     };
     let shift = move |i: usize, up: bool| {
         items.update(|list| {
-            let j = if up { i.checked_sub(1) } else { Some(i + 1).filter(|j| *j < list.len()) };
+            let j = if up {
+                i.checked_sub(1)
+            } else {
+                Some(i + 1).filter(|j| *j < list.len())
+            };
             if let Some(j) = j {
                 list.swap(i, j);
             }
@@ -182,7 +201,11 @@ fn Editor(playlist: Playlist, on_done: Callback<bool>) -> impl IntoView {
             return;
         }
         saving.set(true);
-        let p = Playlist { id, name: name.get_untracked().trim().to_string(), items: items.get_untracked() };
+        let p = Playlist {
+            id,
+            name: name.get_untracked().trim().to_string(),
+            items: items.get_untracked(),
+        };
         leptos::task::spawn_local(async move {
             match ipc::save_playlist(&p).await {
                 Ok(_) => on_done.run(true),

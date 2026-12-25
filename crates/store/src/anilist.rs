@@ -1,6 +1,6 @@
 //! What the library knows about the AniList account it syncs with.
 
-use yomimi_core::{LibraryEntry, MediaKind};
+use yomimi_core::{LibraryEntry, ListStatus, MediaKind};
 
 use crate::Store;
 
@@ -19,21 +19,28 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
-        sqlx::query("DELETE FROM library WHERE media_id = ?").bind(media_id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM library WHERE media_id = ?")
+            .bind(media_id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(())
     }
 
     /// Titles whose entry has to be deleted from this AniList account.
     pub async fn pending_deletes(&self, user: i64) -> anyhow::Result<Vec<i64>> {
-        Ok(sqlx::query_scalar("SELECT media_id FROM pending_deletes WHERE user_id IN (?, 0)")
-            .bind(user)
-            .fetch_all(&self.pool)
-            .await?)
+        Ok(
+            sqlx::query_scalar("SELECT media_id FROM pending_deletes WHERE user_id IN (?, 0)")
+                .bind(user)
+                .fetch_all(&self.pool)
+                .await?,
+        )
     }
 
     pub async fn pending_delete_count(&self) -> anyhow::Result<i64> {
-        Ok(sqlx::query_scalar("SELECT COUNT(*) FROM pending_deletes").fetch_one(&self.pool).await?)
+        Ok(sqlx::query_scalar("SELECT COUNT(*) FROM pending_deletes")
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     pub async fn is_pending_delete(&self, media_id: i64) -> anyhow::Result<bool> {
@@ -45,19 +52,28 @@ impl Store {
     }
 
     pub async fn finish_delete(&self, media_id: i64) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM pending_deletes WHERE media_id = ?").bind(media_id).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM pending_deletes WHERE media_id = ?")
+            .bind(media_id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     /// Drops removals made before the account was known, so the next login can't apply them to another one.
     pub async fn forget_unknown_deletes(&self) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM pending_deletes WHERE user_id = 0").execute(&self.pool).await?;
+        sqlx::query("DELETE FROM pending_deletes WHERE user_id = 0")
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     /// Updates local rows from the account's list. Rows with unsynced changes and titles waiting
     /// to be removed are left alone. Returns how many rows changed.
-    pub async fn import_remote(&self, entries: &[LibraryEntry], user: i64) -> anyhow::Result<usize> {
+    pub async fn import_remote(
+        &self,
+        entries: &[LibraryEntry],
+        user: i64,
+    ) -> anyhow::Result<usize> {
         let mut tx = self.pool.begin().await?;
         let mut n = 0;
         for e in entries {
@@ -91,33 +107,55 @@ impl Store {
 
     /// Changed titles that were never compared with this account. It may be further along.
     pub async fn uncompared(&self, user: i64) -> anyhow::Result<Vec<i64>> {
-        Ok(sqlx::query_scalar("SELECT media_id FROM library WHERE synced = 0 AND anilist_user IS NOT ?")
-            .bind(user)
-            .fetch_all(&self.pool)
-            .await?)
+        Ok(sqlx::query_scalar(
+            "SELECT media_id FROM library WHERE synced = 0 AND anilist_user IS NOT ?",
+        )
+        .bind(user)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     /// Has every waiting change compared with the account again. Call when someone logs in: the
     /// list may have moved on since.
     pub async fn compare_again(&self) -> anyhow::Result<()> {
-        sqlx::query("UPDATE library SET anilist_user = NULL WHERE synced = 0").execute(&self.pool).await?;
+        sqlx::query("UPDATE library SET anilist_user = NULL WHERE synced = 0")
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     /// Settles `ids` against what the account has of them. Whichever is further along wins, or the
     /// newer one when they're equal. Titles that stay ahead here are ready to send.
-    pub async fn merge_remote(&self, ids: &[i64], found: &[LibraryEntry], user: i64) -> anyhow::Result<()> {
+    pub async fn merge_remote(
+        &self,
+        ids: &[i64],
+        found: &[LibraryEntry],
+        user: i64,
+    ) -> anyhow::Result<()> {
         for id in ids {
-            let Some(local) = self.entry(*id).await?.filter(|e| !e.synced) else { continue };
+            let Some(local) = self.entry(*id).await?.filter(|e| !e.synced) else {
+                continue;
+            };
             let there = found.iter().find(|e| e.media.id == *id).filter(|r| {
                 let (here, there) = (local.progress.floor(), r.progress.floor());
+                // Started again here after finishing it, so being behind is right.
+                let again = local.status == ListStatus::Repeating
+                    && r.status == ListStatus::Completed
+                    && local.updated_at > r.updated_at;
+                if again {
+                    return false;
+                }
                 there > here || (there == here && r.updated_at >= local.updated_at)
             });
             let merged = match there {
                 None => local.clone(),
                 Some(r) => LibraryEntry {
                     status: r.status,
-                    progress: if r.progress.floor() == local.progress.floor() { local.progress } else { r.progress },
+                    progress: if r.progress.floor() == local.progress.floor() {
+                        local.progress
+                    } else {
+                        r.progress
+                    },
                     score: r.score.or(local.score),
                     // Only a score AniList doesn't have is left to send.
                     synced: r.score.is_some() || local.score.is_none(),
@@ -146,7 +184,12 @@ impl Store {
     }
 
     /// Synced titles that were on this account before but aren't in `entries`.
-    pub async fn missing_remote(&self, kind: MediaKind, entries: &[LibraryEntry], user: i64) -> anyhow::Result<Vec<i64>> {
+    pub async fn missing_remote(
+        &self,
+        kind: MediaKind,
+        entries: &[LibraryEntry],
+        user: i64,
+    ) -> anyhow::Result<Vec<i64>> {
         let present: std::collections::HashSet<i64> = entries.iter().map(|e| e.media.id).collect();
         let known: Vec<i64> = sqlx::query_scalar(
             "SELECT l.media_id FROM library l JOIN media m ON m.id = l.media_id
@@ -156,18 +199,23 @@ impl Store {
         .bind(kind.as_str())
         .fetch_all(&self.pool)
         .await?;
-        Ok(known.into_iter().filter(|id| !present.contains(id)).collect())
+        Ok(known
+            .into_iter()
+            .filter(|id| !present.contains(id))
+            .collect())
     }
 
     /// Removes titles deleted on AniList, unless they changed here in the meantime.
     pub async fn prune_remote(&self, ids: &[i64], user: i64) -> anyhow::Result<usize> {
         let mut n = 0;
         for id in ids {
-            let res = sqlx::query("DELETE FROM library WHERE media_id = ? AND synced = 1 AND anilist_user = ?")
-                .bind(id)
-                .bind(user)
-                .execute(&self.pool)
-                .await?;
+            let res = sqlx::query(
+                "DELETE FROM library WHERE media_id = ? AND synced = 1 AND anilist_user = ?",
+            )
+            .bind(id)
+            .bind(user)
+            .execute(&self.pool)
+            .await?;
             n += res.rows_affected() as usize;
         }
         Ok(n)

@@ -28,7 +28,11 @@ impl Batch {
 
     /// Where to start reading: the first unread chapter, or the first of all.
     fn start(&self) -> f64 {
-        self.chapters.iter().find(|c| !c.read).unwrap_or(&self.chapters[0]).number
+        self.chapters
+            .iter()
+            .find(|c| !c.read)
+            .unwrap_or(&self.chapters[0])
+            .number
     }
 }
 
@@ -37,7 +41,13 @@ fn batches(updates: Vec<ChapterUpdate>) -> Vec<Batch> {
     let mut out: Vec<Batch> = vec![];
     for u in updates {
         match out.last_mut() {
-            Some(b) if (&b.chapters[0].source_id, &b.chapters[0].entry.id, b.chapters[0].found_at) == (&u.source_id, &u.entry.id, u.found_at) => {
+            Some(b)
+                if (
+                    &b.chapters[0].source_id,
+                    &b.chapters[0].entry.id,
+                    b.chapters[0].found_at,
+                ) == (&u.source_id, &u.entry.id, u.found_at) =>
+            {
                 b.chapters.push(u);
             }
             _ => out.push(Batch { chapters: vec![u] }),
@@ -148,17 +158,36 @@ fn BatchRow(batch: Batch) -> impl IntoView {
     let opening = RwSignal::new(false);
     let start = batch.start();
     let read = batch.read();
-    let ChapterUpdate { source_id, source_name, entry, media, found_at, .. } = batch.chapters[0].clone();
-    let title = media.as_ref().map_or_else(|| entry.title.clone(), |m| m.title.display());
+    let ChapterUpdate {
+        source_id,
+        source_name,
+        entry,
+        media,
+        found_at,
+        ..
+    } = batch.chapters[0].clone();
+    let title = media
+        .as_ref()
+        .map_or_else(|| entry.title.clone(), |m| m.title.display());
     let media_id = media.as_ref().map(|m| m.id);
     let numbers = match batch.chapters.as_slice() {
         [c] => {
             let n = tf("details.ch_n", &[&fmt_num(c.number)]);
-            c.chapter_title.as_ref().filter(|t| !t.is_empty()).map_or(n.clone(), |t| format!("{n} · {t}"))
+            c.chapter_title
+                .as_ref()
+                .filter(|t| !t.is_empty())
+                .map_or(n.clone(), |t| format!("{n} · {t}"))
         }
         [first, .., last] => format!(
             "{} · {}",
-            tf("details.ch_n", &[&format!("{}–{}", fmt_num(first.number), fmt_num(last.number))]),
+            tf(
+                "details.ch_n",
+                &[&format!(
+                    "{}–{}",
+                    fmt_num(first.number),
+                    fmt_num(last.number)
+                )]
+            ),
             tf("chapters.count", &[&batch.chapters.len().to_string()])
         ),
         [] => String::new(),
@@ -173,31 +202,57 @@ fn BatchRow(batch: Batch) -> impl IntoView {
             Signal::derive(move || cover_src(&media_base.get(), &cover))
         }
     };
-    let image = move || Some(cover.get()).filter(|c| !c.is_empty()).map(|c| view! { <img src=c alt="" class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> });
+    let image = move || {
+        Some(cover.get()).filter(|c| !c.is_empty()).map(|c| view! { <img src=c alt="" class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer"/> })
+    };
     let open = {
         let title = title.clone();
         move |_| {
             opening.set(true);
-            let (navigate, title, source_id, entry_id) = (navigate.clone(), title.clone(), source_id.clone(), entry.id.clone());
+            let (navigate, title, source_id, entry_id) = (
+                navigate.clone(),
+                title.clone(),
+                source_id.clone(),
+                entry.id.clone(),
+            );
             leptos::task::spawn_local(async move {
                 // Opening a bookmark this way also marks its chapters as seen.
                 let chapters = match media_id {
-                    Some(m) => ipc::source_chapters(Some(m), &source_id, &entry_id).await.map(|l| (l.chapters, l.problem)),
-                    None => ipc::download_preview(&source_id, &entry_id).await.map(|p| (p.chapters, None)),
+                    Some(m) => ipc::source_chapters(Some(m), &source_id, &entry_id)
+                        .await
+                        .map(|l| (l.chapters, l.problem)),
+                    None => ipc::download_preview(&source_id, &entry_id)
+                        .await
+                        .map(|p| (p.chapters, None)),
                 };
-                let novel = ipc::list_extensions().await.is_ok_and(|v| v.iter().any(|e| e.id == source_id && e.novel));
+                let novel = ipc::list_extensions()
+                    .await
+                    .is_ok_and(|v| v.iter().any(|e| e.id == source_id && e.novel));
                 // The person may have gone elsewhere while it loaded.
                 if opening.try_set(false).is_some() {
                     return;
                 }
                 match chapters {
-                    Ok((chapters, problem)) => match chapters.iter().position(|c| c.number == start) {
-                        Some(index) => {
-                            reader.set(Some(ReaderState { media_id, title, source_id, chapters, index, start_page: None, autoscroll: false, novel }));
-                            navigate("/read", Default::default());
+                    Ok((chapters, problem)) => {
+                        match chapters.iter().position(|c| c.number == start) {
+                            Some(index) => {
+                                reader.set(Some(ReaderState {
+                                    media_id,
+                                    title,
+                                    source_id,
+                                    chapters,
+                                    index,
+                                    start_page: None,
+                                    autoscroll: false,
+                                    novel,
+                                }));
+                                navigate("/read", Default::default());
+                            }
+                            None => {
+                                toast.error(problem.unwrap_or_else(|| t("chapters.gone").into()))
+                            }
                         }
-                        None => toast.error(problem.unwrap_or_else(|| t("chapters.gone").into())),
-                    },
+                    }
                     Err(e) => toast.error(e),
                 }
             });
@@ -232,7 +287,11 @@ mod tests {
         ChapterUpdate {
             source_id: "ext".into(),
             source_name: String::new(),
-            entry: SourceEntry { id: id.into(), title: String::new(), cover: None },
+            entry: SourceEntry {
+                id: id.into(),
+                title: String::new(),
+                cover: None,
+            },
             media: None,
             number,
             chapter_title: None,
@@ -243,8 +302,17 @@ mod tests {
 
     #[test]
     fn groups_chapters_found_together() {
-        let b = batches(vec![update("a", 12.0, 9, false), update("a", 11.0, 9, false), update("a", 10.0, 9, true), update("b", 1.0, 9, true), update("a", 9.0, 5, true)]);
-        assert_eq!(b.iter().map(|b| b.chapters.len()).collect::<Vec<_>>(), [3, 1, 1]);
+        let b = batches(vec![
+            update("a", 12.0, 9, false),
+            update("a", 11.0, 9, false),
+            update("a", 10.0, 9, true),
+            update("b", 1.0, 9, true),
+            update("a", 9.0, 5, true),
+        ]);
+        assert_eq!(
+            b.iter().map(|b| b.chapters.len()).collect::<Vec<_>>(),
+            [3, 1, 1]
+        );
         assert_eq!((b[0].start(), b[0].read()), (11.0, false));
         assert_eq!((b[1].start(), b[1].read()), (1.0, true));
     }

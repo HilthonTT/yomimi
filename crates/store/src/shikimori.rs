@@ -17,8 +17,7 @@ impl Store {
     }
 
     pub async fn shikimori_pending_count(&self) -> anyhow::Result<i64> {
-        let sql =
-            format!("SELECT COUNT(*) FROM library l {PENDING}");
+        let sql = format!("SELECT COUNT(*) FROM library l {PENDING}");
         let (n,): (i64,) = sqlx::query_as(&sql).fetch_one(&self.pool).await?;
         Ok(n)
     }
@@ -31,9 +30,8 @@ impl Store {
         let mut out = HashMap::new();
         for chunk in ids.chunks(400) {
             let marks = vec!["?"; chunk.len()].join(",");
-            let sql = format!(
-                "SELECT media_id, score FROM shikimori_sync WHERE media_id IN ({marks})"
-            );
+            let sql =
+                format!("SELECT media_id, score FROM shikimori_sync WHERE media_id IN ({marks})");
             let mut q = sqlx::query(&sql);
             for id in chunk {
                 q = q.bind(id);

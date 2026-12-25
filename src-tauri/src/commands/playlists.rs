@@ -39,13 +39,22 @@ pub async fn delete_playlist(state: State<'_, AppState>, id: i64) -> Result<()> 
     Ok(state.store.delete_playlist(id).await?)
 }
 
-async fn play_from(app: &AppHandle, playlist: Playlist, mut index: usize) -> anyhow::Result<Option<PlaybackSession>> {
+async fn play_from(
+    app: &AppHandle,
+    playlist: Playlist,
+    mut index: usize,
+) -> anyhow::Result<Option<PlaybackSession>> {
     let state = app.state::<AppState>();
     let total = playlist.items.len();
     let mut last_error = None;
     while index < total {
         let item = &playlist.items[index];
-        let pos = PlaylistPosition { id: playlist.id, name: playlist.name.clone(), index, total };
+        let pos = PlaylistPosition {
+            id: playlist.id,
+            name: playlist.name.clone(),
+            index,
+            total,
+        };
         match super::local::open_local_in(app, item.media_id, item.episode, Some(pos)).await {
             Ok(session) => {
                 *state.queue.lock().unwrap() = Some(Queue { playlist, index });
@@ -76,7 +85,12 @@ pub async fn advance(app: AppHandle) -> Option<PlaybackSession> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn play_playlist(app: AppHandle, state: State<'_, AppState>, id: i64, index: Option<usize>) -> Result<PlaybackSession> {
+pub async fn play_playlist(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    index: Option<usize>,
+) -> Result<PlaybackSession> {
     let Some(playlist) = state.store.playlist(id).await? else {
         return err("That playlist no longer exists.");
     };

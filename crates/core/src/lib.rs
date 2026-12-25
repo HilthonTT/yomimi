@@ -12,8 +12,8 @@ pub mod ranges;
 pub mod release;
 pub mod settings;
 pub mod shortcuts;
-pub mod stats;
 pub mod source;
+pub mod stats;
 
 pub use airing::*;
 pub use ass::*;
@@ -26,5 +26,5 @@ pub use ranges::*;
 pub use release::*;
 pub use settings::*;
 pub use shortcuts::*;
-pub use stats::*;
 pub use source::*;
+pub use stats::*;

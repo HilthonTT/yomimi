@@ -67,17 +67,29 @@ async fn realdebrid_flow() {
     let base = serve(realdebrid()).await;
     let d = Debrid::with_base("realdebrid", "KEY", Some(&base)).unwrap();
     let acc = d.account().await.unwrap();
-    assert_eq!((acc.username.as_str(), acc.premium, acc.expires.as_deref()), ("kaito", true, Some("2027-01-01")));
+    assert_eq!(
+        (acc.username.as_str(), acc.premium, acc.expires.as_deref()),
+        ("kaito", true, Some("2027-01-01"))
+    );
     let id = d.add_magnet(MAGNET).await.unwrap();
     let t = d.info(&id).await.unwrap();
     assert!(t.ready());
-    assert_eq!(t.files.iter().map(|f| f.link.is_some()).collect::<Vec<_>>(), vec![true, true]);
+    assert_eq!(
+        t.files.iter().map(|f| f.link.is_some()).collect::<Vec<_>>(),
+        vec![true, true]
+    );
     assert_eq!(d.link(&t, "3").await.unwrap(), "https://cdn.example/BBB");
     d.delete(&id).await.unwrap();
     assert!(d.add_magnet("https://example.com/a.torrent").await.is_err());
 
     let bad = Debrid::with_base("realdebrid", "WRONG", Some(&base)).unwrap();
-    assert!(bad.account().await.unwrap_err().to_string().contains("rejected"));
+    assert!(
+        bad.account()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("rejected")
+    );
 }
 
 fn torbox() -> Router {
@@ -118,7 +130,10 @@ async fn torbox_flow() {
     let id = d.add_magnet(MAGNET).await.unwrap();
     assert_eq!(id, "77");
     let t = d.info(&id).await.unwrap();
-    assert_eq!((t.status.as_str(), t.progress, t.files.len()), ("downloading", 0.4, 1));
+    assert_eq!(
+        (t.status.as_str(), t.progress, t.files.len()),
+        ("downloading", 0.4, 1)
+    );
     assert_eq!(d.link(&t, "0").await.unwrap(), "https://store.torbox/77/0");
     d.delete(&id).await.unwrap();
 }
@@ -162,12 +177,21 @@ fn alldebrid() -> Router {
 async fn alldebrid_flow() {
     let base = serve(alldebrid()).await;
     let d = Debrid::with_base("alldebrid", "KEY", Some(&base)).unwrap();
-    assert!(d.account().await.unwrap_err().to_string().contains("rejected"));
+    assert!(
+        d.account()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("rejected")
+    );
     let id = d.add_magnet(MAGNET).await.unwrap();
     let t = d.info(&id).await.unwrap();
     assert!(t.ready());
     assert_eq!(t.files[0].name, "Show/Show - 05.mkv");
-    assert_eq!(d.link(&t, &t.files[0].id).await.unwrap(), "https://dl.alldebrid/XYZ.mkv");
+    assert_eq!(
+        d.link(&t, &t.files[0].id).await.unwrap(),
+        "https://dl.alldebrid/XYZ.mkv"
+    );
 }
 
 #[test]
@@ -181,7 +205,10 @@ async fn rd(app: Router) -> Debrid {
 }
 
 fn rd_info(body: Value) -> Router {
-    Router::new().route("/torrents/info/{id}", get(move || async move { axum::Json(body) }))
+    Router::new().route(
+        "/torrents/info/{id}",
+        get(move || async move { axum::Json(body) }),
+    )
 }
 
 #[tokio::test]
@@ -227,7 +254,10 @@ async fn realdebrid_selects_videos_without_samples() {
     assert_eq!(picked.lock().unwrap().as_deref(), Some("1"));
     assert!(t.ready());
     assert_eq!(t.files.len(), 1);
-    assert_eq!(t.files[0].link.as_deref(), Some("https://real-debrid.com/d/AAA"));
+    assert_eq!(
+        t.files[0].link.as_deref(),
+        Some("https://real-debrid.com/d/AAA")
+    );
 }
 
 #[tokio::test]
@@ -249,9 +279,15 @@ async fn realdebrid_archived_torrent_is_an_error() {
 
 #[tokio::test]
 async fn realdebrid_error_status() {
-    let d = rd(rd_info(json!({ "id": "RD4", "status": "magnet_error", "files": [], "links": [] }))).await;
+    let d = rd(rd_info(
+        json!({ "id": "RD4", "status": "magnet_error", "files": [], "links": [] }),
+    ))
+    .await;
     let t = d.info("RD4").await.unwrap();
-    assert_eq!((t.status.as_str(), t.error.as_deref()), ("error", Some("couldn't read the magnet link")));
+    assert_eq!(
+        (t.status.as_str(), t.error.as_deref()),
+        ("error", Some("couldn't read the magnet link"))
+    );
 }
 
 #[tokio::test]
@@ -259,15 +295,34 @@ async fn realdebrid_error_codes() {
     let app = Router::new()
         .route(
             "/torrents/addMagnet",
-            post(|| async { (StatusCode::FORBIDDEN, axum::Json(json!({ "error": "infringing_file", "error_code": 35 }))) }),
+            post(|| async {
+                (
+                    StatusCode::FORBIDDEN,
+                    axum::Json(json!({ "error": "infringing_file", "error_code": 35 })),
+                )
+            }),
         )
         .route(
             "/user",
-            get(|| async { (StatusCode::SERVICE_UNAVAILABLE, axum::Json(json!({ "error": "something_new", "error_code": 99 }))) }),
+            get(|| async {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    axum::Json(json!({ "error": "something_new", "error_code": 99 })),
+                )
+            }),
         );
     let d = rd(app).await;
-    assert!(d.add_magnet(MAGNET).await.unwrap_err().to_string().contains("blocked as infringing"));
-    assert_eq!(d.account().await.unwrap_err().to_string(), "Real-Debrid: something_new");
+    assert!(
+        d.add_magnet(MAGNET)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("blocked as infringing")
+    );
+    assert_eq!(
+        d.account().await.unwrap_err().to_string(),
+        "Real-Debrid: something_new"
+    );
 }
 
 #[tokio::test]
@@ -279,19 +334,36 @@ async fn realdebrid_retries_when_rate_limited() {
             "/user",
             get(move || async move {
                 if c.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-                    return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], axum::Json(json!({}))).into_response();
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [("retry-after", "0")],
+                        axum::Json(json!({})),
+                    )
+                        .into_response();
                 }
                 axum::Json(json!({ "username": "kaito", "type": "free" })).into_response()
             }),
         )
         .route(
             "/torrents/info/{id}",
-            get(|| async { (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], axum::Json(json!({ "error": "too_many_requests" }))) }),
+            get(|| async {
+                (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [("retry-after", "0")],
+                    axum::Json(json!({ "error": "too_many_requests" })),
+                )
+            }),
         );
     let d = rd(app).await;
     assert_eq!(d.account().await.unwrap().username, "kaito");
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
-    assert!(d.info("RD5").await.unwrap_err().to_string().contains("too many requests"));
+    assert!(
+        d.info("RD5")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("too many requests")
+    );
 }
 
 #[tokio::test]
@@ -314,8 +386,14 @@ async fn realdebrid_lists_every_page() {
 #[tokio::test]
 async fn realdebrid_add_keeps_id_when_info_fails() {
     let app = Router::new()
-        .route("/torrents/addMagnet", post(|| async { (StatusCode::CREATED, axum::Json(json!({ "id": "RD9" }))) }))
-        .route("/torrents/info/{id}", get(|| async { StatusCode::INTERNAL_SERVER_ERROR }));
+        .route(
+            "/torrents/addMagnet",
+            post(|| async { (StatusCode::CREATED, axum::Json(json!({ "id": "RD9" }))) }),
+        )
+        .route(
+            "/torrents/info/{id}",
+            get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+        );
     assert_eq!(rd(app).await.add_magnet(MAGNET).await.unwrap(), "RD9");
 }
 
@@ -328,7 +406,10 @@ async fn alldebrid_expiry_is_a_date() {
         }),
     );
     let d = Debrid::with_base("alldebrid", "KEY", Some(&serve(app).await)).unwrap();
-    assert_eq!(d.account().await.unwrap().expires.as_deref(), Some("2027-01-01"));
+    assert_eq!(
+        d.account().await.unwrap().expires.as_deref(),
+        Some("2027-01-01")
+    );
 }
 
 #[tokio::test]
@@ -339,13 +420,25 @@ async fn torbox_retries_when_rate_limited() {
         "/user/me",
         get(move || async move {
             if c.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 3 {
-                return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")], axum::Json(json!({ "success": false }))).into_response();
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [("retry-after", "0")],
+                    axum::Json(json!({ "success": false })),
+                )
+                    .into_response();
             }
-            axum::Json(json!({ "success": true, "data": { "email": "k@example.com", "plan": 1 } })).into_response()
+            axum::Json(json!({ "success": true, "data": { "email": "k@example.com", "plan": 1 } }))
+                .into_response()
         }),
     );
     let d = Debrid::with_base("torbox", "KEY", Some(&serve(app).await)).unwrap();
-    assert!(d.account().await.unwrap_err().to_string().contains("too many requests"));
+    assert!(
+        d.account()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("too many requests")
+    );
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
     assert_eq!(d.account().await.unwrap().username, "k@example.com");
 }
@@ -354,8 +447,14 @@ async fn torbox_retries_when_rate_limited() {
 fn reads_info_hashes() {
     let hex = "0123456789abcdef0123456789abcdef01234567";
     assert_eq!(crate::info_hash(MAGNET).as_deref(), Some(hex));
-    assert_eq!(crate::info_hash("magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=x").as_deref(), Some(hex));
-    assert_eq!(crate::info_hash("magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567").as_deref(), Some(hex));
+    assert_eq!(
+        crate::info_hash("magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=x").as_deref(),
+        Some(hex)
+    );
+    assert_eq!(
+        crate::info_hash("magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567").as_deref(),
+        Some(hex)
+    );
     assert_eq!(crate::info_hash("https://example.com/a.torrent"), None);
 }
 
@@ -414,11 +513,17 @@ async fn premiumize_flow() {
         .route("/transfer/delete", post(|| async { axum::Json(json!({ "status": "success" })) }));
     let d = Debrid::with_base("premiumize", "KEY", Some(&serve(app).await)).unwrap();
     let acc = d.account().await.unwrap();
-    assert_eq!((acc.username.as_str(), acc.expires.as_deref()), ("1234567", Some("2027-01-01")));
+    assert_eq!(
+        (acc.username.as_str(), acc.expires.as_deref()),
+        ("1234567", Some("2027-01-01"))
+    );
     assert_eq!(d.add_magnet(MAGNET).await.unwrap(), "T1");
     let t = d.info("T1").await.unwrap();
     assert!(t.ready());
-    assert_eq!(t.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), vec!["Season 1/Show - 01.mkv", "notes.txt"]);
+    assert_eq!(
+        t.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+        vec!["Season 1/Show - 01.mkv", "notes.txt"]
+    );
     assert_eq!(d.link(&t, "E1").await.unwrap(), "https://dl.pm/e1");
     let list = d.list().await.unwrap();
     assert_eq!(list[1].status, "downloading");
@@ -431,7 +536,13 @@ async fn premiumize_flow() {
     let bad = Debrid::with_base("premiumize", "WRONG", Some(&serve(Router::new().route("/account/info", get(|| async {
         axum::Json(json!({ "status": "error", "code": "authentication_failed", "message": "bad key" }))
     }))).await)).unwrap();
-    assert!(bad.account().await.unwrap_err().to_string().contains("rejected"));
+    assert!(
+        bad.account()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("rejected")
+    );
 }
 
 #[tokio::test]
@@ -480,21 +591,49 @@ async fn debridlink_flow() {
         );
     let d = Debrid::with_base("debridlink", "KEY", Some(&serve(app).await)).unwrap();
     let acc = d.account().await.unwrap();
-    assert_eq!((acc.username.as_str(), acc.premium, acc.expires.as_deref()), ("Amy", true, None));
+    assert_eq!(
+        (acc.username.as_str(), acc.premium, acc.expires.as_deref()),
+        ("Amy", true, None)
+    );
     assert_eq!(d.add_magnet(MAGNET).await.unwrap(), "DL1");
     let t = d.info("DL1").await.unwrap();
     assert!(t.ready());
     assert_eq!(d.link(&t, "DL1-2").await.unwrap(), "https://dl.dl/2");
     let list = d.list().await.unwrap();
-    assert_eq!(list.iter().map(|t| (t.id.as_str(), t.status.as_str())).collect::<Vec<_>>(), vec![("A", "downloading"), ("B", "ready")]);
+    assert_eq!(
+        list.iter()
+            .map(|t| (t.id.as_str(), t.status.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("A", "downloading"), ("B", "ready")]
+    );
     assert!(list[0].files.iter().all(|f| f.link.is_none()));
     assert!(!d.checks_cache());
     d.delete("DL1").await.unwrap();
 
-    let bad = Debrid::with_base("debridlink", "WRONG", Some(&serve(Router::new().route("/account/infos", get(|| async {
-        (StatusCode::UNAUTHORIZED, axum::Json(json!({ "success": false, "error": "badToken" })))
-    }))).await)).unwrap();
-    assert!(bad.account().await.unwrap_err().to_string().contains("rejected"));
+    let bad = Debrid::with_base(
+        "debridlink",
+        "WRONG",
+        Some(
+            &serve(Router::new().route(
+                "/account/infos",
+                get(|| async {
+                    (
+                        StatusCode::UNAUTHORIZED,
+                        axum::Json(json!({ "success": false, "error": "badToken" })),
+                    )
+                }),
+            ))
+            .await,
+        ),
+    )
+    .unwrap();
+    assert!(
+        bad.account()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("rejected")
+    );
 }
 
 #[tokio::test]
@@ -502,14 +641,28 @@ async fn torbox_checks_cache_by_hash() {
     let app = Router::new().route(
         "/torrents/checkcached",
         get(|Query(q): Query<Vec<(String, String)>>| async move {
-            let hashes = q.iter().find(|(k, _)| k == "hash").map(|(_, v)| v.clone()).unwrap_or_default();
+            let hashes = q
+                .iter()
+                .find(|(k, _)| k == "hash")
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default();
             assert!(q.contains(&("format".into(), "list".into())));
-            let cached: Vec<Value> = hashes.split(',').filter(|h| h.starts_with("01")).map(|h| json!({ "hash": h, "name": "x" })).collect();
+            let cached: Vec<Value> = hashes
+                .split(',')
+                .filter(|h| h.starts_with("01"))
+                .map(|h| json!({ "hash": h, "name": "x" }))
+                .collect();
             axum::Json(json!({ "success": true, "data": cached }))
         }),
     );
     let d = Debrid::with_base("torbox", "KEY", Some(&serve(app).await)).unwrap();
     let other = "magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff".to_string();
-    let hits = d.cached(&[MAGNET.to_string(), other, "not a magnet".into()]).await.unwrap();
-    assert_eq!(hits.into_iter().collect::<Vec<_>>(), vec![MAGNET.to_string()]);
+    let hits = d
+        .cached(&[MAGNET.to_string(), other, "not a magnet".into()])
+        .await
+        .unwrap();
+    assert_eq!(
+        hits.into_iter().collect::<Vec<_>>(),
+        vec![MAGNET.to_string()]
+    );
 }

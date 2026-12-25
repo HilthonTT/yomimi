@@ -24,13 +24,20 @@ pub async fn client(state: &AppState) -> anyhow::Result<Option<Arc<Client>>> {
     Ok(Some(client))
 }
 
-pub async fn send(state: &AppState, url: &str, media_id: Option<i64>, episode: Option<f64>) -> anyhow::Result<String> {
+pub async fn send(
+    state: &AppState,
+    url: &str,
+    media_id: Option<i64>,
+    episode: Option<f64>,
+) -> anyhow::Result<String> {
     let Some(c) = client(state).await? else {
         anyhow::bail!("No torrent client is set up. Add one in Settings → Playback.");
     };
     state.check_online().await?;
     let cfg = state.settings().await.torrent_client;
-    let hash = c.add(url, cfg.category.trim(), cfg.save_path.trim()).await?;
+    let hash = c
+        .add(url, cfg.category.trim(), cfg.save_path.trim())
+        .await?;
     if let Some(h) = hash {
         state.store.tag_torrent(&h, media_id, episode).await?;
     }
@@ -54,7 +61,9 @@ pub fn spawn(app: AppHandle) {
                 last_kind = cfg.kind.clone();
                 finished = None;
             }
-            let Ok(Some(c)) = client(&state).await else { continue };
+            let Ok(Some(c)) = client(&state).await else {
+                continue;
+            };
             let list = match c.list(cfg.category.trim()).await {
                 Ok(l) => l,
                 Err(e) => {
@@ -62,9 +71,16 @@ pub fn spawn(app: AppHandle) {
                     continue;
                 }
             };
-            let done: HashSet<String> = list.iter().filter(|t| t.finished()).map(|t| t.hash.clone()).collect();
+            let done: HashSet<String> = list
+                .iter()
+                .filter(|t| t.finished())
+                .map(|t| t.hash.clone())
+                .collect();
             let fresh: Vec<_> = match &finished {
-                Some(prev) => list.iter().filter(|t| t.finished() && !prev.contains(&t.hash)).collect(),
+                Some(prev) => list
+                    .iter()
+                    .filter(|t| t.finished() && !prev.contains(&t.hash))
+                    .collect(),
                 None => vec![],
             };
             finished = Some(done);
@@ -73,7 +89,12 @@ pub fn spawn(app: AppHandle) {
             }
             if settings.notifications.auto_downloads {
                 for t in fresh.iter().take(5) {
-                    let _ = app.notification().builder().title("Download finished").body(&t.name).show();
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title("Download finished")
+                        .body(&t.name)
+                        .show();
                 }
             }
             let _ = app.emit("client-changed", ());

@@ -7,7 +7,10 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
-use yomimi_core::{AiringEpisode, AiringStatus, Browse, CustomList, LibraryEntry, ListStatus, MEDIA_PAGE_SIZE, MediaDetails, MediaKind, MediaSummary, Viewer};
+use yomimi_core::{
+    AiringEpisode, AiringStatus, Browse, CustomList, LibraryEntry, ListStatus, MEDIA_PAGE_SIZE,
+    MediaDetails, MediaKind, MediaSummary, Viewer,
+};
 
 pub use model::{RawMedia, to_details, to_summary};
 
@@ -19,7 +22,10 @@ pub fn authorize_url(client_id: &str) -> String {
 
 /// Extracts `access_token` from `yomimi://auth#access_token=...&token_type=Bearer&...`.
 pub fn token_from_redirect(url: &str) -> Option<String> {
-    let fragment = url.split_once('#').map(|(_, f)| f).or_else(|| url.split_once('?').map(|(_, q)| q))?;
+    let fragment = url
+        .split_once('#')
+        .map(|(_, f)| f)
+        .or_else(|| url.split_once('?').map(|(_, q)| q))?;
     fragment
         .split('&')
         .filter_map(|kv| kv.split_once('='))
@@ -36,18 +42,33 @@ pub struct AniList {
 
 impl AniList {
     pub fn new(http: reqwest::Client) -> Self {
-        Self { http, endpoint: ENDPOINT.into() }
+        Self {
+            http,
+            endpoint: ENDPOINT.into(),
+        }
     }
 
     pub fn with_endpoint(http: reqwest::Client, endpoint: impl Into<String>) -> Self {
-        Self { http, endpoint: endpoint.into() }
+        Self {
+            http,
+            endpoint: endpoint.into(),
+        }
     }
 
-    async fn gql(&self, query: &str, variables: Value, token: Option<&str>) -> anyhow::Result<Value> {
+    async fn gql(
+        &self,
+        query: &str,
+        variables: Value,
+        token: Option<&str>,
+    ) -> anyhow::Result<Value> {
         let body = json!({ "query": query, "variables": variables });
         let mut attempt = 0;
         loop {
-            let mut req = self.http.post(&self.endpoint).json(&body).timeout(Duration::from_secs(20));
+            let mut req = self
+                .http
+                .post(&self.endpoint)
+                .json(&body)
+                .timeout(Duration::from_secs(20));
             if let Some(t) = token {
                 req = req.bearer_auth(t);
             }
@@ -66,38 +87,70 @@ impl AniList {
                 attempt += 1;
                 continue;
             }
-            let text = res.text().await.context("Lost the connection to AniList. Try again")?;
+            let text = res
+                .text()
+                .await
+                .context("Lost the connection to AniList. Try again")?;
             let Ok(v) = serde_json::from_str::<Value>(&text) else {
                 if status.is_server_error() {
-                    bail!("AniList is having problems right now (HTTP {}). Try again in a few minutes.", status.as_u16());
+                    bail!(
+                        "AniList is having problems right now (HTTP {}). Try again in a few minutes.",
+                        status.as_u16()
+                    );
                 }
-                bail!("AniList sent a reply yomimi couldn't read (HTTP {}). Try again later.", status.as_u16());
+                bail!(
+                    "AniList sent a reply yomimi couldn't read (HTTP {}). Try again later.",
+                    status.as_u16()
+                );
             };
-            if let Some(errors) = v.get("errors").and_then(Value::as_array).filter(|e| !e.is_empty()) {
+            if let Some(errors) = v
+                .get("errors")
+                .and_then(Value::as_array)
+                .filter(|e| !e.is_empty())
+            {
                 let msg = errors
                     .iter()
                     .filter_map(|e| e.get("message").and_then(Value::as_str))
                     .collect::<Vec<_>>()
                     .join("; ");
-                if matches!(status.as_u16(), 400 | 401) && msg.to_lowercase().contains("invalid token") {
+                if matches!(status.as_u16(), 400 | 401)
+                    && msg.to_lowercase().contains("invalid token")
+                {
                     bail!("Your AniList login has expired. Log in to AniList again in Settings.");
                 }
                 bail!("AniList refused the request ({}): {msg}", status.as_u16());
             }
             if !status.is_success() {
-                bail!("AniList answered with an error (HTTP {}). Try again later.", status.as_u16());
+                bail!(
+                    "AniList answered with an error (HTTP {}). Try again later.",
+                    status.as_u16()
+                );
             }
-            return v.get("data").cloned().context("AniList response had no data");
+            return v
+                .get("data")
+                .cloned()
+                .context("AniList response had no data");
         }
     }
 
-    pub async fn search(&self, q: &str, kind: MediaKind, adult: bool, page: u32) -> anyhow::Result<Vec<MediaSummary>> {
+    pub async fn search(
+        &self,
+        q: &str,
+        kind: MediaKind,
+        adult: bool,
+        page: u32,
+    ) -> anyhow::Result<Vec<MediaSummary>> {
         let vars = json!({ "q": q, "type": kind.anilist_type(), "adult": if adult { Value::Null } else { Value::Bool(false) }, "page": page.max(1), "perPage": MEDIA_PAGE_SIZE });
         let data = self.gql(&queries::SEARCH, vars, None).await?;
         model::media_list(&data["Page"]["media"])
     }
 
-    pub async fn browse(&self, kind: MediaKind, browse: Browse, page: u32) -> anyhow::Result<Vec<MediaSummary>> {
+    pub async fn browse(
+        &self,
+        kind: MediaKind,
+        browse: Browse,
+        page: u32,
+    ) -> anyhow::Result<Vec<MediaSummary>> {
         let (sort, season) = match browse {
             Browse::Trending => ("TRENDING_DESC", None),
             Browse::Popular => ("POPULARITY_DESC", None),
@@ -114,20 +167,45 @@ impl AniList {
     }
 
     pub async fn details(&self, id: i64, token: Option<&str>) -> anyhow::Result<MediaDetails> {
-        let data = self.gql(&queries::DETAILS, json!({ "id": id }), token).await?;
+        let data = self
+            .gql(&queries::DETAILS, json!({ "id": id }), token)
+            .await?;
         model::to_details(&data["Media"])
     }
 
-    pub async fn schedule(&self, from: i64, to: i64, adult: bool) -> anyhow::Result<Vec<AiringEpisode>> {
+    pub async fn schedule(
+        &self,
+        from: i64,
+        to: i64,
+        adult: bool,
+    ) -> anyhow::Result<Vec<AiringEpisode>> {
         let mut out = vec![];
         for page in 1..=10 {
-            let data = self.gql(&queries::SCHEDULE, json!({ "from": from, "to": to, "page": page }), None).await?;
-            for s in data["Page"]["airingSchedules"].as_array().into_iter().flatten() {
+            let data = self
+                .gql(
+                    &queries::SCHEDULE,
+                    json!({ "from": from, "to": to, "page": page }),
+                    None,
+                )
+                .await?;
+            for s in data["Page"]["airingSchedules"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
                 if !adult && s["media"]["isAdult"].as_bool() == Some(true) {
                     continue;
                 }
-                let (Some(episode), Some(airing_at)) = (s["episode"].as_i64(), s["airingAt"].as_i64()) else { continue };
-                out.push(AiringEpisode { media: model::to_summary(&s["media"])?, episode, airing_at });
+                let (Some(episode), Some(airing_at)) =
+                    (s["episode"].as_i64(), s["airingAt"].as_i64())
+                else {
+                    continue;
+                };
+                out.push(AiringEpisode {
+                    media: model::to_summary(&s["media"])?,
+                    episode,
+                    airing_at,
+                });
             }
             if data["Page"]["pageInfo"]["hasNextPage"].as_bool() != Some(true) {
                 break;
@@ -139,7 +217,9 @@ impl AniList {
     pub async fn airing(&self, ids: &[i64]) -> anyhow::Result<Vec<(MediaSummary, AiringStatus)>> {
         let mut out = vec![];
         for chunk in ids.chunks(50) {
-            let data = self.gql(&queries::AIRING, json!({ "ids": chunk, "page": 1 }), None).await?;
+            let data = self
+                .gql(&queries::AIRING, json!({ "ids": chunk, "page": 1 }), None)
+                .await?;
             for m in data["Page"]["media"].as_array().into_iter().flatten() {
                 let summary = model::to_summary(m)?;
                 let next = &m["nextAiringEpisode"];
@@ -149,7 +229,12 @@ impl AniList {
                     None if summary.status.as_deref() == Some("FINISHED") => summary.episodes,
                     None => None,
                 };
-                let status = AiringStatus { media_id: summary.id, latest_aired, next_episode, next_airing_at: next["airingAt"].as_i64() };
+                let status = AiringStatus {
+                    media_id: summary.id,
+                    latest_aired,
+                    next_episode,
+                    next_airing_at: next["airingAt"].as_i64(),
+                };
                 out.push((summary, status));
             }
         }
@@ -166,11 +251,20 @@ impl AniList {
         })
     }
 
-    pub async fn user_list(&self, user_id: i64, kind: MediaKind, token: &str) -> anyhow::Result<Vec<LibraryEntry>> {
+    pub async fn user_list(
+        &self,
+        user_id: i64,
+        kind: MediaKind,
+        token: &str,
+    ) -> anyhow::Result<Vec<LibraryEntry>> {
         let vars = json!({ "user": user_id, "type": kind.anilist_type() });
         let data = self.gql(&queries::USER_LIST, vars, Some(token)).await?;
         let mut out = Vec::new();
-        for list in data["MediaListCollection"]["lists"].as_array().into_iter().flatten() {
+        for list in data["MediaListCollection"]["lists"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
             for e in list["entries"].as_array().into_iter().flatten() {
                 if let Some(entry) = model::to_entry(e)? {
                     out.push(entry);
@@ -182,21 +276,38 @@ impl AniList {
         Ok(out)
     }
 
-    pub async fn custom_lists(&self, user_id: i64, kind: MediaKind, token: &str) -> anyhow::Result<Vec<CustomList>> {
+    pub async fn custom_lists(
+        &self,
+        user_id: i64,
+        kind: MediaKind,
+        token: &str,
+    ) -> anyhow::Result<Vec<CustomList>> {
         let vars = json!({ "user": user_id, "type": kind.anilist_type() });
         let data = self.gql(queries::CUSTOM_LISTS, vars, Some(token)).await?;
         Ok(model::to_custom_lists(&data["MediaListCollection"], kind))
     }
 
-    pub async fn set_custom_lists(&self, media_id: i64, lists: &[String], token: &str) -> anyhow::Result<()> {
-        self.gql(queries::SET_CUSTOM_LISTS, json!({ "id": media_id, "lists": lists }), Some(token)).await?;
+    pub async fn set_custom_lists(
+        &self,
+        media_id: i64,
+        lists: &[String],
+        token: &str,
+    ) -> anyhow::Result<()> {
+        self.gql(
+            queries::SET_CUSTOM_LISTS,
+            json!({ "id": media_id, "lists": lists }),
+            Some(token),
+        )
+        .await?;
         Ok(())
     }
 
     pub async fn mal_ids(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Option<i64>)>> {
         let mut out = vec![];
         for chunk in ids.chunks(50) {
-            let data = self.gql(queries::MAL_IDS, json!({ "ids": chunk }), None).await?;
+            let data = self
+                .gql(queries::MAL_IDS, json!({ "ids": chunk }), None)
+                .await?;
             for m in data["Page"]["media"].as_array().into_iter().flatten() {
                 if let Some(id) = m["id"].as_i64() {
                     out.push((id, m["idMal"].as_i64()));
@@ -206,7 +317,11 @@ impl AniList {
         Ok(out)
     }
 
-    pub async fn by_mal_ids(&self, kind: MediaKind, mal_ids: &[i64]) -> anyhow::Result<Vec<(i64, MediaSummary)>> {
+    pub async fn by_mal_ids(
+        &self,
+        kind: MediaKind,
+        mal_ids: &[i64],
+    ) -> anyhow::Result<Vec<(i64, MediaSummary)>> {
         let mut out = vec![];
         for chunk in mal_ids.chunks(50) {
             let vars = json!({ "ids": chunk, "type": kind.anilist_type() });
@@ -238,25 +353,58 @@ impl AniList {
 
     /// Deletes the title from the person's list. Does nothing when it isn't on it.
     pub async fn delete_entry(&self, media_id: i64, token: &str) -> anyhow::Result<()> {
-        let data = self.gql(queries::ENTRY_ID, json!({ "id": media_id }), Some(token)).await?;
-        let Some(id) = data["Media"]["mediaListEntry"]["id"].as_i64() else { return Ok(()) };
-        let data = self.gql(queries::DELETE_ENTRY, json!({ "id": id }), Some(token)).await?;
-        anyhow::ensure!(data["DeleteMediaListEntry"]["deleted"].as_bool() == Some(true), "AniList didn't delete the title from your list.");
+        let data = self
+            .gql(queries::ENTRY_ID, json!({ "id": media_id }), Some(token))
+            .await?;
+        let Some(id) = data["Media"]["mediaListEntry"]["id"].as_i64() else {
+            return Ok(());
+        };
+        let data = self
+            .gql(queries::DELETE_ENTRY, json!({ "id": id }), Some(token))
+            .await?;
+        anyhow::ensure!(
+            data["DeleteMediaListEntry"]["deleted"].as_bool() == Some(true),
+            "AniList didn't delete the title from your list."
+        );
         Ok(())
     }
 
     /// Which of `ids` are on the person's list. The full list leaves out entries hidden from
     /// the status lists, so this is asked before treating a title as deleted.
-    pub async fn on_list(&self, user_id: i64, ids: &[i64], token: &str) -> anyhow::Result<Vec<i64>> {
-        Ok(self.entries(user_id, ids, token).await?.iter().map(|e| e.media.id).collect())
+    pub async fn on_list(
+        &self,
+        user_id: i64,
+        ids: &[i64],
+        token: &str,
+    ) -> anyhow::Result<Vec<i64>> {
+        Ok(self
+            .entries(user_id, ids, token)
+            .await?
+            .iter()
+            .map(|e| e.media.id)
+            .collect())
     }
 
     /// What the person's list has of `ids`. Titles that aren't on it are left out.
-    pub async fn entries(&self, user_id: i64, ids: &[i64], token: &str) -> anyhow::Result<Vec<LibraryEntry>> {
+    pub async fn entries(
+        &self,
+        user_id: i64,
+        ids: &[i64],
+        token: &str,
+    ) -> anyhow::Result<Vec<LibraryEntry>> {
         let mut out = vec![];
         for chunk in ids.chunks(50) {
-            let data = self.gql(&queries::ENTRIES, json!({ "user": user_id, "ids": chunk }), Some(token)).await?;
-            for e in data["Page"]["mediaList"].as_array().context("AniList response had no list")? {
+            let data = self
+                .gql(
+                    &queries::ENTRIES,
+                    json!({ "user": user_id, "ids": chunk }),
+                    Some(token),
+                )
+                .await?;
+            for e in data["Page"]["mediaList"]
+                .as_array()
+                .context("AniList response had no list")?
+            {
                 out.extend(model::to_entry(e)?);
             }
         }
@@ -301,7 +449,10 @@ mod tests {
     #[test]
     fn parses_token_from_redirect() {
         assert_eq!(
-            token_from_redirect("yomimi://auth#access_token=abc.def&token_type=Bearer&expires_in=1").as_deref(),
+            token_from_redirect(
+                "yomimi://auth#access_token=abc.def&token_type=Bearer&expires_in=1"
+            )
+            .as_deref(),
             Some("abc.def")
         );
         assert_eq!(token_from_redirect("yomimi://auth#error=denied"), None);
@@ -323,9 +474,15 @@ mod live {
     #[ignore]
     async fn search_browse_details() {
         let a = AniList::new(reqwest::Client::new());
-        let r = a.search("frieren", MediaKind::Anime, false, 1).await.unwrap();
+        let r = a
+            .search("frieren", MediaKind::Anime, false, 1)
+            .await
+            .unwrap();
         assert!(!r.is_empty());
-        let b = a.browse(MediaKind::Manga, Browse::Trending, 1).await.unwrap();
+        let b = a
+            .browse(MediaKind::Manga, Browse::Trending, 1)
+            .await
+            .unwrap();
         assert!(!b.is_empty());
         let s = a.browse(MediaKind::Anime, Browse::Season, 1).await.unwrap();
         assert!(!s.is_empty());

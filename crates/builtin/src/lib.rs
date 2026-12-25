@@ -41,7 +41,10 @@ impl Builtins {
     }
 
     pub fn with(sources: Vec<Arc<dyn BuiltinSource>>) -> Self {
-        Self { sources, disabled: Default::default() }
+        Self {
+            sources,
+            disabled: Default::default(),
+        }
     }
 
     pub fn configure(&self, settings: &Settings) {
@@ -88,7 +91,11 @@ impl Builtins {
     }
 
     pub fn get(&self, id: &str) -> anyhow::Result<Arc<dyn BuiltinSource>> {
-        let s = self.sources.iter().find(|s| s.id() == id).with_context(|| format!("unknown built-in source {id}"))?;
+        let s = self
+            .sources
+            .iter()
+            .find(|s| s.id() == id)
+            .with_context(|| format!("unknown built-in source {id}"))?;
         if !self.is_enabled(id) {
             bail!("{} is turned off in Settings", s.name());
         }

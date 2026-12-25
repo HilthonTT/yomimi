@@ -57,7 +57,8 @@ struct RedactingWriter<W>(W);
 impl<W: Write> Write for RedactingWriter<W> {
     /// The formatter hands over one whole event at a time.
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.write_all(redact(&String::from_utf8_lossy(buf)).as_bytes())?;
+        self.0
+            .write_all(redact(&String::from_utf8_lossy(buf)).as_bytes())?;
         Ok(buf.len())
     }
 
@@ -66,17 +67,32 @@ impl<W: Write> Write for RedactingWriter<W> {
     }
 }
 
-const SECRETS: &[&str] = &["token=", "apikey=", "api_key=", "passkey=", "password=", "secret=", "code=", "key="];
+const SECRETS: &[&str] = &[
+    "token=",
+    "apikey=",
+    "api_key=",
+    "passkey=",
+    "password=",
+    "secret=",
+    "code=",
+    "key=",
+];
 
 fn redact(text: &str) -> String {
     // ASCII lowercase keeps every byte position the same.
     let lower = text.to_ascii_lowercase();
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    while let Some((start, name)) = SECRETS.iter().filter_map(|s| lower[at..].find(s).map(|i| (at + i, s))).min_by_key(|(i, _)| *i) {
+    while let Some((start, name)) = SECRETS
+        .iter()
+        .filter_map(|s| lower[at..].find(s).map(|i| (at + i, s)))
+        .min_by_key(|(i, _)| *i)
+    {
         let value = start + name.len();
         let end = text[value..]
-            .find(|c: char| c.is_whitespace() || matches!(c, '&' | '"' | '\'' | ')' | '#' | ',' | '>'))
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '&' | '"' | '\'' | ')' | '#' | ',' | '>')
+            })
             .map_or(text.len(), |i| value + i);
         out.push_str(&text[at..value]);
         if end > value {
@@ -98,7 +114,10 @@ mod tests {
             redact("error for url (https://api.torbox.app/v1/dl?token=abc-123&torrent_id=5) é"),
             "error for url (https://api.torbox.app/v1/dl?token=***&torrent_id=5) é"
         );
-        assert_eq!(redact("yomimi://auth#access_token=a.b.c&x=1 ApiKey=Zz"), "yomimi://auth#access_token=***&x=1 ApiKey=***");
+        assert_eq!(
+            redact("yomimi://auth#access_token=a.b.c&x=1 ApiKey=Zz"),
+            "yomimi://auth#access_token=***&x=1 ApiKey=***"
+        );
         assert_eq!(redact("nothing to hide"), "nothing to hide");
         assert_eq!(redact("token=\n"), "token=\n");
     }

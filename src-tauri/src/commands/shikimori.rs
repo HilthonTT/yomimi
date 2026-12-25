@@ -10,7 +10,11 @@ use crate::{AppState, shikimori};
 pub async fn shikimori_state(state: State<'_, AppState>) -> Result<ShikimoriState> {
     let session = shikimori::session(&state).await;
     Ok(ShikimoriState {
-        pending: if session.is_some() { state.store.shikimori_pending_count().await? } else { 0 },
+        pending: if session.is_some() {
+            state.store.shikimori_pending_count().await?
+        } else {
+            0
+        },
         name: session.as_ref().map(|s| s.user.name.clone()),
         avatar: session.and_then(|s| s.user.avatar),
         secret_set: shikimori::has_client_secret(&state).await,
@@ -20,7 +24,10 @@ pub async fn shikimori_state(state: State<'_, AppState>) -> Result<ShikimoriStat
 
 /// Saves the secret of the person's Shikimori app. An empty one removes it.
 #[tauri::command]
-pub async fn shikimori_set_secret(state: State<'_, AppState>, secret: String) -> Result<ShikimoriState> {
+pub async fn shikimori_set_secret(
+    state: State<'_, AppState>,
+    secret: String,
+) -> Result<ShikimoriState> {
     shikimori::set_client_secret(&state, &secret).await?;
     shikimori_state(state).await
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -148,6 +149,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
 """
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(code)
+    subprocess.run(["rustfmt", "--edition", "2024", str(OUT)], check=True)
     print(f"wrote {OUT.relative_to(ROOT)} ({len(entries)} commands)")
 
 

@@ -26,23 +26,26 @@ pub(super) fn ShikimoriCard() -> impl IntoView {
     ipc::on_event_scoped("auth-changed", move |_| load());
     ipc::on_event_scoped("library-changed", move |_| load());
     ipc::on_event_scoped("sync-changed", move |_| load());
-    let run = move |key: &'static str, done: &'static str, fut: Pin<Box<dyn Future<Output = Result<ShikimoriState, String>>>>| {
-        busy.set(Some(key));
-        leptos::task::spawn_local(async move {
-            match fut.await {
-                Ok(s) => {
-                    state.try_set(Some(s));
-                    toast.info(t(done));
+    let run =
+        move |key: &'static str,
+              done: &'static str,
+              fut: Pin<Box<dyn Future<Output = Result<ShikimoriState, String>>>>| {
+            busy.set(Some(key));
+            leptos::task::spawn_local(async move {
+                match fut.await {
+                    Ok(s) => {
+                        state.try_set(Some(s));
+                        toast.info(t(done));
+                    }
+                    Err(e) => {
+                        toast.error(e);
+                        // Part of it may have worked.
+                        load();
+                    }
                 }
-                Err(e) => {
-                    toast.error(e);
-                    // Part of it may have worked.
-                    load();
-                }
-            }
-            busy.try_set(None);
-        });
-    };
+                busy.try_set(None);
+            });
+        };
     let login = move |_| {
         leptos::task::spawn_local(async move {
             if let Err(e) = ipc::shikimori_login().await {
@@ -67,7 +70,15 @@ pub(super) fn ShikimoriCard() -> impl IntoView {
     };
     let save_secret = move |value: String| {
         secret.set(String::new());
-        run("secret", if value.is_empty() { "settings.shiki_secret_removed" } else { "settings.shiki_secret_saved" }, Box::pin(async move { ipc::shikimori_set_secret(&value).await }));
+        run(
+            "secret",
+            if value.is_empty() {
+                "settings.shiki_secret_removed"
+            } else {
+                "settings.shiki_secret_saved"
+            },
+            Box::pin(async move { ipc::shikimori_set_secret(&value).await }),
+        );
     };
     let logout = move |_| {
         leptos::task::spawn_local(async move {
@@ -76,12 +87,20 @@ pub(super) fn ShikimoriCard() -> impl IntoView {
         });
     };
     let open_apps = move |_| {
-        let _ = window().open_with_url_and_target("https://shikimori.io/oauth/applications", "_blank");
+        let _ =
+            window().open_with_url_and_target("https://shikimori.io/oauth/applications", "_blank");
     };
     let spinner_or = move |key: &'static str, icon: &'static str| {
-        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+        move || {
+            if busy.get() == Some(key) {
+                view! { <Spinner class="h-4 w-4"/> }.into_any()
+            } else {
+                view! { <Icon name=icon class="h-4 w-4"/> }.into_any()
+            }
+        }
     };
-    let connected = Memo::new(move |_| state.with(|s| s.as_ref().is_some_and(|s| s.name.is_some())));
+    let connected =
+        Memo::new(move |_| state.with(|s| s.as_ref().is_some_and(|s| s.name.is_some())));
     let secret_set = Memo::new(move |_| state.with(|s| s.as_ref().is_some_and(|s| s.secret_set)));
     view! {
         {move || if connected.get() {

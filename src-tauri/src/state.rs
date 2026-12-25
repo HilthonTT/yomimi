@@ -52,7 +52,8 @@ pub struct AppState {
     pub presence: crate::presence::Presence,
     pub external: std::sync::Mutex<Option<crate::external::Running>>,
     pub queue: std::sync::Mutex<Option<crate::external::Queue>>,
-    pub client: tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
+    pub client:
+        tokio::sync::Mutex<Option<(yomimi_core::TorrentClient, Arc<yomimi_clients::Client>)>>,
     pub remote: crate::remote::Remote,
     pub cast: crate::cast::Cast,
     pub sync: crate::sync::SyncHealth,
@@ -77,7 +78,12 @@ pub struct AppState {
     pub simkl: yomimi_simkl::Simkl,
     pub simkl_lock: tokio::sync::Mutex<()>,
     pub simkl_login: std::sync::Mutex<Option<crate::simkl::PendingLogin>>,
-    pub novels: std::sync::Mutex<std::collections::HashMap<String, (std::path::PathBuf, Arc<yomimi_media::novel::BookIndex>)>>,
+    pub novels: std::sync::Mutex<
+        std::collections::HashMap<
+            String,
+            (std::path::PathBuf, Arc<yomimi_media::novel::BookIndex>),
+        >,
+    >,
 }
 
 impl AppState {
@@ -132,20 +138,38 @@ impl AppState {
 
     pub fn torrent_in_use(&self, torrent: usize) -> bool {
         self.hub.torrent_in_use(torrent)
-            || self.external.lock().unwrap().as_ref().is_some_and(|r| r.torrent_id == Some(torrent))
+            || self
+                .external
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|r| r.torrent_id == Some(torrent))
     }
 
     pub fn source_name(&self, id: &str) -> String {
         if yomimi_builtin::is_builtin(id) {
-            return self.builtins.get(id).map(|s| s.name().to_string()).unwrap_or_else(|_| id.to_string());
+            return self
+                .builtins
+                .get(id)
+                .map(|s| s.name().to_string())
+                .unwrap_or_else(|_| id.to_string());
         }
-        self.sources.list().into_iter().find(|e| e.id == id).map(|e| e.name).unwrap_or_else(|| id.to_string())
+        self.sources
+            .list()
+            .into_iter()
+            .find(|e| e.id == id)
+            .map(|e| e.name)
+            .unwrap_or_else(|| id.to_string())
     }
 }
 
 /// Sidecars sit next to the main executable in bundles and in `target/*` during dev.
 fn sidecar(name: &str) -> PathBuf {
-    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    let file = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|d| d.join(&file)))
@@ -157,10 +181,22 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let data = app.path().app_data_dir()?;
     let cache = app.path().app_cache_dir()?;
     let logs = app.path().app_log_dir()?;
-    std::fs::create_dir_all(&data).with_context(|| format!("yomimi couldn't create its data folder at {}", data.display()))?;
-    std::fs::create_dir_all(&cache).with_context(|| format!("yomimi couldn't create its cache folder at {}", cache.display()))?;
+    std::fs::create_dir_all(&data).with_context(|| {
+        format!(
+            "yomimi couldn't create its data folder at {}",
+            data.display()
+        )
+    })?;
+    std::fs::create_dir_all(&cache).with_context(|| {
+        format!(
+            "yomimi couldn't create its cache folder at {}",
+            cache.display()
+        )
+    })?;
 
-    let store = Store::open(&data.join("yomimi.db")).await.context("opening database")?;
+    let store = Store::open(&data.join("yomimi.db"))
+        .await
+        .context("opening database")?;
     store.requeue_interrupted().await?;
     let mut settings = store.settings().await?;
     if settings.anilist_client_id.is_empty()
@@ -194,12 +230,19 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         },
         None => fallback,
     };
-    std::fs::create_dir_all(&downloads)
-        .with_context(|| format!("yomimi couldn't create its download folder at {}", downloads.display()))?;
+    std::fs::create_dir_all(&downloads).with_context(|| {
+        format!(
+            "yomimi couldn't create its download folder at {}",
+            downloads.display()
+        )
+    })?;
 
     let http = crate::dns::client(&settings.dns)?;
 
-    let sources = Registry::new(data.join("extensions"), crate::dns::extension_client(&settings.dns)?);
+    let sources = Registry::new(
+        data.join("extensions"),
+        crate::dns::extension_client(&settings.dns)?,
+    );
     sources.reload()?;
     let disabled: Vec<String> = {
         let mut v = vec![];
@@ -226,21 +269,30 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     }
     builtins.set_disabled(builtin_off);
 
-    let torrents = TorrentEngine::new(downloads.join("anime"), data.join("torrents"), http.clone()).await?;
-    torrents.set_limits(
-        settings.upload_limit_kbps,
-        settings.download_limit_kbps,
+    let torrents =
+        TorrentEngine::new(downloads.join("anime"), data.join("torrents"), http.clone()).await?;
+    torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
+    let pages = PageCache::new(
+        cache.join("pages"),
+        settings.page_cache_mb * 1024 * 1024,
+        http.clone(),
     );
-    let pages = PageCache::new(cache.join("pages"), settings.page_cache_mb * 1024 * 1024, http.clone());
-    let tools = Tools { ffmpeg: sidecar("ffmpeg"), ffprobe: sidecar("ffprobe") };
+    let tools = Tools {
+        ffmpeg: sidecar("ffmpeg"),
+        ffprobe: sidecar("ffprobe"),
+    };
     tracing::info!("ffmpeg: {}", tools.ffmpeg.display());
     let hub = Arc::new(MediaHub::new(tools, torrents, pages));
-    *hub.background.write().unwrap() = settings.appearance.background.as_deref().and_then(|n| crate::commands::settings::background_path(&data, n));
+    *hub.background.write().unwrap() = settings
+        .appearance
+        .background
+        .as_deref()
+        .and_then(|n| crate::commands::settings::background_path(&data, n));
     *hub.covers.write().unwrap() = data.join("covers");
     hub.set_encoder(settings.hw_encoder.clone()).await;
-    yomimi_media::server::start(hub.clone())
-        .await
-        .context("yomimi couldn't start its media server. Close other copies of yomimi and try again")?;
+    yomimi_media::server::start(hub.clone()).await.context(
+        "yomimi couldn't start its media server. Close other copies of yomimi and try again",
+    )?;
 
     let token = token::load(&data).await;
     let http_mal = http.clone();
@@ -257,7 +309,12 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         hub,
         lock: crate::lock::Lock::new(&data),
         chapter_check: Default::default(),
-        paths: Paths { data, cache, downloads, logs },
+        paths: Paths {
+            data,
+            cache,
+            downloads,
+            logs,
+        },
         settings: RwLock::new(settings),
         token: RwLock::new(token),
         login_started: Default::default(),

@@ -25,8 +25,13 @@ pub fn Gate() -> impl IntoView {
     if ipc::is_tauri() {
         leptos::task::spawn_local(async move {
             // If the backend can't say, stay locked.
-            let status = ipc::lock_status().await.unwrap_or(LockStatus { enabled: true, locked: true });
-            if status.locked && let Ok(s) = ipc::get_settings().await {
+            let status = ipc::lock_status().await.unwrap_or(LockStatus {
+                enabled: true,
+                locked: true,
+            });
+            if status.locked
+                && let Ok(s) = ipc::get_settings().await
+            {
                 lang.0.set(s.language.clone());
                 apply_accent(&s.appearance);
             }
@@ -105,7 +110,10 @@ pub fn LockWatch() -> impl IntoView {
     let settings = expect_context::<AppSettings>().0;
     let playback = expect_context::<Playback>().0;
     let external_ended = expect_context::<ExternalEnded>().0;
-    let external = move || playback.with_untracked(|s| s.as_ref().is_some_and(|s| s.external.is_some())) && external_ended.with_untracked(|e| e.is_none());
+    let external = move || {
+        playback.with_untracked(|s| s.as_ref().is_some_and(|s| s.external.is_some()))
+            && external_ended.with_untracked(|e| e.is_none())
+    };
     let cast = expect_context::<crate::pages::player::CastCtx>();
     // Watching somewhere else, where this window sees no input.
     let elsewhere = move || external() || cast.active();
@@ -114,8 +122,19 @@ pub fn LockWatch() -> impl IntoView {
     ipc::on_event("app-locked", move |_| {
         // Leaving the player or reader first lets it save its place and close its stream. An
         // external player keeps its stream, since it plays on in its own window.
-        if !external() && window().location().pathname().is_ok_and(|p| p == "/watch" || p == "/read") {
-            navigate("/", leptos_router::NavigateOptions { replace: true, ..Default::default() });
+        if !external()
+            && window()
+                .location()
+                .pathname()
+                .is_ok_and(|p| p == "/watch" || p == "/read")
+        {
+            navigate(
+                "/",
+                leptos_router::NavigateOptions {
+                    replace: true,
+                    ..Default::default()
+                },
+            );
         }
         set_timeout(
             || {
@@ -128,7 +147,9 @@ pub fn LockWatch() -> impl IntoView {
     let last = StoredValue::new(js_sys::Date::now());
     let expired = move || {
         let minutes = settings.with_untracked(|s| s.as_ref().map_or(0, |s| s.lock_after_minutes));
-        lock.with_untracked(|l| l.enabled) && minutes > 0 && js_sys::Date::now() - last.get_value() >= f64::from(minutes) * 60_000.0
+        lock.with_untracked(|l| l.enabled)
+            && minutes > 0
+            && js_sys::Date::now() - last.get_value() >= f64::from(minutes) * 60_000.0
     };
     // Coming back after the computer slept counts as time away, so check before starting over.
     let active = move || {
@@ -169,11 +190,16 @@ pub fn LockWatch() -> impl IntoView {
 
 /// Whether a video plays or a book is read aloud, which takes no input.
 fn watching() -> bool {
-    let aloud = document().query_selector("[data-reading-aloud]").ok().flatten().is_some();
-    aloud || document()
-        .query_selector("video")
+    let aloud = document()
+        .query_selector("[data-reading-aloud]")
         .ok()
         .flatten()
-        .and_then(|v| v.dyn_into::<web_sys::HtmlVideoElement>().ok())
-        .is_some_and(|v| !v.paused())
+        .is_some();
+    aloud
+        || document()
+            .query_selector("video")
+            .ok()
+            .flatten()
+            .and_then(|v| v.dyn_into::<web_sys::HtmlVideoElement>().ok())
+            .is_some_and(|v| !v.paused())
 }

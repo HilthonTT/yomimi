@@ -3,12 +3,11 @@ use super::*;
 #[component]
 pub(super) fn AppearanceSection() -> impl IntoView {
     let toast = toasts();
-    let ctx = expect_context::<AppSettings>().0;
     let appearance = setting(|s| s.appearance.clone());
     let pick = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::choose_background().await {
-                Ok(Some(s)) => ctx.set(Some(s)),
+                Ok(Some(s)) => settings_loaded(s),
                 Ok(None) => {}
                 Err(e) => toast.error(e),
             }
@@ -17,7 +16,7 @@ pub(super) fn AppearanceSection() -> impl IntoView {
     let clear = move |_| {
         leptos::task::spawn_local(async move {
             match ipc::clear_background().await {
-                Ok(s) => ctx.set(Some(s)),
+                Ok(s) => settings_loaded(s),
                 Err(e) => toast.error(e),
             }
         });

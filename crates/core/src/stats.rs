@@ -33,7 +33,11 @@ impl LibraryStats {
         let mut score_n = [0u32; 2];
         for (e, d) in entries {
             let i = usize::from(e.media.kind == MediaKind::Manga);
-            let k = if i == 0 { &mut out.anime } else { &mut out.manga };
+            let k = if i == 0 {
+                &mut out.anime
+            } else {
+                &mut out.manga
+            };
             k.titles += 1;
             match k.by_status.iter_mut().find(|(s, _)| *s == e.status) {
                 Some((_, n)) => *n += 1,
@@ -45,7 +49,11 @@ impl LibraryStats {
             };
             k.units += done.max(0.0);
             if i == 0 {
-                let per = d.as_ref().and_then(|d| d.duration).filter(|m| *m > 0).map_or(DEFAULT_EPISODE_MINUTES, |m| m as f64);
+                let per = d
+                    .as_ref()
+                    .and_then(|d| d.duration)
+                    .filter(|m| *m > 0)
+                    .map_or(DEFAULT_EPISODE_MINUTES, |m| m as f64);
                 k.minutes += done.max(0.0) * per;
             }
             if let Some(s) = e.score.filter(|s| *s > 0.0) {
@@ -65,7 +73,8 @@ impl LibraryStats {
             }
         }
         for (i, k) in [&mut out.anime, &mut out.manga].into_iter().enumerate() {
-            k.by_status.sort_by_key(|(s, _)| ListStatus::ALL.iter().position(|a| a == s));
+            k.by_status
+                .sort_by_key(|(s, _)| ListStatus::ALL.iter().position(|a| a == s));
             k.mean_score = (score_n[i] > 0).then(|| score_sum[i] / score_n[i] as f64);
         }
         let top = |m: HashMap<String, u32>, n: usize| {
@@ -85,7 +94,14 @@ mod tests {
     use super::*;
     use crate::{MediaSummary, Title};
 
-    fn entry(id: i64, kind: MediaKind, status: ListStatus, progress: f64, total: Option<i64>, score: Option<f64>) -> LibraryEntry {
+    fn entry(
+        id: i64,
+        kind: MediaKind,
+        status: ListStatus,
+        progress: f64,
+        total: Option<i64>,
+        score: Option<f64>,
+    ) -> LibraryEntry {
         LibraryEntry {
             media: MediaSummary {
                 id,
@@ -97,7 +113,14 @@ mod tests {
                 episodes: total.filter(|_| kind == MediaKind::Anime),
                 chapters: total.filter(|_| kind == MediaKind::Manga),
                 status: None,
-                format: Some(if kind == MediaKind::Anime { "TV" } else { "MANGA" }.into()),
+                format: Some(
+                    if kind == MediaKind::Anime {
+                        "TV"
+                    } else {
+                        "MANGA"
+                    }
+                    .into(),
+                ),
                 score: None,
                 year: None,
             },
@@ -131,9 +154,30 @@ mod tests {
 
     #[test]
     fn counts_units_time_and_genres() {
-        let a = entry(1, MediaKind::Anime, ListStatus::Completed, 10.0, Some(12), Some(8.5));
-        let b = entry(2, MediaKind::Anime, ListStatus::Current, 3.0, None, Some(6.0));
-        let c = entry(3, MediaKind::Anime, ListStatus::Planning, 0.0, Some(12), None);
+        let a = entry(
+            1,
+            MediaKind::Anime,
+            ListStatus::Completed,
+            10.0,
+            Some(12),
+            Some(8.5),
+        );
+        let b = entry(
+            2,
+            MediaKind::Anime,
+            ListStatus::Current,
+            3.0,
+            None,
+            Some(6.0),
+        );
+        let c = entry(
+            3,
+            MediaKind::Anime,
+            ListStatus::Planning,
+            0.0,
+            Some(12),
+            None,
+        );
         let m = entry(4, MediaKind::Manga, ListStatus::Current, 40.0, None, None);
         let rows = vec![
             (a.clone(), Some(details(&a, Some(30), &["Action", "Drama"]))),
@@ -146,9 +190,22 @@ mod tests {
         assert_eq!(s.anime.minutes, 12.0 * 30.0 + 3.0 * 24.0);
         assert_eq!(s.anime.mean_score, Some(7.25));
         assert_eq!((s.anime.scores[8], s.anime.scores[5]), (1, 1));
-        assert_eq!(s.anime.by_status, vec![(ListStatus::Current, 1), (ListStatus::Planning, 1), (ListStatus::Completed, 1)]);
-        assert_eq!((s.manga.units, s.manga.minutes, s.manga.mean_score), (40.0, 0.0, None));
-        assert_eq!(s.genres, vec![("Drama".to_string(), 2), ("Action".to_string(), 1)]);
+        assert_eq!(
+            s.anime.by_status,
+            vec![
+                (ListStatus::Current, 1),
+                (ListStatus::Planning, 1),
+                (ListStatus::Completed, 1)
+            ]
+        );
+        assert_eq!(
+            (s.manga.units, s.manga.minutes, s.manga.mean_score),
+            (40.0, 0.0, None)
+        );
+        assert_eq!(
+            s.genres,
+            vec![("Drama".to_string(), 2), ("Action".to_string(), 1)]
+        );
         assert_eq!(s.formats[0], ("TV".to_string(), 2));
     }
 }

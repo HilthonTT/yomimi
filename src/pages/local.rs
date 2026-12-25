@@ -6,10 +6,20 @@ use crate::app::{AppSettings, LocalVersion, ReaderCtx, ReaderState};
 use crate::components::card::MediaCard;
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs, Toggle};
+use crate::components::ui::{
+    BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, PageHeader, SkeletonGrid, Spinner, Tabs,
+    Toggle,
+};
 use crate::i18n::{t, tf};
 use crate::ipc;
+use crate::pages::settings::{update_settings, update_settings_then};
 use crate::util::fmt_num;
+
+// Scanning goes on after leaving the page.
+thread_local! {
+    static LOOPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static RESCAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 #[component]
 pub fn Local() -> impl IntoView {
@@ -26,13 +36,22 @@ pub fn Local() -> impl IntoView {
     let has_matched_anime = Memo::new(move |prev: Option<&bool>| {
         data.get()
             .and_then(|r| r.ok())
-            .map(|all| all.iter().any(|s| s.kind == MediaKind::Anime && s.media.is_some()))
+            .map(|all| {
+                all.iter()
+                    .any(|s| s.kind == MediaKind::Anime && s.media.is_some())
+            })
             .unwrap_or(prev.copied().unwrap_or(false))
     });
     let dirs = move |k: MediaKind| {
         settings.with(|s| {
             s.as_ref()
-                .map(|s| if k == MediaKind::Anime { s.local.anime_dirs.clone() } else { s.local.manga_dirs.clone() })
+                .map(|s| {
+                    if k == MediaKind::Anime {
+                        s.local.anime_dirs.clone()
+                    } else {
+                        s.local.manga_dirs.clone()
+                    }
+                })
                 .unwrap_or_default()
         })
     };
@@ -50,94 +69,100 @@ pub fn Local() -> impl IntoView {
         }
     });
 
-    let looping = StoredValue::new(false);
-    let rescan = StoredValue::new(false);
     let run_scan = move || {
-        if looping.get_value() {
-            rescan.set_value(true);
+        if LOOPING.get() {
+            RESCAN.set(true);
             toast.info(t("local.rescan_queued"));
             return;
         }
-        if scanning.get_untracked() {
+        // A folder can finish saving after the page is gone.
+        if scanning.try_get_untracked() == Some(true) {
             toast.info(t("local.scan_running"));
             return;
         }
-        looping.set_value(true);
-        scanning.set(true);
+        LOOPING.set(true);
+        scanning.try_set(true);
         leptos::task::spawn_local(async move {
             loop {
-            match ipc::scan_local_library().await {
-                Ok(s) => {
-                    toast.info(tf(
-                        "local.scan_result",
-                        &[&s.files.to_string(), &s.series.to_string(), &s.matched.to_string(), &s.unmatched.to_string()],
-                    ));
-                    if s.not_searched > 0 {
-                        toast.error(tf("local.not_searched", &[&s.not_searched.to_string()]));
+                match ipc::scan_local_library().await {
+                    Ok(s) => {
+                        toast.info(tf(
+                            "local.scan_result",
+                            &[
+                                &s.files.to_string(),
+                                &s.series.to_string(),
+                                &s.matched.to_string(),
+                                &s.unmatched.to_string(),
+                            ],
+                        ));
+                        if s.not_searched > 0 {
+                            toast.error(tf("local.not_searched", &[&s.not_searched.to_string()]));
+                        }
                     }
+                    Err(e) => toast.error(tf("local.scan_failed", &[&e])),
                 }
-                Err(e) => toast.error(tf("local.scan_failed", &[&e])),
+                if !RESCAN.replace(false) {
+                    break;
+                }
             }
-            if !rescan.get_value() {
-                break;
-            }
-            rescan.set_value(false);
-            }
-            looping.set_value(false);
-            scanning.set(false);
+            LOOPING.set(false);
+            // The page can be gone by now.
+            scanning.try_set(false);
         });
     };
 
+    fn dirs_of(s: &mut yomimi_core::Settings, k: MediaKind) -> &mut Vec<String> {
+        if k == MediaKind::Anime {
+            &mut s.local.anime_dirs
+        } else {
+            &mut s.local.manga_dirs
+        }
+    }
+    // Scans if the folder really was added or removed. When saving fails, it wasn't.
+    let change_dir = move |k: MediaKind, dir: String, add: bool| {
+        let changed = dir.clone();
+        update_settings_then(
+            move |s| {
+                let list = dirs_of(s, k);
+                list.retain(|d| *d != dir);
+                if add {
+                    list.push(dir);
+                }
+            },
+            move || {
+                let has = settings.with_untracked(|s| {
+                    s.as_ref()
+                        .is_some_and(|s| dirs_of(&mut s.clone(), k).contains(&changed))
+                });
+                if has == add {
+                    run_scan();
+                }
+            },
+        );
+    };
     let add_dir = move |_| {
         let k = kind.get_untracked();
         leptos::task::spawn_local(async move {
-            let Ok(Some(dir)) = ipc::choose_folder().await else { return };
-            let Some(mut s) = settings.get_untracked() else { return };
-            let list = if k == MediaKind::Anime { &mut s.local.anime_dirs } else { &mut s.local.manga_dirs };
-            if !list.contains(&dir) {
-                list.push(dir);
-            }
-            match ipc::save_settings(&s).await {
-                Ok(saved) => {
-                    settings.set(Some(saved));
-                    run_scan();
-                }
-                Err(e) => toast.error(e),
+            if let Ok(Some(dir)) = ipc::choose_folder().await {
+                change_dir(k, dir, true);
             }
         });
     };
-    let remove_dir = move |dir: String| {
-        let k = kind.get_untracked();
-        leptos::task::spawn_local(async move {
-            let Some(mut s) = settings.get_untracked() else { return };
-            let list = if k == MediaKind::Anime { &mut s.local.anime_dirs } else { &mut s.local.manga_dirs };
-            list.retain(|d| *d != dir);
-            match ipc::save_settings(&s).await {
-                Ok(saved) => {
-                    settings.set(Some(saved));
-                    run_scan();
-                }
-                Err(e) => toast.error(e),
-            }
-        });
-    };
+    let remove_dir = move |dir: String| change_dir(kind.get_untracked(), dir, false);
 
-    let option = move |get: fn(&yomimi_core::LocalLibrary) -> bool, set: fn(&mut yomimi_core::LocalLibrary, bool)| {
-        let value = Signal::derive(move || settings.with(|s| s.as_ref().is_some_and(|s| get(&s.local))));
-        let on_change = Callback::new(move |v: bool| {
-            leptos::task::spawn_local(async move {
-                let Some(mut s) = settings.get_untracked() else { return };
-                set(&mut s.local, v);
-                match ipc::save_settings(&s).await {
-                    Ok(saved) => settings.set(Some(saved)),
-                    Err(e) => toast.error(e),
-                }
-            });
-        });
+    let option = move |get: fn(&yomimi_core::LocalLibrary) -> bool,
+                       set: fn(&mut yomimi_core::LocalLibrary, bool)| {
+        let value =
+            Signal::derive(move || settings.with(|s| s.as_ref().is_some_and(|s| get(&s.local))));
+        let on_change =
+            Callback::new(move |v: bool| update_settings(move |s| set(&mut s.local, v)));
         view! { <Toggle value=value on_change=on_change/> }
     };
 
-    let kinds = vec![(MediaKind::Anime, t("nav.anime").to_string()), (MediaKind::Manga, t("nav.manga").to_string())];
+    let kinds = vec![
+        (MediaKind::Anime, t("nav.anime").to_string()),
+        (MediaKind::Manga, t("nav.manga").to_string()),
+    ];
 
     view! {
         <div class="pb-12">
@@ -333,7 +358,7 @@ fn Unmatched(series: LocalSeries) -> impl IntoView {
         let n = search_seq.get_value();
         leptos::task::spawn_local(async move {
             let found = ipc::search_media(kind, &q, 1).await;
-            if search_seq.get_value() == n {
+            if search_seq.try_get_value() == Some(n) {
                 results.set(Some(found));
             }
         });

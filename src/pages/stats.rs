@@ -12,14 +12,21 @@ use crate::util::fmt_num;
 fn fmt_minutes(minutes: f64) -> String {
     let hours = (minutes / 60.0).round() as i64;
     if hours >= 48 {
-        tf("stats.days_hours", &[&(hours / 24).to_string(), &(hours % 24).to_string()])
+        tf(
+            "stats.days_hours",
+            &[&(hours / 24).to_string(), &(hours % 24).to_string()],
+        )
     } else {
         tf("stats.hours", &[&hours.to_string()])
     }
 }
 
 #[component]
-fn Tile(#[prop(into)] label: String, #[prop(into)] value: String, #[prop(optional, into)] hint: Option<String>) -> impl IntoView {
+fn Tile(
+    #[prop(into)] label: String,
+    #[prop(into)] value: String,
+    #[prop(optional, into)] hint: Option<String>,
+) -> impl IntoView {
     view! {
         <div class="rounded-2xl bg-surface px-5 py-4">
             <p class="text-xs text-muted">{label}</p>
@@ -79,7 +86,11 @@ fn Scores(scores: [u32; 10]) -> impl IntoView {
 
 fn kind_section(kind: MediaKind, k: KindStats) -> impl IntoView {
     let anime = kind == MediaKind::Anime;
-    let statuses: Vec<(String, u32)> = k.by_status.iter().map(|(s, n)| (status_label(*s, kind).to_string(), *n)).collect();
+    let statuses: Vec<(String, u32)> = k
+        .by_status
+        .iter()
+        .map(|(s, n)| (status_label(*s, kind).to_string(), *n))
+        .collect();
     let scored = k.scores.iter().any(|n| *n > 0);
     view! {
         <section class="flex flex-col gap-4">

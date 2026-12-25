@@ -2,8 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
-use yomimi_core::{Chapter, ChapterList, Grouping, LibraryEntry, OutputFormat, ReaderChapter, ReaderPrefs, SourceEntry, SourceLink};
-use yomimi_media::book::bundle_folder;
+use yomimi_core::{
+    Chapter, ChapterList, DownloadedChapter, Grouping, LibraryEntry, OutputFormat, ReaderChapter,
+    ReaderPrefs, SourceEntry, SourceLink,
+};
+use yomimi_media::book::{bundle_dir, bundle_folder};
 use yomimi_media::pages::{PageSource, chapter_key};
 use yomimi_store::DownloadJob;
 
@@ -12,31 +15,50 @@ use crate::error::{Error, Result, err};
 use crate::worker::chapter_title;
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn source_search(state: State<'_, AppState>, source_id: String, query: String) -> Result<Vec<SourceEntry>> {
+pub async fn source_search(
+    state: State<'_, AppState>,
+    source_id: String,
+    query: String,
+) -> Result<Vec<SourceEntry>> {
     let ext = state.online_source(&source_id).await?;
     Ok(ext.search(&query).await?)
 }
 
 /// The chapters a source has. When it can't be asked, the downloaded chapters of `media_id`.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn source_chapters(state: State<'_, AppState>, media_id: Option<i64>, source_id: String, entry_id: String) -> Result<ChapterList> {
+pub async fn source_chapters(
+    state: State<'_, AppState>,
+    media_id: Option<i64>,
+    source_id: String,
+    entry_id: String,
+) -> Result<ChapterList> {
     let source = state.manga_source(&source_id)?;
     let found = match state.check_online().await {
         Ok(()) => source.chapters(&entry_id).await,
         Err(e) => Err(e),
     };
     let problem = match found {
-        Ok(chapters) => return Ok(ChapterList { chapters, problem: None }),
+        Ok(chapters) => {
+            return Ok(ChapterList {
+                chapters,
+                problem: None,
+            });
+        }
         Err(e) => Error::from(e),
     };
-    let Some(m) = media_id else { return Err(problem) };
+    let Some(m) = media_id else {
+        return Err(problem);
+    };
     let mut jobs = state.store.finished_jobs(m).await?;
     jobs.retain(|j| Path::new(&j.download.path).exists());
     let chapters = readable_chapters(&jobs, &source_id, source.is_novel());
     if chapters.is_empty() {
         return Err(problem);
     }
-    Ok(ChapterList { chapters, problem: Some(problem.0) })
+    Ok(ChapterList {
+        chapters,
+        problem: Some(problem.0),
+    })
 }
 
 /// The downloaded chapters the reader can open from disk, in order. `jobs` are newest first.
@@ -49,7 +71,11 @@ fn readable_chapters(jobs: &[DownloadJob], source_id: &str, novel: bool) -> Vec<
             OutputFormat::Pdf => false,
         };
         for i in job.items.iter().filter(|_| readable) {
-            if !out.iter().any(|c| c.number == i.number) {
+            // Chapters without a number all have number 0.
+            if !out
+                .iter()
+                .any(|c| c.number == i.number && (i.number != 0.0 || c.id == i.chapter_id))
+            {
                 out.push(Chapter {
                     id: i.chapter_id.clone(),
                     number: i.number,
@@ -89,33 +115,65 @@ pub async fn open_chapter(
     let key = chapter_key(&source_id, &chapter_id);
     if source_id == "local" {
         if !state.store.is_local_file(&chapter_id).await? {
-            return err("This chapter isn't in your local library any more. Rescan your library and open it again.");
+            return err(
+                "This chapter isn't in your local library any more. Rescan your library and open it again.",
+            );
         }
         let path = std::path::PathBuf::from(&chapter_id);
         if !path.exists() {
-            return err("This chapter's file was moved or deleted. Rescan your library to update it.");
+            return err(
+                "This chapter's file was moved or deleted. Rescan your library to update it.",
+            );
         }
         let (source, pages) = if path.is_dir() {
-            let list = tokio::task::spawn_blocking(move || yomimi_media::cbz::dir_pages(&path)).await??;
+            let list =
+                tokio::task::spawn_blocking(move || yomimi_media::cbz::dir_pages(&path)).await??;
             let n = list.len();
             (PageSource::Dir(Arc::new(list)), n)
         } else {
             let p = path.clone();
-            let n = tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p)).await??;
+            let n =
+                tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p)).await??;
             (PageSource::Cbz(path), n)
         };
         if pages == 0 {
             return err("No images found in this chapter.");
         }
         state.hub.pages.register(&key, source, pages);
-        return Ok(ReaderChapter { key, base: state.hub.base().into(), pages, offline: true });
+        return Ok(ReaderChapter {
+            key,
+            base: state.hub.base().into(),
+            pages,
+            offline: true,
+        });
     }
-    if let Some(m) = media_id
-        && let Some((job, index)) = state.store.downloaded_item(m, chapter).await?
-        && let Some((source, pages)) = offline_pages(&job, index).await?
-    {
-        state.hub.pages.register(&key, source, pages);
-        return Ok(ReaderChapter { key, base: state.hub.base().into(), pages, offline: true });
+    let downloads = match media_id {
+        Some(m) => {
+            state
+                .store
+                .downloaded_items(m, chapter, &source_id, &chapter_id)
+                .await?
+        }
+        None => vec![],
+    };
+    for (job, index) in downloads {
+        match offline_pages(&job, index).await {
+            Ok(Some((source, pages))) => {
+                state.hub.pages.register(&key, source, pages);
+                return Ok(ReaderChapter {
+                    key,
+                    base: state.hub.base().into(),
+                    pages,
+                    offline: true,
+                });
+            }
+            Ok(None) => {}
+            Err(e) => tracing::warn!(
+                "couldn't read the downloaded chapter {}: {}",
+                job.download.path,
+                e.0
+            ),
+        }
     }
     if state.settings().await.offline_mode {
         return err("This chapter isn't downloaded and offline mode is on.");
@@ -126,8 +184,16 @@ pub async fn open_chapter(
         return err("The source returned no pages for this chapter.");
     }
     let n = pages.len();
-    state.hub.pages.register(&key, PageSource::Remote(Arc::new(pages)), n);
-    Ok(ReaderChapter { key, base: state.hub.base().into(), pages: n, offline: false })
+    state
+        .hub
+        .pages
+        .register(&key, PageSource::Remote(Arc::new(pages)), n);
+    Ok(ReaderChapter {
+        key,
+        base: state.hub.base().into(),
+        pages: n,
+        offline: false,
+    })
 }
 
 /// Saves the page; reaching the last page marks the chapter read.
@@ -162,7 +228,10 @@ pub async fn reader_progress(
             Some(_) => state.store.set_position(media_id, chapter, page).await?,
             None => {
                 let media = super::anime::summary(&state, media_id).await?;
-                state.store.set_progress(&media, progress, Some((chapter, page))).await?;
+                state
+                    .store
+                    .set_progress(&media, progress, Some((chapter, page)))
+                    .await?;
                 let _ = app.emit("library-changed", ());
             }
         }
@@ -171,7 +240,10 @@ pub async fn reader_progress(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn reader_prefs(state: State<'_, AppState>, media_id: Option<i64>) -> Result<ReaderPrefs> {
+pub async fn reader_prefs(
+    state: State<'_, AppState>,
+    media_id: Option<i64>,
+) -> Result<ReaderPrefs> {
     let saved = match media_id {
         Some(m) => state.store.reader_prefs(m).await?,
         None => None,
@@ -180,13 +252,20 @@ pub async fn reader_prefs(state: State<'_, AppState>, media_id: Option<i64>) -> 
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn set_reader_prefs(state: State<'_, AppState>, media_id: Option<i64>, prefs: ReaderPrefs) -> Result<()> {
+pub async fn set_reader_prefs(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    media_id: Option<i64>,
+    prefs: ReaderPrefs,
+) -> Result<()> {
     match media_id {
         Some(m) => state.store.set_reader_prefs(m, &prefs).await?,
         None => {
             let mut s = state.settings.write().await;
             s.default_reader = prefs;
             state.store.save_settings(&s).await?;
+            drop(s);
+            let _ = app.emit("settings-changed", ());
         }
     }
     Ok(())
@@ -195,22 +274,35 @@ pub async fn set_reader_prefs(state: State<'_, AppState>, media_id: Option<i64>,
 async fn offline_pages(job: &DownloadJob, index: usize) -> Result<Option<(PageSource, usize)>> {
     let path = PathBuf::from(&job.download.path);
     let multi = job.items.len() > 1;
-    let folder = bundle_folder(index, &chapter_title(&job.items[index]));
+    let title = chapter_title(&job.items[index]);
+    let folder = bundle_folder(index, &title);
     let found = match job.download.format {
         OutputFormat::Cbz if path.is_file() => {
             let p = path.clone();
             if multi {
                 let f = folder.clone();
-                let n = tokio::task::spawn_blocking(move || yomimi_media::cbz::folder_page_count(&p, &f)).await??;
+                let n = tokio::task::spawn_blocking(move || {
+                    yomimi_media::cbz::folder_page_count(&p, &f)
+                })
+                .await??;
                 Some((PageSource::CbzFolder(path, folder), n))
             } else {
-                let n = tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p)).await??;
+                let n = tokio::task::spawn_blocking(move || yomimi_media::cbz::page_count(&p))
+                    .await??;
                 Some((PageSource::Cbz(path), n))
             }
         }
         OutputFormat::Raw if path.is_dir() => {
-            let dir = if multi { path.join(folder) } else { path };
-            let list = tokio::task::spawn_blocking(move || yomimi_media::cbz::dir_pages(&dir)).await?.unwrap_or_default();
+            // Folders made before names were limited in bytes can have the longer name.
+            let dir = match multi {
+                true => Some(path.join(bundle_dir(index, &title)))
+                    .filter(|d| d.is_dir())
+                    .unwrap_or_else(|| path.join(folder)),
+                false => path,
+            };
+            let list = tokio::task::spawn_blocking(move || yomimi_media::cbz::dir_pages(&dir))
+                .await?
+                .unwrap_or_default();
             let n = list.len();
             Some((PageSource::Dir(Arc::new(list)), n))
         }
@@ -229,18 +321,31 @@ pub async fn download_chapters(
     let media = super::anime::summary(&state, media_id).await?;
     let mut options = state.settings().await.downloads;
     // Novels can have hundreds of short chapters, so they go in one book.
-    if options.grouping == Grouping::Chapter && state.manga_source(&source_id).is_ok_and(|s| s.is_novel()) {
+    if options.grouping == Grouping::Chapter
+        && state.manga_source(&source_id).is_ok_and(|s| s.is_novel())
+    {
         options.grouping = Grouping::Bundle;
     }
     // The library tracks downloads by chapter number, so one version of each chapter is enough.
     let chapters = yomimi_core::dedupe_chapters(&chapters, None);
-    let n = super::downloader::queue_chapters(&state, Some(media_id), &source_id, &media.title.display(), &chapters, options).await?;
+    let n = super::downloader::queue_chapters(
+        &state,
+        Some(media_id),
+        &source_id,
+        &media.title.display(),
+        &chapters,
+        options,
+    )
+    .await?;
     Ok(n)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn downloaded_chapters(state: State<'_, AppState>, media_id: i64) -> Result<Vec<f64>> {
-    Ok(state.store.downloaded_numbers(media_id).await?)
+pub async fn downloaded_chapters(
+    state: State<'_, AppState>,
+    media_id: i64,
+) -> Result<Vec<DownloadedChapter>> {
+    Ok(state.store.downloaded_chapters(media_id).await?)
 }
 
 #[cfg(test)]
@@ -252,9 +357,21 @@ mod tests {
     #[tokio::test]
     async fn lists_only_downloads_the_reader_can_open() {
         let store = Store::in_memory().await.unwrap();
-        let item = |id: &str, number| JobItem { chapter_id: id.into(), number, title: None, group: None, volume: None, language: None };
+        let item = |id: &str, number| JobItem {
+            chapter_id: id.into(),
+            number,
+            title: None,
+            group: None,
+            volume: None,
+            language: None,
+        };
         let jobs = [
-            ("a", "old", OutputFormat::Cbz, vec![item("o2", 2.0), item("o1", 1.0)]),
+            (
+                "a",
+                "old",
+                OutputFormat::Cbz,
+                vec![item("o2", 2.0), item("o1", 1.0)],
+            ),
             ("b", "site", OutputFormat::Raw, vec![item("s2", 2.0)]),
             ("c", "site", OutputFormat::Pdf, vec![item("s3", 3.0)]),
             ("d", "site", OutputFormat::Epub, vec![item("s4", 4.0)]),
@@ -262,7 +379,10 @@ mod tests {
             ("f", "site", OutputFormat::Cbz, vec![item("s6", 6.0)]),
         ];
         for (id, source_id, format, items) in &jobs {
-            let options = DownloadSettings { format: *format, ..Default::default() };
+            let options = DownloadSettings {
+                format: *format,
+                ..Default::default()
+            };
             store
                 .queue_job(&NewJob {
                     id,
@@ -284,8 +404,21 @@ mod tests {
             }
         }
         let jobs = store.finished_jobs(1).await.unwrap();
-        let ids = |novel| readable_chapters(&jobs, "site", novel).into_iter().map(|c| c.id).collect::<Vec<_>>();
-        assert_eq!(ids(false), ["o1", "s2"], "the newest of each, from any source, without unfinished ones");
-        assert_eq!(ids(true), ["s4"], "the novel reader only opens this source's own");
+        let ids = |novel| {
+            readable_chapters(&jobs, "site", novel)
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(false),
+            ["o1", "s2"],
+            "the newest of each, from any source, without unfinished ones"
+        );
+        assert_eq!(
+            ids(true),
+            ["s4"],
+            "the novel reader only opens this source's own"
+        );
     }
 }

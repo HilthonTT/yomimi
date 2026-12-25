@@ -42,21 +42,35 @@ pub async fn clear(state: &AppState) {
 
 pub async fn client_id(state: &AppState) -> anyhow::Result<String> {
     let id = state.settings().await.simkl_client_id.trim().to_string();
-    anyhow::ensure!(!id.is_empty(), "Set your Simkl client ID in Settings → Account first.");
+    anyhow::ensure!(
+        !id.is_empty(),
+        "Set your Simkl client ID in Settings → Account first."
+    );
     Ok(id)
 }
 
 async fn fresh(state: &AppState, client: &str) -> anyhow::Result<Option<Session>> {
-    let Some(mut s) = session(state).await else { return Ok(None) };
+    let Some(mut s) = session(state).await else {
+        return Ok(None);
+    };
     if s.tokens.expiring(yomimi_simkl::now()) {
-        s.tokens = state.simkl.refresh(client, &s.tokens.refresh).await.context("Couldn't renew your Simkl login")?;
+        s.tokens = state
+            .simkl
+            .refresh(client, &s.tokens.refresh)
+            .await
+            .context("Couldn't renew your Simkl login")?;
         save(state, &s).await?;
     }
     Ok(Some(s))
 }
 
 pub fn pending_login(state: &AppState) -> Option<SimklLogin> {
-    state.simkl_login.lock().unwrap().as_ref().map(|p| p.shown.clone())
+    state
+        .simkl_login
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|p| p.shown.clone())
 }
 
 pub fn cancel_login(state: &AppState) {
@@ -64,7 +78,12 @@ pub fn cancel_login(state: &AppState) {
 }
 
 fn still_waiting(state: &AppState, id: u64) -> bool {
-    state.simkl_login.lock().unwrap().as_ref().is_some_and(|p| p.id == id)
+    state
+        .simkl_login
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|p| p.id == id)
 }
 
 /// Asks Simkl for a code and waits in the background for the person to approve it.
@@ -75,11 +94,17 @@ pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
     let code = state.simkl.device_code(&client).await?;
     let shown = SimklLogin {
         user_code: code.user_code.clone(),
-        url: code.verification_uri_complete.clone().unwrap_or_else(|| code.verification_uri.clone()),
+        url: code
+            .verification_uri_complete
+            .clone()
+            .unwrap_or_else(|| code.verification_uri.clone()),
     };
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    *state.simkl_login.lock().unwrap() = Some(PendingLogin { id, shown: shown.clone() });
+    *state.simkl_login.lock().unwrap() = Some(PendingLogin {
+        id,
+        shown: shown.clone(),
+    });
 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -92,7 +117,9 @@ pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
                 return;
             }
             if Instant::now() >= deadline {
-                break Err(anyhow::anyhow!("The Simkl code expired before it was approved. Start the login again."));
+                break Err(anyhow::anyhow!(
+                    "The Simkl code expired before it was approved. Start the login again."
+                ));
             }
             if state.check_online().await.is_err() {
                 continue;
@@ -114,7 +141,10 @@ pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
             }
             Err(e) => {
                 tracing::warn!("Simkl login failed: {e:#}");
-                let _ = app.emit("toast", format!("Simkl login failed: {}", crate::error::describe(&e)));
+                let _ = app.emit(
+                    "toast",
+                    format!("Simkl login failed: {}", crate::error::describe(&e)),
+                );
             }
         }
         let _ = app.emit("auth-changed", ());
@@ -124,8 +154,18 @@ pub async fn start_login(app: &AppHandle) -> anyhow::Result<SimklLogin> {
 
 async fn finish_login(state: &AppState, client: &str, tokens: Tokens) -> anyhow::Result<SimklUser> {
     let user = state.simkl.me(client, &tokens.access).await?;
-    state.store.account_connected(ListService::Simkl, &user.name).await?;
-    save(state, &Session { tokens, user: user.clone() }).await?;
+    state
+        .store
+        .account_connected(ListService::Simkl, &user.name)
+        .await?;
+    save(
+        state,
+        &Session {
+            tokens,
+            user: user.clone(),
+        },
+    )
+    .await?;
     Ok(user)
 }
 
@@ -144,7 +184,9 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
         return Ok(None);
     }
     let client = client_id(state).await?;
-    let Some(s) = fresh(state, &client).await? else { return Ok(None) };
+    let Some(s) = fresh(state, &client).await? else {
+        return Ok(None);
+    };
     let pending = state.store.simkl_pending().await?;
     if pending.is_empty() {
         return Ok(Some(0));
@@ -155,21 +197,28 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
     let changes: Vec<Change> = pending
         .iter()
         .map(|e| {
-            let (sent_progress, sent_score) = sent.get(&e.media.id).copied().unwrap_or((0, None));
+            let sent = sent.get(&e.media.id).copied().unwrap_or_default();
             Change {
                 anilist_id: e.media.id,
                 mal_id: mal.get(&e.media.id).copied().flatten(),
                 status: e.status,
                 progress: e.progress.max(0.0).floor() as i64,
                 score: e.score,
-                sent_progress,
-                sent_score,
+                sent_progress: sent.progress,
+                sent_watched: sent.watched,
+                sent_score: sent.score,
             }
         })
         .collect();
-    let missing = state.simkl.push(&client, &s.tokens.access, &changes).await?;
+    let missing = state
+        .simkl
+        .push(&client, &s.tokens.access, &changes)
+        .await?;
     if missing > 0 {
-        tracing::info!("Simkl didn't recognise {missing} of {} titles", changes.len());
+        tracing::info!(
+            "Simkl didn't recognise {missing} of {} titles",
+            changes.len()
+        );
     }
     for e in &pending {
         state.store.simkl_mark_pushed(e).await?;

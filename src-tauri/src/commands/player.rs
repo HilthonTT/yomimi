@@ -25,7 +25,11 @@ pub async fn close(state: &AppState, id: &str, position: f64) {
 pub async fn watched(state: &AppState, input: &yomimi_media::Input) {
     if let yomimi_media::Input::Torrent { id, file } = *input
         && !state.settings().await.keep_torrents_after_watch
-        && let Err(e) = state.hub.torrents.finish(id, file, state.torrent_in_use(id)).await
+        && let Err(e) = state
+            .hub
+            .torrents
+            .finish(id, file, state.torrent_in_use(id))
+            .await
     {
         tracing::warn!("couldn't delete a watched episode: {e:#}");
     }
@@ -33,21 +37,42 @@ pub async fn watched(state: &AppState, input: &yomimi_media::Input) {
 
 /// Saves where the user is. Past 85% the episode counts as watched.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn save_position(app: AppHandle, media_id: i64, episode: f64, position: f64, duration: f64) -> Result<Option<LibraryEntry>> {
+pub async fn save_position(
+    app: AppHandle,
+    media_id: i64,
+    episode: f64,
+    position: f64,
+    duration: f64,
+) -> Result<Option<LibraryEntry>> {
     Ok(record_position(&app, media_id, episode, position, duration).await?)
 }
 
-pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, position: f64, duration: f64) -> anyhow::Result<Option<LibraryEntry>> {
+pub async fn record_position(
+    app: &AppHandle,
+    media_id: i64,
+    episode: f64,
+    position: f64,
+    duration: f64,
+) -> anyhow::Result<Option<LibraryEntry>> {
     let state = app.state::<AppState>();
     if state.incognito().await {
         return state.store.entry(media_id).await;
     }
-    super::history::record(&state, media_id, episode, Some(position), (duration > 0.0).then_some(duration)).await;
+    super::history::record(
+        &state,
+        media_id,
+        episode,
+        Some(position),
+        (duration > 0.0).then_some(duration),
+    )
+    .await;
     let entry = state.store.entry(media_id).await?;
     let progress = entry.as_ref().map(|e| e.progress).unwrap_or(0.0);
     if yomimi_core::is_watched(position, duration) {
         if episode > progress {
-            let media = super::anime::summary(&state, media_id).await.map_err(|e| anyhow::anyhow!(e.0))?;
+            let media = super::anime::summary(&state, media_id)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.0))?;
             let e = state.store.set_progress(&media, episode, None).await?;
             let _ = app.emit("library-changed", ());
             return Ok(Some(e));
@@ -56,10 +81,18 @@ pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, posit
     }
     if (progress + 1.0 - episode).abs() < f64::EPSILON {
         if entry.is_some() {
-            state.store.set_position(media_id, episode, position).await?;
+            state
+                .store
+                .set_position(media_id, episode, position)
+                .await?;
         } else {
-            let media = super::anime::summary(&state, media_id).await.map_err(|e| anyhow::anyhow!(e.0))?;
-            state.store.set_progress(&media, progress, Some((episode, position))).await?;
+            let media = super::anime::summary(&state, media_id)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.0))?;
+            state
+                .store
+                .set_progress(&media, progress, Some((episode, position)))
+                .await?;
             let _ = app.emit("library-changed", ());
         }
     }
@@ -67,13 +100,21 @@ pub async fn record_position(app: &AppHandle, media_id: i64, episode: f64, posit
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn load_subtitle_file(app: AppHandle, state: State<'_, AppState>, session: String) -> Result<Option<SubtitleTrack>> {
-    let Some(path) = super::pick_file(&app, "Subtitles", &["ass", "ssa", "srt", "vtt"]).await else {
+pub async fn load_subtitle_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session: String,
+) -> Result<Option<SubtitleTrack>> {
+    let Some(path) = super::pick_file(&app, "Subtitles", &["ass", "ssa", "srt", "vtt"]).await
+    else {
         return Ok(None);
     };
     let bytes = tokio::fs::read(&path).await?;
     let text = super::jimaku::decode(&bytes);
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     Ok(Some(state.hub.add_external_subs(&session, &name, &text)?))
 }
 
@@ -85,26 +126,53 @@ pub async fn set_fullscreen(window: WebviewWindow, fullscreen: bool) -> Result<(
 
 #[tauri::command]
 pub async fn is_fullscreen(app: AppHandle) -> Result<bool> {
-    Ok(app.get_webview_window("main").map(|w| w.is_fullscreen().unwrap_or(false)).unwrap_or(false))
+    Ok(app
+        .get_webview_window("main")
+        .map(|w| w.is_fullscreen().unwrap_or(false))
+        .unwrap_or(false))
 }
 
 #[tauri::command]
 pub async fn media_server(state: State<'_, AppState>) -> Result<MediaServer> {
-    Ok(MediaServer { base: state.hub.base().to_string() })
+    Ok(MediaServer {
+        base: state.hub.base().to_string(),
+    })
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn presence_watching(state: State<'_, AppState>, media_id: i64, episode: f64, position: f64, duration: f64, paused: bool) -> Result<()> {
+pub async fn presence_watching(
+    state: State<'_, AppState>,
+    media_id: i64,
+    episode: f64,
+    position: f64,
+    duration: f64,
+    paused: bool,
+) -> Result<()> {
     if let Some(m) = state.store.cached_media(media_id).await? {
-        state.presence.watching(&state.settings().await, &m, episode, position, duration, paused);
+        state.presence.watching(
+            &state.settings().await,
+            &m,
+            episode,
+            position,
+            duration,
+            paused,
+        );
     }
     Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn presence_reading(state: State<'_, AppState>, media_id: i64, chapter: f64, page: usize, pages: usize) -> Result<()> {
+pub async fn presence_reading(
+    state: State<'_, AppState>,
+    media_id: i64,
+    chapter: f64,
+    page: usize,
+    pages: usize,
+) -> Result<()> {
     if let Some(m) = state.store.cached_media(media_id).await? {
-        state.presence.reading(&state.settings().await, &m, chapter, page, pages);
+        state
+            .presence
+            .reading(&state.settings().await, &m, chapter, page, pages);
     }
     Ok(())
 }
@@ -132,14 +200,26 @@ pub async fn choose_program(app: AppHandle) -> Result<Option<String>> {
     dialog.pick_file(move |p| {
         let _ = tx.send(p.and_then(|p| p.into_path().ok()));
     });
-    Ok(rx.await.ok().flatten().map(|p| p.to_string_lossy().into_owned()))
+    Ok(rx
+        .await
+        .ok()
+        .flatten()
+        .map(|p| p.to_string_lossy().into_owned()))
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn save_screenshot(state: State<'_, AppState>, name: String, data: String) -> Result<String> {
+pub async fn save_screenshot(
+    state: State<'_, AppState>,
+    name: String,
+    data: String,
+) -> Result<String> {
     use base64::Engine;
-    let Some(encoded) = data.strip_prefix("data:image/png;base64,") else { return crate::error::err("That isn't a PNG image.") };
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) else { return crate::error::err("The screenshot couldn't be read.") };
+    let Some(encoded) = data.strip_prefix("data:image/png;base64,") else {
+        return crate::error::err("That isn't a PNG image.");
+    };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) else {
+        return crate::error::err("The screenshot couldn't be read.");
+    };
     let dir = state.paths.downloads.join("Screenshots");
     tokio::fs::create_dir_all(&dir).await?;
     let path = dir.join(format!("{}.png", yomimi_core::safe_name(&name)));

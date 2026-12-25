@@ -29,7 +29,10 @@ impl Toasts {
             }
         });
         let ms = if kind == Kind::Error { 6000 } else { 3500 };
-        set_timeout(move || list.update(|v| v.retain(|t| t.0 != id)), Duration::from_millis(ms));
+        set_timeout(
+            move || list.update(|v| v.retain(|t| t.0 != id)),
+            Duration::from_millis(ms),
+        );
     }
 
     pub fn info(&self, msg: impl Into<String>) {

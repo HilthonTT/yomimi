@@ -1,42 +1,44 @@
 use leptos::prelude::*;
 use yomimi_core::{
-    ACCENTS, ExtensionInfo, Grouping, MAX_CHAPTER_CONCURRENCY, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
-    MalState, ReaderFit, ReaderMode, ReadingDirection, RepoExtension, Settings, ShortcutGroup, SiteKind, TorrentSite, bindable,
-    key_label, normalize_key,
+    ACCENTS, ExtensionInfo, Grouping, MAX_CHAPTER_CONCURRENCY, MAX_PAGE_CONCURRENCY, MAX_RETRIES,
+    MalState, MediaKind, OutputFormat, ReaderFit, ReaderMode, ReadingDirection, RepoExtension,
+    Settings, ShortcutGroup, SiteKind, TorrentSite, bindable, key_label, normalize_key,
 };
 
 use crate::app::{AppSettings, Auth, refresh_auth};
 use crate::components::icons::Icon;
-use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle};
+use crate::components::toasts::{Toasts, toasts};
+use crate::components::ui::{
+    BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, INPUT, PageHeader, SELECT, Spinner, Toggle,
+};
 use crate::i18n::{LANGUAGES, t, tf};
 use crate::ipc;
 use crate::util::{ago, fmt_bytes};
 
-mod accounts;
-mod mangaupdates;
-mod shikimori;
-mod playback;
-mod remote;
-mod reader;
-mod downloads;
-mod appearance;
-mod extensions;
-mod moving;
-mod data;
-mod shortcuts;
 mod about;
+mod accounts;
+mod appearance;
+mod data;
+mod downloads;
+mod extensions;
+mod mangaupdates;
+mod moving;
+mod playback;
+mod reader;
+mod remote;
+mod shikimori;
+mod shortcuts;
 
-use accounts::AccountSection;
-use playback::PlaybackSection;
-use remote::RemoteSection;
-use reader::ReaderSection;
-use downloads::DownloadsSection;
-use appearance::AppearanceSection;
-use extensions::ExtensionsSection;
-use data::DataSection;
-use shortcuts::ShortcutsSection;
 use about::AboutSection;
+use accounts::AccountSection;
+use appearance::AppearanceSection;
+use data::DataSection;
+use downloads::DownloadsSection;
+use extensions::ExtensionsSection;
+use playback::PlaybackSection;
+use reader::ReaderSection;
+use remote::RemoteSection;
+use shortcuts::ShortcutsSection;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -58,15 +60,60 @@ pub(crate) fn update_settings(f: impl FnOnce(&mut Settings) + 'static) {
 }
 
 thread_local! {
+    static HANDLES: std::cell::Cell<Option<(RwSignal<Option<Settings>>, Toasts)>> = const { std::cell::Cell::new(None) };
+    /// The settings as the backend last had them, to save only what changed since.
+    static BASE: std::cell::RefCell<Option<Settings>> = const { std::cell::RefCell::new(None) };
+    /// They changed somewhere else while saving.
+    static STALE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SAVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DIRTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static AFTER_SAVE: std::cell::RefCell<Vec<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-pub(crate) fn update_settings_then(f: impl FnOnce(&mut Settings) + 'static, done: impl FnOnce() + 'static) {
-    let ctx = expect_context::<AppSettings>().0;
-    let toast = toasts();
-    let Some(mut s) = ctx.get_untracked() else { return };
+/// Call once, before anything reads or changes the settings.
+pub(crate) fn keep_settings(ctx: AppSettings, toast: Toasts) {
+    HANDLES.set(Some((ctx.0, toast)));
+}
+
+/// Shows settings that came from the backend.
+pub(crate) fn settings_loaded(s: Settings) {
+    let Some((ctx, _)) = HANDLES.get() else {
+        return;
+    };
+    if SAVING.get() {
+        STALE.set(true);
+        return;
+    }
+    BASE.set(Some(s.clone()));
+    if ctx.with_untracked(|now| now.as_ref() != Some(&s)) {
+        ctx.set(Some(s));
+    }
+}
+
+/// Loads the settings again after something else changed them.
+pub(crate) fn reload_settings() {
+    if SAVING.get() {
+        STALE.set(true);
+        return;
+    }
+    leptos::task::spawn_local(async move {
+        if let Ok(s) = ipc::get_settings().await {
+            settings_loaded(s);
+        }
+    });
+}
+
+/// `done` runs once it's saved, or when saving failed.
+pub(crate) fn update_settings_then(
+    f: impl FnOnce(&mut Settings) + 'static,
+    done: impl FnOnce() + 'static,
+) {
+    let Some((ctx, toast)) = HANDLES.get() else {
+        return;
+    };
+    let Some(mut s) = ctx.get_untracked() else {
+        return;
+    };
     f(&mut s);
     ctx.set(Some(s));
     DIRTY.set(true);
@@ -77,20 +124,29 @@ pub(crate) fn update_settings_then(f: impl FnOnce(&mut Settings) + 'static, done
     leptos::task::spawn_local(async move {
         while DIRTY.replace(false) {
             let Some(s) = ctx.get_untracked() else { break };
-            match ipc::save_settings(&s).await {
-                Ok(saved) if !DIRTY.get() => ctx.set(Some(saved)),
-                Ok(_) => {}
+            let base = BASE.with_borrow(Clone::clone);
+            match ipc::save_settings(&s, base.as_ref()).await {
+                Ok(saved) if !DIRTY.get() => {
+                    BASE.set(Some(saved.clone()));
+                    ctx.set(Some(saved));
+                }
+                // Changed again meanwhile: the next save sends what's different from this one.
+                Ok(_) => BASE.set(Some(s)),
                 Err(e) => {
                     toast.error(tf("settings.save_failed", &[&e]));
                     if !DIRTY.get()
                         && let Ok(stored) = ipc::get_settings().await
                     {
+                        BASE.set(Some(stored.clone()));
                         ctx.set(Some(stored));
                     }
                 }
             }
         }
         SAVING.set(false);
+        if STALE.replace(false) {
+            reload_settings();
+        }
         for done in AFTER_SAVE.with_borrow_mut(std::mem::take) {
             done();
         }
@@ -164,7 +220,11 @@ pub fn SettingsPage() -> impl IntoView {
 }
 
 #[component]
-fn Card(#[prop(into)] title: String, #[prop(optional, into)] hint: Option<String>, children: Children) -> impl IntoView {
+fn Card(
+    #[prop(into)] title: String,
+    #[prop(optional, into)] hint: Option<String>,
+    children: Children,
+) -> impl IntoView {
     view! {
         <section class="mb-5 rounded-2xl bg-surface p-5 ring-1 ring-border">
             <h2 class="text-[15px] font-semibold">{title}</h2>
@@ -175,7 +235,11 @@ fn Card(#[prop(into)] title: String, #[prop(optional, into)] hint: Option<String
 }
 
 #[component]
-fn Row(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<String>, children: Children) -> impl IntoView {
+fn Row(
+    #[prop(into)] label: String,
+    #[prop(optional, into)] hint: Option<String>,
+    children: Children,
+) -> impl IntoView {
     view! {
         <div class="flex items-center justify-between gap-6">
             <div class="min-w-0">
@@ -188,14 +252,18 @@ fn Row(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<String>
 }
 
 #[component]
-fn SwitchRow(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<String>, value: Signal<bool>, set: fn(&mut Settings, bool)) -> impl IntoView {
+fn SwitchRow(
+    #[prop(into)] label: String,
+    #[prop(optional, into)] hint: Option<String>,
+    value: Signal<bool>,
+    set: fn(&mut Settings, bool),
+) -> impl IntoView {
     view! {
         <Row label=label.clone() hint=hint.unwrap_or_default()>
             <Toggle value=value label=label on_change=Callback::new(move |v| update_settings(move |s| set(s, v)))/>
         </Row>
     }
 }
-
 
 pub(crate) fn reject_input(e: &leptos::ev::Event, keep: String, why: &str) {
     toasts().error(why.to_string());

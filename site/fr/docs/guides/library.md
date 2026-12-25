@@ -37,6 +37,8 @@ La progression avance aussi toute seule :
 
 La progression ne fait qu'avancer de cette façon. Relire un chapitre plus ancien ne la fait pas baisser. Pour revenir en arrière, utilisez **−**, ou sélectionnez des chapitres et choisissez **Marquer comme non lu** (voir [Sélectionner des chapitres](./reading#selecting-chapters)).
 
+Quand vous passez un titre terminé en **En revisionnage** ou **En relecture**, sa progression revient à 0, pour compter ce nouveau passage depuis le début. Une fois fini, il redevient **Terminé**.
+
 ## Notes {#notes}
 
 Cliquez sur **Ajouter une note** sur la page de détails d'un titre pour écrire quelque chose à son sujet, par exemple où vous en étiez ou qui vous l'a conseillé. La note s'enregistre au fil de la saisie. Pour la supprimer, effacez son texte.

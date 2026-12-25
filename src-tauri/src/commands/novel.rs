@@ -39,11 +39,23 @@ pub async fn open_book(state: State<'_, AppState>, path: String) -> Result<BookI
         return err("The file was moved or deleted. Rescan your library.");
     }
     let f = file.clone();
-    let (index, fixed_layout) = tokio::task::spawn_blocking(move || Ok::<_, anyhow::Error>((novel::open_book(&f)?, novel::is_fixed_layout(&f)))).await??;
+    let (index, fixed_layout) = tokio::task::spawn_blocking(move || {
+        Ok::<_, anyhow::Error>((novel::open_book(&f)?, novel::is_fixed_layout(&f)))
+    })
+    .await??;
     let key = key_for(&path);
-    state.hub.books.write().unwrap().insert(key.clone(), file.clone());
+    state
+        .hub
+        .books
+        .write()
+        .unwrap()
+        .insert(key.clone(), file.clone());
     let index = Arc::new(index);
-    state.novels.lock().unwrap().insert(key.clone(), (file, index.clone()));
+    state
+        .novels
+        .lock()
+        .unwrap()
+        .insert(key.clone(), (file, index.clone()));
     let position = state
         .store
         .get_value(&position_key(&path))
@@ -52,12 +64,24 @@ pub async fn open_book(state: State<'_, AppState>, path: String) -> Result<BookI
         .filter(|p| p.chapter < index.spine.len());
     let base = state.hub.base();
     Ok(BookInfo {
-        cover: index.cover.as_ref().map(|c| format!("{base}/book/{key}/{c}")),
+        cover: index
+            .cover
+            .as_ref()
+            .map(|c| format!("{base}/book/{key}/{c}")),
         key,
         title: index.title.clone(),
         author: index.author.clone(),
         language: index.language.clone(),
-        toc: index.toc.iter().map(|t| BookTocEntry { title: t.title.clone(), chapter: t.chapter, depth: t.depth, anchor: t.anchor.clone() }).collect(),
+        toc: index
+            .toc
+            .iter()
+            .map(|t| BookTocEntry {
+                title: t.title.clone(),
+                chapter: t.chapter,
+                depth: t.depth,
+                anchor: t.anchor.clone(),
+            })
+            .collect(),
         chapters: index.spine.len(),
         fixed_layout,
         position,
@@ -68,11 +92,18 @@ pub async fn open_book(state: State<'_, AppState>, path: String) -> Result<BookI
 pub async fn book_chapter(state: State<'_, AppState>, key: String, index: usize) -> Result<String> {
     let (path, book) = book(&state, &key).await?;
     let resources = format!("{}/book/{key}/", state.hub.base());
-    Ok(tokio::task::spawn_blocking(move || novel::chapter_html(&path, &book, index, &resources)).await??)
+    Ok(
+        tokio::task::spawn_blocking(move || novel::chapter_html(&path, &book, index, &resources))
+            .await??,
+    )
 }
 
 /// A chapter from the EPUB it was downloaded in, if that's still there.
-async fn downloaded_text(state: &AppState, job: DownloadJob, index: usize) -> anyhow::Result<Option<String>> {
+async fn downloaded_text(
+    state: &AppState,
+    job: DownloadJob,
+    index: usize,
+) -> anyhow::Result<Option<String>> {
     let path = PathBuf::from(&job.download.path);
     if job.download.format != OutputFormat::Epub || !path.is_file() {
         return Ok(None);
@@ -104,11 +135,20 @@ pub async fn chapter_text(
     chapter_id: String,
     chapter: f64,
 ) -> Result<String> {
-    if let Some(m) = media_id
-        && let Some((job, index)) = state.store.downloaded_item(m, chapter).await?
-        && job.source_id == source_id
-        && job.items[index].chapter_id == chapter_id
-    {
+    let downloads = match media_id {
+        Some(m) => {
+            state
+                .store
+                .downloaded_items(m, chapter, &source_id, &chapter_id)
+                .await?
+        }
+        None => vec![],
+    };
+    for (job, index) in downloads {
+        // Translations differ between sources, so only this one's text will do.
+        if job.source_id != source_id || job.items[index].chapter_id != chapter_id {
+            continue;
+        }
         match downloaded_text(&state, job, index).await {
             Ok(Some(html)) => return Ok(html),
             Ok(None) => {}
@@ -121,23 +161,53 @@ pub async fn chapter_text(
     let source = state.manga_source(&source_id)?;
     let text = source.text(&chapter_id).await?;
     let mark = "yomimi-image:";
-    let (html, images) = tokio::task::spawn_blocking(move || novel::sanitize_web(&text.html, text.url.as_deref(), mark)).await?;
+    let (html, images) = tokio::task::spawn_blocking(move || {
+        novel::sanitize_web(&text.html, text.url.as_deref(), mark)
+    })
+    .await?;
     // The addresses are part of the key, so images changed on the site aren't served from the cache.
     let key = chapter_key(&source_id, &format!("{chapter_id}\n{}", images.join("\n")));
     let count = images.len();
-    let pages = source.text_images(images).await.into_iter().map(|p| p.unwrap_or_else(|| PageUrl { url: String::new(), headers: Default::default() })).collect();
+    let pages = source
+        .text_images(images)
+        .await
+        .into_iter()
+        .map(|p| {
+            p.unwrap_or_else(|| PageUrl {
+                url: String::new(),
+                headers: Default::default(),
+            })
+        })
+        .collect();
     if count > 0 {
-        state.hub.pages.register(&key, PageSource::Remote(Arc::new(pages)), count);
+        state
+            .hub
+            .pages
+            .register(&key, PageSource::Remote(Arc::new(pages)), count);
     }
-    Ok(html.replace(&format!("src=\"{mark}"), &format!("src=\"{}/page/{key}/", state.hub.base())))
+    Ok(html.replace(
+        &format!("src=\"{mark}"),
+        &format!("src=\"{}/page/{key}/", state.hub.base()),
+    ))
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn set_book_position(state: State<'_, AppState>, path: String, chapter: usize, offset: f64) -> Result<()> {
+pub async fn set_book_position(
+    state: State<'_, AppState>,
+    path: String,
+    chapter: usize,
+    offset: f64,
+) -> Result<()> {
     if state.incognito().await || !state.store.is_local_file(&path).await? {
         return Ok(());
     }
-    let p = BookPosition { chapter, offset: offset.clamp(0.0, 1.0) };
-    state.store.set_value(&position_key(&path), &serde_json::to_string(&p)?).await?;
+    let p = BookPosition {
+        chapter,
+        offset: offset.clamp(0.0, 1.0),
+    };
+    state
+        .store
+        .set_value(&position_key(&path), &serde_json::to_string(&p)?)
+        .await?;
     Ok(())
 }

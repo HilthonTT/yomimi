@@ -23,11 +23,23 @@ struct Line {
 
 impl Line {
     fn new(title: SourceTitle) -> Self {
-        Self { title, found: ArcRwSignal::new(None), pick: ArcRwSignal::new(0), on: ArcRwSignal::new(false), latest: ArcRwSignal::new(None) }
+        Self {
+            title,
+            found: ArcRwSignal::new(None),
+            pick: ArcRwSignal::new(0),
+            on: ArcRwSignal::new(false),
+            latest: ArcRwSignal::new(None),
+        }
     }
 
     fn entry(&self) -> Option<SourceEntry> {
-        self.found.with_untracked(|f| f.as_ref()?.as_ref().ok()?.get(self.pick.get_untracked()).cloned())
+        self.found.with_untracked(|f| {
+            f.as_ref()?
+                .as_ref()
+                .ok()?
+                .get(self.pick.get_untracked())
+                .cloned()
+        })
     }
 
     async fn load_latest(&self, source: &str) {
@@ -36,7 +48,13 @@ impl Line {
         let newest = ipc::source_chapters(None, source, &entry.id)
             .await
             .ok()
-            .and_then(|l| l.chapters.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max));
+            .and_then(|l| {
+                l.chapters
+                    .iter()
+                    .map(|c| c.number)
+                    .filter(|n| n.is_finite())
+                    .reduce(f64::max)
+            });
         // Another entry may have been picked in the meantime.
         if self.entry().is_some_and(|e| e.id == entry.id) {
             self.latest.set(Some(newest));
@@ -45,7 +63,9 @@ impl Line {
 }
 
 #[component]
-pub(super) fn MoveCard(installed: LocalResource<Result<Vec<ExtensionInfo>, String>>) -> impl IntoView {
+pub(super) fn MoveCard(
+    installed: LocalResource<Result<Vec<ExtensionInfo>, String>>,
+) -> impl IntoView {
     let toast = toasts();
     let usage = LocalResource::new(ipc::source_usage);
     let from = RwSignal::new(String::new());
@@ -88,7 +108,9 @@ pub(super) fn MoveCard(installed: LocalResource<Result<Vec<ExtensionInfo>, Strin
                 let (queue, target) = (queue.clone(), target.clone());
                 leptos::task::spawn_local(async move {
                     while current() {
-                        let Some(line) = queue.borrow_mut().next() else { break };
+                        let Some(line) = queue.borrow_mut().next() else {
+                            break;
+                        };
                         let found = ipc::match_title(&target, &line.title).await;
                         if !current() {
                             break;
@@ -141,7 +163,9 @@ pub(super) fn MoveCard(installed: LocalResource<Result<Vec<ExtensionInfo>, Strin
             .and_then(|r| r.ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none() && e.id != from)
+            .filter(|e| {
+                e.kind == MediaKind::Manga && e.enabled && e.error.is_none() && e.id != from
+            })
             .collect::<Vec<_>>()
     };
     let used = Memo::new(move |_| usage.get().and_then(|r| r.ok()).unwrap_or_default());
@@ -196,7 +220,11 @@ pub(super) fn MoveCard(installed: LocalResource<Result<Vec<ExtensionInfo>, Strin
 #[component]
 fn MoveRow(line: Line, source: RwSignal<String>) -> impl IntoView {
     let name = line.title.entry.title.clone();
-    let kind = if line.title.media_id.is_some() { t("nav.library") } else { t("move.bookmark") };
+    let kind = if line.title.media_id.is_some() {
+        t("nav.library")
+    } else {
+        t("move.bookmark")
+    };
     let chapter = line.title.chapter;
     let detail = match chapter {
         Some(n) => format!("{kind} · {}", tf("details.ch_n", &[&fmt_num(n)])),
@@ -213,7 +241,9 @@ fn MoveRow(line: Line, source: RwSignal<String>) -> impl IntoView {
             let line = line.clone();
             line.pick.set(i);
             line.on.set(true);
-            leptos::task::spawn_local(async move { line.load_latest(&source.get_untracked()).await });
+            leptos::task::spawn_local(
+                async move { line.load_latest(&source.get_untracked()).await },
+            );
         }
     };
     view! {

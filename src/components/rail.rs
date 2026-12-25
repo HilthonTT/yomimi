@@ -29,7 +29,11 @@ pub fn Rail() -> impl IntoView {
         ("/downloads", "download", "nav.downloads"),
         ("/settings", "settings", "nav.settings"),
     ];
-    let shortcut = if crate::ipc::is_mac() { "⌘K" } else { "Ctrl K" };
+    let shortcut = if crate::ipc::is_mac() {
+        "⌘K"
+    } else {
+        "Ctrl K"
+    };
 
     view! {
         <nav class="group/rail relative z-40 h-full w-[68px] shrink-0">

@@ -35,7 +35,7 @@ Logging in doesn't change anything on Simkl yet. Only changes you make from then
 - Changes are sent in the background with your AniList sync, on the **Sync interval**, and when you close yomimi. **Sync now** sends them straight away.
 - The card shows how many anime are still waiting.
 - Titles are found on Simkl through their AniList ID and MyAnimeList ID. Titles Simkl doesn't have are skipped.
-- Progress is sent as watched episodes: moving from episode 3 to 5 marks episodes 4 and 5. Lowering your progress unmarks the episodes after it.
+- Progress is sent as watched episodes: moving from episode 3 to 5 marks episodes 4 and 5. Lowering your progress unmarks the episodes after it. The first time you change an anime you had before logging in, all the episodes you've watched are marked. Watching an anime again keeps the marks Simkl has.
 - Scores are rounded to Simkl's 1–10 scale. Clearing a score removes the rating on Simkl. **Repeating** is sent as **Watching**, and **Paused** as **On hold**.
 - Simkl accepts about one change request a second, so yomimi sends changes in batches of up to 100 anime.
 

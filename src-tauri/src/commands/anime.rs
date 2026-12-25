@@ -4,8 +4,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 use yomimi_core::{
-    Browse, EpisodeQuery, FillerInfo, MediaDetails, MediaKind, MediaSummary, PlaybackSession, ReleasePrefs, SkipTimes,
-    StreamCandidate, StreamKind, StreamResults, TorrentSite, rank,
+    Browse, EpisodeQuery, FillerInfo, MediaDetails, MediaKind, MediaSummary, PlaybackSession,
+    ReleasePrefs, SkipTimes, StreamCandidate, StreamKind, StreamResults, TorrentSite, rank,
 };
 use yomimi_media::Input;
 use yomimi_media::torrent::Want;
@@ -25,7 +25,12 @@ const BROWSE_FRESH_SECS: i64 = 15 * 60;
 const BROWSE_REFRESH_WAIT: Duration = Duration::from_secs(8);
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn browse(state: State<'_, AppState>, kind: MediaKind, browse: Browse, page: Option<u32>) -> Result<Vec<MediaSummary>> {
+pub async fn browse(
+    state: State<'_, AppState>,
+    kind: MediaKind,
+    browse: Browse,
+    page: Option<u32>,
+) -> Result<Vec<MediaSummary>> {
     let page = page.unwrap_or(1).max(1);
     let mut key = format!("{}/{browse:?}/{page}", kind.as_str());
     if browse == Browse::Season {
@@ -48,7 +53,12 @@ pub async fn browse(state: State<'_, AppState>, kind: MediaKind, browse: Browse,
         return Ok(old);
     }
     // With an older list at hand, a slow or failing AniList isn't worth waiting for.
-    match tokio::time::timeout(BROWSE_REFRESH_WAIT, state.anilist.browse(kind, browse, page)).await {
+    match tokio::time::timeout(
+        BROWSE_REFRESH_WAIT,
+        state.anilist.browse(kind, browse, page),
+    )
+    .await
+    {
         Ok(Ok(items)) => {
             state.store.cache_browse(&key, &items).await?;
             Ok(items)
@@ -65,10 +75,18 @@ pub async fn browse(state: State<'_, AppState>, kind: MediaKind, browse: Browse,
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn search_media(state: State<'_, AppState>, kind: MediaKind, query: String, page: Option<u32>) -> Result<Vec<MediaSummary>> {
+pub async fn search_media(
+    state: State<'_, AppState>,
+    kind: MediaKind,
+    query: String,
+    page: Option<u32>,
+) -> Result<Vec<MediaSummary>> {
     ensure_online(&state).await?;
     let adult = state.settings().await.show_adult;
-    Ok(state.anilist.search(&query, kind, adult, page.unwrap_or(1)).await?)
+    Ok(state
+        .anilist
+        .search(&query, kind, adult, page.unwrap_or(1))
+        .await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -118,7 +136,11 @@ pub(crate) async fn summary(state: &AppState, id: i64) -> Result<MediaSummary> {
     Ok(d.summary)
 }
 
-pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64) -> Result<EpisodeQuery> {
+pub(crate) async fn episode_query(
+    state: &AppState,
+    media_id: i64,
+    episode: f64,
+) -> Result<EpisodeQuery> {
     let details = match state.store.cached_details(media_id).await? {
         Some(d) => d,
         None => {
@@ -127,7 +149,10 @@ pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64)
         }
     };
     let s = &details.summary;
-    let mut titles: Vec<String> = [s.title.romaji.clone(), s.title.english.clone()].into_iter().flatten().collect();
+    let mut titles: Vec<String> = [s.title.romaji.clone(), s.title.english.clone()]
+        .into_iter()
+        .flatten()
+        .collect();
     titles.extend(details.synonyms.iter().filter(|t| t.is_ascii()).cloned());
     titles.dedup();
     let query = EpisodeQuery {
@@ -143,12 +168,18 @@ pub(crate) async fn episode_query(state: &AppState, media_id: i64, episode: f64)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f64) -> Result<Vec<StreamResults>> {
+pub async fn find_streams(
+    state: State<'_, AppState>,
+    media_id: i64,
+    episode: f64,
+) -> Result<Vec<StreamResults>> {
     state.check_online().await?;
     let query = episode_query(&state, media_id, episode).await?;
     let sources = state.anime_sources().await;
     if sources.is_empty() {
-        return err("No torrent sites or anime extensions yet. Add a site in Settings → Playback → Torrent sites, or an extension in Settings → Extensions.");
+        return err(
+            "No torrent sites or anime extensions yet. Add a site in Settings → Playback → Torrent sites, or an extension in Settings → Extensions.",
+        );
     }
     let settings = state.settings().await;
     let prefs = ReleasePrefs::new(&settings.preferred_resolution, &settings.torrent_search);
@@ -161,7 +192,12 @@ pub async fn find_streams(state: State<'_, AppState>, media_id: i64, episode: f6
                 Err(e) => (vec![], Some(format!("{e:#}"))),
             };
             rank(&mut candidates, &prefs);
-            StreamResults { source_id: id, source_name: name, candidates, error }
+            StreamResults {
+                source_id: id,
+                source_name: name,
+                candidates,
+                error,
+            }
         }
     });
     Ok(futures::future::join_all(futures).await)
@@ -173,17 +209,27 @@ pub async fn test_torrent_site(state: State<'_, AppState>, site: TorrentSite) ->
     let source = yomimi_builtin::torrents::SiteSource::new(&site, state.http.clone())?;
     let items = source.search("").await?;
     if items.is_empty() {
-        return err(format!("{} answered, but its feed was empty.", source.name()));
+        return err(format!(
+            "{} answered, but its feed was empty.",
+            source.name()
+        ));
     }
     Ok(items.len())
 }
 
 pub(crate) async fn season_of(state: &AppState, media_id: Option<i64>) -> Option<u32> {
     let media = state.store.cached_media(media_id?).await.ok()??;
-    [media.title.romaji, media.title.english].into_iter().flatten().find_map(|t| yomimi_media::torrent::season_in_name(&t))
+    [media.title.romaji, media.title.english]
+        .into_iter()
+        .flatten()
+        .find_map(|t| yomimi_media::torrent::season_in_name(&t))
 }
 
-pub(crate) async fn resume_point(state: &AppState, media_id: i64, episode: f64) -> anyhow::Result<Option<f64>> {
+pub(crate) async fn resume_point(
+    state: &AppState,
+    media_id: i64,
+    episode: f64,
+) -> anyhow::Result<Option<f64>> {
     Ok(state
         .store
         .entry(media_id)
@@ -206,7 +252,13 @@ pub async fn play_episode(
         .store
         .cached_media(media_id)
         .await?
-        .map(|m| format!("{} · Episode {}", m.title.display(), yomimi_media::cbz::trim_num(episode)))
+        .map(|m| {
+            format!(
+                "{} · Episode {}",
+                m.title.display(),
+                yomimi_media::cbz::trim_num(episode)
+            )
+        })
         .unwrap_or_else(|| candidate.title.clone());
     let debrid = state.settings().await.debrid;
     if candidate.kind == StreamKind::Magnet && debrid.enabled() && debrid.stream {
@@ -214,19 +266,50 @@ pub async fn play_episode(
     }
     let input = match candidate.kind {
         StreamKind::Magnet | StreamKind::Torrent => {
-            let want = Want { hint: candidate.file_hint.as_deref(), episode: Some(episode), season: season_of(&state, Some(media_id)).await };
+            let want = Want {
+                hint: candidate.file_hint.as_deref(),
+                episode: Some(episode),
+                season: season_of(&state, Some(media_id)).await,
+            };
             let added = state.hub.torrents.add(&candidate.url, want).await?;
-            state.store.tag_torrent(&added.handle.info_hash().as_string(), Some(media_id), Some(episode)).await?;
-            Input::Torrent { id: added.handle.id(), file: added.file }
+            state
+                .store
+                .tag_torrent(
+                    &added.handle.info_hash().as_string(),
+                    Some(media_id),
+                    Some(episode),
+                )
+                .await?;
+            Input::Torrent {
+                id: added.handle.id(),
+                file: added.file,
+            }
         }
-        StreamKind::Direct => Input::Url { url: candidate.url.clone(), headers: candidate.headers.clone() },
+        StreamKind::Direct => Input::Url {
+            url: candidate.url.clone(),
+            headers: candidate.headers.clone(),
+        },
     };
     let resume = resume_point(&state, media_id, episode).await?;
-    Ok(crate::external::start(&app, input, title, Some(media_id), Some(episode), resume, None).await?)
+    Ok(crate::external::start(
+        &app,
+        input,
+        title,
+        Some(media_id),
+        Some(episode),
+        resume,
+        None,
+    )
+    .await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn play_torrent_file(app: AppHandle, state: State<'_, AppState>, torrent_id: usize, file: usize) -> Result<PlaybackSession> {
+pub async fn play_torrent_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    torrent_id: usize,
+    file: usize,
+) -> Result<PlaybackSession> {
     let tags = state.store.torrent_tags().await?;
     let torrents = &state.hub.torrents;
     let h = if state.settings().await.offline_mode {
@@ -236,7 +319,11 @@ pub async fn play_torrent_file(app: AppHandle, state: State<'_, AppState>, torre
     };
     let torrent_id = h.id();
     let hash = h.info_hash().as_string();
-    let (media_id, episode) = tags.into_iter().find(|t| t.0 == hash).map(|t| (t.1, t.2)).unwrap_or((None, None));
+    let (media_id, episode) = tags
+        .into_iter()
+        .find(|t| t.0 == hash)
+        .map(|t| (t.1, t.2))
+        .unwrap_or((None, None));
     let name = yomimi_media::torrent::status(&h)
         .files
         .into_iter()
@@ -247,20 +334,46 @@ pub async fn play_torrent_file(app: AppHandle, state: State<'_, AppState>, torre
         (Some(m), Some(e)) => resume_point(&state, m, e).await?,
         _ => None,
     };
-    Ok(crate::external::start(&app, Input::Torrent { id: torrent_id, file }, name, media_id, episode, resume, None).await?)
+    Ok(crate::external::start(
+        &app,
+        Input::Torrent {
+            id: torrent_id,
+            file,
+        },
+        name,
+        media_id,
+        episode,
+        resume,
+        None,
+    )
+    .await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn play_local_file(app: tauri::AppHandle, state: State<'_, AppState>, path: Option<String>) -> Result<Option<PlaybackSession>> {
+pub async fn play_local_file(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<Option<PlaybackSession>> {
     let path = match path {
         Some(p) => PathBuf::from(p),
-        None => match super::pick_file(&app, "Video", &["mkv", "mp4", "webm", "avi", "m4v", "mov"]).await {
+        None => match super::pick_file(&app, "Video", &["mkv", "mp4", "webm", "avi", "m4v", "mov"])
+            .await
+        {
             Some(p) => p,
             None => return Ok(None),
         },
     };
-    let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(Some(state.hub.open(Input::File(path), title, None, None, None).await?))
+    let title = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Some(
+        state
+            .hub
+            .open(Input::File(path), title, None, None, None)
+            .await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -286,7 +399,12 @@ struct AniSkipInterval {
 
 /// Opening/ending timestamps from the AniSkip community database.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn skip_times(state: State<'_, AppState>, mal_id: i64, episode: f64, duration: f64) -> Result<SkipTimes> {
+pub async fn skip_times(
+    state: State<'_, AppState>,
+    mal_id: i64,
+    episode: f64,
+    duration: f64,
+) -> Result<SkipTimes> {
     if state.settings().await.offline_mode {
         return Ok(SkipTimes { op: None, ed: None });
     }
@@ -295,7 +413,14 @@ pub async fn skip_times(state: State<'_, AppState>, mal_id: i64, episode: f64, d
         episode.floor() as i64,
         duration.round() as i64
     );
-    let res: AniSkip = match state.http.get(url).timeout(std::time::Duration::from_secs(10)).send().await.and_then(|r| r.error_for_status()) {
+    let res: AniSkip = match state
+        .http
+        .get(url)
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+    {
         Ok(r) => match r.json().await {
             Ok(v) => v,
             Err(_) => return Ok(SkipTimes { op: None, ed: None }),
@@ -319,8 +444,11 @@ pub async fn skip_times(state: State<'_, AppState>, mal_id: i64, episode: f64, d
     Ok(out)
 }
 
-fn filler_cache() -> &'static std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, FillerInfo)>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, FillerInfo)>>> = std::sync::OnceLock::new();
+fn filler_cache()
+-> &'static std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, FillerInfo)>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, FillerInfo)>>,
+    > = std::sync::OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
@@ -341,7 +469,13 @@ pub async fn filler_episodes(state: State<'_, AppState>, mal_id: i64) -> Result<
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;
         }
         let url = format!("https://api.jikan.moe/v4/anime/{mal_id}/episodes?page={page}");
-        let res = state.http.get(url).timeout(std::time::Duration::from_secs(10)).send().await.and_then(|r| r.error_for_status());
+        let res = state
+            .http
+            .get(url)
+            .timeout(std::time::Duration::from_secs(10))
+            .send()
+            .await
+            .and_then(|r| r.error_for_status());
         let v: serde_json::Value = match res {
             Ok(r) => match r.json().await {
                 Ok(v) => v,
@@ -353,7 +487,9 @@ pub async fn filler_episodes(state: State<'_, AppState>, mal_id: i64) -> Result<
             }
         };
         for ep in v["data"].as_array().into_iter().flatten() {
-            let Some(n) = ep["mal_id"].as_f64() else { continue };
+            let Some(n) = ep["mal_id"].as_f64() else {
+                continue;
+            };
             if ep["filler"].as_bool() == Some(true) {
                 info.filler.push(n);
             }
@@ -365,6 +501,9 @@ pub async fn filler_episodes(state: State<'_, AppState>, mal_id: i64) -> Result<
             break;
         }
     }
-    filler_cache().lock().unwrap().insert(mal_id, (std::time::Instant::now(), info.clone()));
+    filler_cache()
+        .lock()
+        .unwrap()
+        .insert(mal_id, (std::time::Instant::now(), info.clone()));
     Ok(info)
 }

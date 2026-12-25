@@ -71,7 +71,11 @@ impl SubtitleStore {
 
     pub fn font(&self, name: &str) -> Option<std::sync::Arc<Vec<u8>>> {
         let inner = self.inner.read().unwrap();
-        inner.fonts.iter().find(|(n, _)| n == name).map(|(_, d)| d.clone())
+        inner
+            .fonts
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, d)| d.clone())
     }
 
     pub fn set_complete(&self) {
@@ -155,9 +159,12 @@ pub fn mkv_ass_block(data: &str, start_ms: i64, dur_ms: i64) -> Option<(String, 
 pub fn text_to_ass(text: &str) -> String {
     let mut s = text.trim().replace("\r\n", "\n").replace('\n', "\\N");
     for (from, to) in [
-        ("<i>", "{\\i1}"), ("</i>", "{\\i0}"),
-        ("<b>", "{\\b1}"), ("</b>", "{\\b0}"),
-        ("<u>", "{\\u1}"), ("</u>", "{\\u0}"),
+        ("<i>", "{\\i1}"),
+        ("</i>", "{\\i0}"),
+        ("<b>", "{\\b1}"),
+        ("</b>", "{\\b0}"),
+        ("<u>", "{\\u1}"),
+        ("</u>", "{\\u0}"),
     ] {
         s = s.replace(from, to).replace(&from.to_uppercase(), to);
     }
@@ -202,9 +209,13 @@ pub fn srt_to_ass(src: &str) -> String {
     for block in src.split("\n\n") {
         let mut lines = block.lines().skip_while(|l| !l.contains("-->"));
         let Some(timing) = lines.next() else { continue };
-        let Some((a, b)) = timing.split_once("-->") else { continue };
+        let Some((a, b)) = timing.split_once("-->") else {
+            continue;
+        };
         let b = b.split_whitespace().next().unwrap_or("");
-        let (Some(start), Some(end)) = (parse_srt_time(a), parse_srt_time(b)) else { continue };
+        let (Some(start), Some(end)) = (parse_srt_time(a), parse_srt_time(b)) else {
+            continue;
+        };
         let text: Vec<&str> = lines.collect();
         out.push_str(&text_dialogue(&text.join("\n"), start, end));
         out.push('\n');
@@ -238,20 +249,31 @@ mod tests {
     fn mkv_block_to_dialogue() {
         let (ro, line) = mkv_ass_block("12,0,Default,,0,0,0,,Hello, world", 1_000, 2_500).unwrap();
         assert_eq!(ro, "12");
-        assert_eq!(line, "Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,Hello, world");
+        assert_eq!(
+            line,
+            "Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,Hello, world"
+        );
     }
 
     #[test]
     fn srt_conversion() {
-        let ass = srt_to_ass("1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>Hi</i>\r\nthere\r\n\r\n2\n00:00:03,000 --> 00:00:04,000 align:start\n<font color=\"red\">Bye</font>\n");
+        let ass = srt_to_ass(
+            "1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>Hi</i>\r\nthere\r\n\r\n2\n00:00:03,000 --> 00:00:04,000 align:start\n<font color=\"red\">Bye</font>\n",
+        );
         assert!(ass.contains("[Events]\nFormat: Layer"));
-        assert!(ass.contains("Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\i1}Hi{\\i0}\\Nthere"));
+        assert!(
+            ass.contains(
+                "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\i1}Hi{\\i0}\\Nthere"
+            )
+        );
         assert!(ass.contains(",,Bye"));
     }
 
     #[test]
     fn header_normalized() {
-        let h = normalize_header("[Script Info]\r\nTitle: x\r\n\r\n[Events]\r\nFormat: Layer, Start\r\nDialogue: 0,...");
+        let h = normalize_header(
+            "[Script Info]\r\nTitle: x\r\n\r\n[Events]\r\nFormat: Layer, Start\r\nDialogue: 0,...",
+        );
         assert!(h.ends_with(&format!("[Events]\n{EVENTS_FORMAT}\n")));
         assert!(!h.contains("Dialogue"));
     }
@@ -259,7 +281,14 @@ mod tests {
     #[test]
     fn store_cursor() {
         let s = SubtitleStore::default();
-        let info = SubtitleTrack { id: 3, codec: "ass".into(), language: None, title: None, default: true, forced: false };
+        let info = SubtitleTrack {
+            id: 3,
+            codec: "ass".into(),
+            language: None,
+            title: None,
+            default: true,
+            forced: false,
+        };
         s.add_track(info, "[Script Info]".into());
         s.push_event(3, "1".into(), "Dialogue: a".into());
         s.push_event(3, "1".into(), "Dialogue: a".into());

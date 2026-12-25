@@ -6,10 +6,25 @@ use yomimi_core::{ACCENTS, Appearance, AuthState, Chapter, PartyState, PlaybackS
 
 use crate::components::palette::Palette;
 use crate::components::rail::Rail;
-use crate::components::toasts::{Toasts, ToastHost};
+use crate::components::toasts::{ToastHost, Toasts};
 use crate::components::updates::{UpdateNotice, Updates, WhatsNew};
-use crate::pages::{browse::{Browse, BrowseStates}, details::Details, downloader::Downloader, downloads::Downloads, home::Home, library::{Library, LibraryFilters}, local::Local, player::{CastCtx, CastPill, Player}, schedule::Schedule, reader::Reader, settings::SettingsPage, history::History, stats::Stats};
 use crate::nav::{Nav, ScrollMemory};
+use crate::pages::settings::{keep_settings, reload_settings, settings_loaded};
+use crate::pages::{
+    browse::{Browse, BrowseStates},
+    details::Details,
+    downloader::Downloader,
+    downloads::Downloads,
+    history::History,
+    home::Home,
+    library::{Library, LibraryFilters},
+    local::Local,
+    player::{CastCtx, CastPill, Player},
+    reader::Reader,
+    schedule::Schedule,
+    settings::SettingsPage,
+    stats::Stats,
+};
 use crate::{i18n, ipc};
 
 /// Bumped whenever the backend says the library changed, so views refetch.
@@ -35,17 +50,17 @@ pub struct AppSettings(pub RwSignal<Option<Settings>>);
 impl AppSettings {
     pub fn client_name(&self) -> Option<&'static str> {
         self.0.with(|s| {
-            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| match s.torrent_client.kind.as_str() {
-                "qbittorrent" => "qBittorrent",
-                _ => "Transmission",
+            s.as_ref().filter(|s| s.torrent_client.enabled()).map(|s| {
+                match s.torrent_client.kind.as_str() {
+                    "qbittorrent" => "qBittorrent",
+                    _ => "Transmission",
+                }
             })
         })
     }
 
     pub fn debrid_name(&self) -> Option<&'static str> {
-        self.0.with(|s| {
-            s.as_ref().and_then(|s| s.debrid.label())
-        })
+        self.0.with(|s| s.as_ref().and_then(|s| s.debrid.label()))
     }
 }
 
@@ -79,7 +94,11 @@ fn PartyJoin() -> impl IntoView {
     let immersive = expect_context::<Immersive>().0;
     let navigate = leptos_router::hooks::use_navigate();
     let visible = move || {
-        party.get().filter(|p| p.host != client_id() && !immersive.get() && playback.with(|s| s.as_ref().is_none_or(|s| !s.party || s.id != p.session.id)))
+        party.get().filter(|p| {
+            p.host != client_id()
+                && !immersive.get()
+                && playback.with(|s| s.as_ref().is_none_or(|s| !s.party || s.id != p.session.id))
+        })
     };
     view! {
         {move || visible().map(|p| {
@@ -137,12 +156,30 @@ pub struct ReaderCtx(pub RwSignal<Option<ReaderState>>);
 pub struct ResumeRequest(pub RwSignal<Option<i64>>);
 
 pub fn apply_accent(appearance: &Appearance) {
-    let (_, c9, c10, c11) = ACCENTS.iter().find(|a| a.0 == appearance.accent).unwrap_or(&ACCENTS[0]);
-    let Some(root) = document().document_element().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) else { return };
+    let (_, c9, c10, c11) = ACCENTS
+        .iter()
+        .find(|a| a.0 == appearance.accent)
+        .unwrap_or(&ACCENTS[0]);
+    let Some(root) = document()
+        .document_element()
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+    else {
+        return;
+    };
     let style = root.style();
     let rgb = u32::from_str_radix(c9.trim_start_matches('#'), 16).unwrap_or(0);
-    let a3 = format!("rgb({} {} {} / 0.2)", rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff);
-    for (k, v) in [("--accent-9", *c9), ("--accent-10", *c10), ("--accent-11", *c11), ("--accent-a3", a3.as_str())] {
+    let a3 = format!(
+        "rgb({} {} {} / 0.2)",
+        rgb >> 16,
+        (rgb >> 8) & 0xff,
+        rgb & 0xff
+    );
+    for (k, v) in [
+        ("--accent-9", *c9),
+        ("--accent-10", *c10),
+        ("--accent-11", *c11),
+        ("--accent-a3", a3.as_str()),
+    ] {
         let _ = style.set_property(k, v);
     }
 }
@@ -176,6 +213,7 @@ pub fn App() -> impl IntoView {
     provide_context(palette);
     provide_context(immersive);
     provide_context(settings);
+    keep_settings(settings, toasts);
     let playback = Playback(RwSignal::new(None));
     provide_context(playback);
     let external_ended = ExternalEnded(RwSignal::new(None));
@@ -219,7 +257,11 @@ pub fn App() -> impl IntoView {
         let name = a.background?;
         let base = media_base.0.get();
         (!base.is_empty() && !immersive.0.get()).then(|| {
-            let blur = if a.background_blur { "filter: blur(18px); transform: scale(1.08);" } else { "" };
+            let blur = if a.background_blur {
+                "filter: blur(18px); transform: scale(1.08);"
+            } else {
+                ""
+            };
             format!(
                 "background-image: url('{base}/background?v={name}'); opacity: {}; {blur}",
                 f32::from(a.background_opacity.min(100)) / 100.0
@@ -234,7 +276,7 @@ pub fn App() -> impl IntoView {
         if let Ok(s) = ipc::get_settings().await {
             lang.0.set(s.language.clone());
             updates.on_startup(&s);
-            settings.0.set(Some(s));
+            settings_loaded(s);
         }
         set_ready.set(true);
         if let Ok(a) = ipc::auth_state().await {
@@ -247,11 +289,24 @@ pub fn App() -> impl IntoView {
             toasts.info(msg);
         }
     });
+    ipc::on_event("settings-changed", |_| reload_settings());
     ipc::on_event("library-changed", move |_| library.0.update(|v| *v += 1));
     ipc::on_event("local-changed", move |_| local.0.update(|v| *v += 1));
-    ipc::on_event("external-ended", move |p| external_ended.0.set(p.as_string()));
-    ipc::on_event("party-state", move |p| party.0.set(serde_wasm_bindgen::from_value::<Option<PartyState>>(p).ok().flatten()));
-    ipc::on_event("debrid-progress", move |p| debrid_progress.0.set(serde_wasm_bindgen::from_value(p).ok()));
+    ipc::on_event("external-ended", move |p| {
+        external_ended.0.set(p.as_string())
+    });
+    ipc::on_event("party-state", move |p| {
+        party.0.set(
+            serde_wasm_bindgen::from_value::<Option<PartyState>>(p)
+                .ok()
+                .flatten(),
+        )
+    });
+    ipc::on_event("debrid-progress", move |p| {
+        debrid_progress
+            .0
+            .set(serde_wasm_bindgen::from_value(p).ok())
+    });
     ipc::on_event("playback-changed", move |p| {
         if let Ok(s) = serde_wasm_bindgen::from_value::<PlaybackSession>(p) {
             external_ended.0.set(None);

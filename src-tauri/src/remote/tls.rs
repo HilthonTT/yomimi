@@ -32,17 +32,25 @@ pub struct Certificate {
 pub fn load_or_create(dir: &Path, hosts: &[String]) -> anyhow::Result<Certificate> {
     let wanted = hosts.join("\n");
     let saved = (|| -> std::io::Result<_> {
-        Ok((std::fs::read_to_string(dir.join(CERT))?, std::fs::read_to_string(dir.join(KEY))?, std::fs::read_to_string(dir.join(HOSTS))?))
+        Ok((
+            std::fs::read_to_string(dir.join(CERT))?,
+            std::fs::read_to_string(dir.join(KEY))?,
+            std::fs::read_to_string(dir.join(HOSTS))?,
+        ))
     })();
     let (cert_pem, key_pem) = match saved {
         Ok((c, k, h)) if h == wanted => (c, k),
         _ => {
-            let made = rcgen::generate_simple_self_signed(hosts.to_vec()).context("couldn't make a certificate for remote access")?;
+            let made = rcgen::generate_simple_self_signed(hosts.to_vec())
+                .context("couldn't make a certificate for remote access")?;
             let (c, k) = (made.cert.pem(), made.signing_key.serialize_pem());
             crate::token::write_private(&dir.join(KEY), &k)?;
             std::fs::write(dir.join(CERT), &c)?;
             std::fs::write(dir.join(HOSTS), &wanted)?;
-            tracing::info!("made a new remote access certificate for {}", hosts.join(", "));
+            tracing::info!(
+                "made a new remote access certificate for {}",
+                hosts.join(", ")
+            );
             (c, k)
         }
     };
@@ -50,8 +58,10 @@ pub fn load_or_create(dir: &Path, hosts: &[String]) -> anyhow::Result<Certificat
 }
 
 fn from_pem(cert_pem: &str, key_pem: &str) -> anyhow::Result<Certificate> {
-    let cert = CertificateDer::from_pem_slice(cert_pem.as_bytes()).context("the saved remote access certificate is broken")?;
-    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).context("the saved remote access key is broken")?;
+    let cert = CertificateDer::from_pem_slice(cert_pem.as_bytes())
+        .context("the saved remote access certificate is broken")?;
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
+        .context("the saved remote access key is broken")?;
     let fingerprint = fingerprint(&cert);
     // ring is the provider reqwest already uses everywhere in the app; turning on aws-lc-rs in
     // rustls too would make crates that rely on a single built-in provider fail at runtime.
@@ -63,12 +73,19 @@ fn from_pem(cert_pem: &str, key_pem: &str) -> anyhow::Result<Certificate> {
         .with_no_client_auth()
         .with_single_cert(vec![cert], key)?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(Certificate { acceptor: TlsAcceptor::from(Arc::new(config)), fingerprint })
+    Ok(Certificate {
+        acceptor: TlsAcceptor::from(Arc::new(config)),
+        fingerprint,
+    })
 }
 
 pub fn fingerprint(cert: &[u8]) -> String {
     use sha2::Digest;
-    sha2::Sha256::digest(cert).iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
+    sha2::Sha256::digest(cert)
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 /// Accepts TCP connections and runs each TLS handshake in its own task, so one slow or
@@ -99,8 +116,12 @@ impl TlsListener {
                         Ok(Ok(tls)) => {
                             let _ = tx.send((tls, addr)).await;
                         }
-                        Ok(Err(e)) => tracing::debug!("remote access: TLS handshake with {addr} failed: {e}"),
-                        Err(_) => tracing::debug!("remote access: TLS handshake with {addr} timed out"),
+                        Ok(Err(e)) => {
+                            tracing::debug!("remote access: TLS handshake with {addr} failed: {e}")
+                        }
+                        Err(_) => {
+                            tracing::debug!("remote access: TLS handshake with {addr} timed out")
+                        }
                     }
                 });
             }
@@ -160,10 +181,16 @@ mod tests {
         let hosts = vec!["localhost".to_string(), "192.168.1.20".to_string()];
         let a = load_or_create(&dir, &hosts).unwrap();
         let b = load_or_create(&dir, &hosts).unwrap();
-        assert_eq!(a.fingerprint, b.fingerprint, "the saved certificate is reused");
+        assert_eq!(
+            a.fingerprint, b.fingerprint,
+            "the saved certificate is reused"
+        );
         assert_eq!(a.fingerprint.len(), 32 * 3 - 1);
         let c = load_or_create(&dir, &["localhost".to_string(), "10.0.0.5".to_string()]).unwrap();
-        assert_ne!(a.fingerprint, c.fingerprint, "a new address gets a new certificate");
+        assert_ne!(
+            a.fingerprint, c.fingerprint,
+            "a new address gets a new certificate"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -180,9 +207,25 @@ mod tests {
 
         // A client that refuses the certificate doesn't stop the next one.
         let strict = reqwest::Client::builder().build().unwrap();
-        assert!(strict.get(format!("https://localhost:{port}/")).send().await.is_err());
-        let trusting = reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap();
-        let body = trusting.get(format!("https://localhost:{port}/")).send().await.unwrap().text().await.unwrap();
+        assert!(
+            strict
+                .get(format!("https://localhost:{port}/"))
+                .send()
+                .await
+                .is_err()
+        );
+        let trusting = reqwest::Client::builder()
+            .danger_accept_invalid_certs(true)
+            .build()
+            .unwrap();
+        let body = trusting
+            .get(format!("https://localhost:{port}/"))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
         assert_eq!(body, "hello");
         let _ = std::fs::remove_dir_all(dir);
     }

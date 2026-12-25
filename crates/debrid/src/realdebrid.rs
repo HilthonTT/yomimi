@@ -40,8 +40,12 @@ fn error_message(code: i64) -> Option<&'static str> {
         14 => "your account is locked.",
         15 => "your account isn't activated yet.",
         20 => "this needs a premium account.",
-        21 => "you have too many active downloads. Remove some in Downloads → Debrid and try again.",
-        22 => "your IP address isn't allowed. If you're using a VPN, turn it off or switch servers.",
+        21 => {
+            "you have too many active downloads. Remove some in Downloads → Debrid and try again."
+        }
+        22 => {
+            "your IP address isn't allowed. If you're using a VPN, turn it off or switch servers."
+        }
         23 => "you've used up your traffic.",
         24 => "this file isn't available anymore.",
         25 => "the service is temporarily unavailable. Try again later.",
@@ -55,16 +59,28 @@ fn error_message(code: i64) -> Option<&'static str> {
 }
 
 fn is_sample(path: &str) -> bool {
-    path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase().contains("sample")
+    path.rsplit('/')
+        .next()
+        .unwrap_or(path)
+        .to_ascii_lowercase()
+        .contains("sample")
 }
 
 fn torrent(v: &Value) -> DebridTorrent {
     let raw = v["status"].as_str().unwrap_or("");
     let mut state = status(raw);
     let mut error = (state == "error").then(|| failure(raw));
-    let links: Vec<&str> = v["links"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let links: Vec<&str> = v["links"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let files: &[Value] = v["files"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let selected = files.iter().filter(|f| f["selected"].as_i64() == Some(1)).count();
+    let selected = files
+        .iter()
+        .filter(|f| f["selected"].as_i64() == Some(1))
+        .count();
     let matched = !v["files"].is_array() || links.len() == selected;
     if state == "ready" && !matched {
         state = "error";
@@ -76,9 +92,15 @@ fn torrent(v: &Value) -> DebridTorrent {
         .filter(|f| selected == 0 || f["selected"].as_i64() == Some(1))
         .map(|f| DebridFile {
             id: f["id"].as_i64().map(|i| i.to_string()).unwrap_or_default(),
-            name: f["path"].as_str().unwrap_or("").trim_start_matches('/').to_string(),
+            name: f["path"]
+                .as_str()
+                .unwrap_or("")
+                .trim_start_matches('/')
+                .to_string(),
             size: f["bytes"].as_u64().unwrap_or(0),
-            link: (f["selected"].as_i64() == Some(1)).then(|| links.next().map(str::to_string)).flatten(),
+            link: (f["selected"].as_i64() == Some(1))
+                .then(|| links.next().map(str::to_string))
+                .flatten(),
         })
         .collect();
     DebridTorrent {
@@ -95,15 +117,23 @@ fn torrent(v: &Value) -> DebridTorrent {
 
 impl RealDebrid {
     pub fn new(http: reqwest::Client, key: String, base: Option<&str>) -> Self {
-        Self { http, key, base: base.unwrap_or(BASE).trim_end_matches('/').to_string() }
+        Self {
+            http,
+            key,
+            base: base.unwrap_or(BASE).trim_end_matches('/').to_string(),
+        }
     }
 
     fn get(&self, path: &str) -> RequestBuilder {
-        self.http.get(format!("{}{path}", self.base)).bearer_auth(&self.key)
+        self.http
+            .get(format!("{}{path}", self.base))
+            .bearer_auth(&self.key)
     }
 
     fn post(&self, path: &str) -> RequestBuilder {
-        self.http.post(format!("{}{path}", self.base)).bearer_auth(&self.key)
+        self.http
+            .post(format!("{}{path}", self.base))
+            .bearer_auth(&self.key)
     }
 
     async fn send(&self, req: RequestBuilder) -> anyhow::Result<Value> {
@@ -124,13 +154,20 @@ impl RealDebrid {
             provider: SERVICE.into(),
             username: v["username"].as_str().unwrap_or("").into(),
             premium: v["type"].as_str() == Some("premium"),
-            expires: v["expiration"].as_str().map(|e| e.chars().take(10).collect()),
+            expires: v["expiration"]
+                .as_str()
+                .map(|e| e.chars().take(10).collect()),
         })
     }
 
     pub async fn add(&self, magnet: &str) -> anyhow::Result<String> {
-        let v = self.send(self.post("/torrents/addMagnet").form(&[("magnet", magnet)])).await?;
-        let id = v["id"].as_str().context("Real-Debrid didn't return a torrent id")?.to_string();
+        let v = self
+            .send(self.post("/torrents/addMagnet").form(&[("magnet", magnet)]))
+            .await?;
+        let id = v["id"]
+            .as_str()
+            .context("Real-Debrid didn't return a torrent id")?
+            .to_string();
         if let Ok(info) = self.raw_info(&id).await {
             let _ = self.select_files(&id, &info).await;
         }
@@ -145,17 +182,36 @@ impl RealDebrid {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|f| Some((f["path"].as_str().filter(|p| yomimi_core::is_video_name(p))?, f["id"].as_i64()?.to_string())))
+            .filter_map(|f| {
+                Some((
+                    f["path"]
+                        .as_str()
+                        .filter(|p| yomimi_core::is_video_name(p))?,
+                    f["id"].as_i64()?.to_string(),
+                ))
+            })
             .collect();
-        let main: Vec<&str> = videos.iter().filter(|(p, _)| !is_sample(p)).map(|(_, id)| id.as_str()).collect();
+        let main: Vec<&str> = videos
+            .iter()
+            .filter(|(p, _)| !is_sample(p))
+            .map(|(_, id)| id.as_str())
+            .collect();
         let pick = if !main.is_empty() {
             main.join(",")
         } else if !videos.is_empty() {
-            videos.iter().map(|(_, id)| id.as_str()).collect::<Vec<_>>().join(",")
+            videos
+                .iter()
+                .map(|(_, id)| id.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
         } else {
             "all".to_string()
         };
-        self.send(self.post(&format!("/torrents/selectFiles/{id}")).form(&[("files", pick.as_str())])).await?;
+        self.send(
+            self.post(&format!("/torrents/selectFiles/{id}"))
+                .form(&[("files", pick.as_str())]),
+        )
+        .await?;
         Ok(true)
     }
 
@@ -174,7 +230,9 @@ impl RealDebrid {
     pub async fn list(&self) -> anyhow::Result<Vec<DebridTorrent>> {
         let mut all = Vec::new();
         for page in 1..=MAX_PAGES {
-            let v = self.send(self.get(&format!("/torrents?limit={PAGE}&page={page}"))).await?;
+            let v = self
+                .send(self.get(&format!("/torrents?limit={PAGE}&page={page}")))
+                .await?;
             let items = v.as_array().map(Vec::as_slice).unwrap_or_default();
             all.extend(items.iter().map(torrent));
             if items.len() < PAGE {
@@ -188,13 +246,19 @@ impl RealDebrid {
         if link.is_empty() {
             bail!("{SERVICE} hasn't finished this file yet.");
         }
-        let v = self.send(self.post("/unrestrict/link").form(&[("link", link)])).await?;
-        Ok(v["download"].as_str().context("Real-Debrid didn't return a link")?.to_string())
+        let v = self
+            .send(self.post("/unrestrict/link").form(&[("link", link)]))
+            .await?;
+        Ok(v["download"]
+            .as_str()
+            .context("Real-Debrid didn't return a link")?
+            .to_string())
     }
 
     pub async fn delete(&self, id: &str) -> anyhow::Result<()> {
         let url = format!("{}/torrents/delete/{id}", self.base);
-        self.send(self.http.delete(url).bearer_auth(&self.key)).await?;
+        self.send(self.http.delete(url).bearer_auth(&self.key))
+            .await?;
         Ok(())
     }
 }

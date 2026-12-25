@@ -21,7 +21,14 @@ pub enum Service {
 }
 
 impl Service {
-    const ALL: [Service; 6] = [Service::AniList, Service::MyAnimeList, Service::Kitsu, Service::Simkl, Service::MangaUpdates, Service::Shikimori];
+    const ALL: [Service; 6] = [
+        Service::AniList,
+        Service::MyAnimeList,
+        Service::Kitsu,
+        Service::Simkl,
+        Service::MangaUpdates,
+        Service::Shikimori,
+    ];
 
     fn name(self) -> &'static str {
         match self {
@@ -50,17 +57,35 @@ pub struct SyncHealth(Mutex<HashMap<Service, Health>>);
 
 impl SyncHealth {
     pub fn status(&self, service: Service) -> SyncStatus {
-        self.0.lock().unwrap().get(&service).map(|h| h.status.clone()).unwrap_or_default()
+        self.0
+            .lock()
+            .unwrap()
+            .get(&service)
+            .map(|h| h.status.clone())
+            .unwrap_or_default()
     }
 
     /// Remembers how a sync went and passes the count on. `Ok(None)` means nothing was tried,
     /// because the person is logged out or offline mode is on.
-    pub fn record(&self, service: Service, result: anyhow::Result<Option<usize>>) -> anyhow::Result<usize> {
+    pub fn record(
+        &self,
+        service: Service,
+        result: anyhow::Result<Option<usize>>,
+    ) -> anyhow::Result<usize> {
         let mut all = self.0.lock().unwrap();
         match &result {
             Ok(None) => {}
             Ok(Some(_)) => {
-                all.insert(service, Health { status: SyncStatus { last_ok: Some(yomimi_store::now()), error: None }, ..Default::default() });
+                all.insert(
+                    service,
+                    Health {
+                        status: SyncStatus {
+                            last_ok: Some(yomimi_store::now()),
+                            error: None,
+                        },
+                        ..Default::default()
+                    },
+                );
             }
             Err(e) => {
                 let h = all.entry(service).or_default();
@@ -119,7 +144,10 @@ pub fn spawn(app: AppHandle) {
             }
             for service in Service::ALL {
                 if let Some(error) = state.sync.notice(service) {
-                    let _ = app.emit("toast", format!("Syncing with {} isn't working. {error}", service.name()));
+                    let _ = app.emit(
+                        "toast",
+                        format!("Syncing with {} isn't working. {error}", service.name()),
+                    );
                 }
             }
             let _ = app.emit("sync-changed", ());
@@ -145,7 +173,11 @@ pub async fn push_all(state: &AppState) {
         crate::mangaupdates::push(state),
         crate::shikimori::push(state),
     );
-    for (service, result) in Service::ALL.into_iter().zip([anilist, mal, kitsu, simkl, mangaupdates, shikimori]) {
+    for (service, result) in
+        Service::ALL
+            .into_iter()
+            .zip([anilist, mal, kitsu, simkl, mangaupdates, shikimori])
+    {
         if let Err(e) = result {
             tracing::warn!("{} push on exit failed: {e:#}", service.name());
         }
@@ -154,7 +186,10 @@ pub async fn push_all(state: &AppState) {
 
 async fn enforce_seeding(state: &AppState) {
     let settings = state.settings().await;
-    match (settings.seeding_enabled, settings.seed_ratio_limit.filter(|r| *r > 0.0)) {
+    match (
+        settings.seeding_enabled,
+        settings.seed_ratio_limit.filter(|r| *r > 0.0),
+    ) {
         (false, _) => state.hub.torrents.pause_finished(None).await,
         (true, Some(ratio)) => state.hub.torrents.pause_finished(Some(ratio)).await,
         (true, None) => {}
@@ -162,7 +197,9 @@ async fn enforce_seeding(state: &AppState) {
 }
 
 pub async fn refresh_viewer(state: &AppState) -> anyhow::Result<()> {
-    let Some(token) = state.token().await else { return Ok(()) };
+    let Some(token) = state.token().await else {
+        return Ok(());
+    };
     let viewer = state.anilist.viewer(&token).await?;
     *state.viewer.write().await = Some(viewer);
     Ok(())
@@ -172,12 +209,9 @@ async fn viewer(state: &AppState) -> anyhow::Result<Viewer> {
     if state.viewer.read().await.is_none() {
         refresh_viewer(state).await?;
     }
-    state
-        .viewer
-        .read()
-        .await
-        .clone()
-        .ok_or_else(|| anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account."))
+    state.viewer.read().await.clone().ok_or_else(|| {
+        anyhow::anyhow!("You're not logged in to AniList. Log in again in Settings → Account.")
+    })
 }
 
 /// Sends local changes, then updates the library from AniList. Returns how many titles changed
@@ -199,7 +233,9 @@ pub async fn push(state: &AppState) -> anyhow::Result<usize> {
 }
 
 async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
-    let Some(token) = state.token().await else { return Ok(None) };
+    let Some(token) = state.token().await else {
+        return Ok(None);
+    };
     if state.settings().await.offline_mode {
         return Ok(None);
     }
@@ -231,15 +267,25 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
                 n += uncompared.len();
             }
             Err(err) => {
-                tracing::warn!("reading {} titles from AniList failed: {err:#}", uncompared.len());
+                tracing::warn!(
+                    "reading {} titles from AniList failed: {err:#}",
+                    uncompared.len()
+                );
                 first_error.get_or_insert(err);
             }
         }
     }
     for e in state.store.unsynced(user).await? {
-        match state.anilist.save_entry(e.media.id, e.status, e.progress, e.score, &token).await {
+        match state
+            .anilist
+            .save_entry(e.media.id, e.status, e.progress, e.score, &token)
+            .await
+        {
             Ok(()) => {
-                state.store.mark_synced(e.media.id, e.updated_at, user).await?;
+                state
+                    .store
+                    .mark_synced(e.media.id, e.updated_at, user)
+                    .await?;
                 n += 1;
             }
             Err(err) => {
@@ -255,7 +301,9 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
 }
 
 async fn fetch(state: &AppState) -> anyhow::Result<Option<usize>> {
-    let Some(token) = state.token().await else { return Ok(None) };
+    let Some(token) = state.token().await else {
+        return Ok(None);
+    };
     if state.settings().await.offline_mode {
         return Ok(None);
     }
@@ -267,7 +315,10 @@ async fn fetch(state: &AppState) -> anyhow::Result<Option<usize>> {
         let missing = state.store.missing_remote(kind, &list, user).await?;
         if !missing.is_empty() {
             let kept = state.anilist.on_list(user, &missing, &token).await?;
-            let gone: Vec<i64> = missing.into_iter().filter(|id| !kept.contains(id)).collect();
+            let gone: Vec<i64> = missing
+                .into_iter()
+                .filter(|id| !kept.contains(id))
+                .collect();
             n += state.store.prune_remote(&gone, user).await?;
         }
     }
@@ -286,7 +337,10 @@ mod tests {
     fn repeated_failures_are_reported_once_until_it_works_again() {
         let h = SyncHealth::default();
         assert!(h.record(Service::Kitsu, fail()).is_err());
-        assert_eq!(h.status(Service::Kitsu).error.as_deref(), Some("no network"));
+        assert_eq!(
+            h.status(Service::Kitsu).error.as_deref(),
+            Some("no network")
+        );
         assert_eq!(h.notice(Service::Kitsu), None);
         let _ = h.record(Service::Kitsu, fail());
         assert_eq!(h.notice(Service::Kitsu).as_deref(), Some("no network"));
@@ -298,7 +352,10 @@ mod tests {
         assert!(s.last_ok.is_some() && s.error.is_none());
         let _ = h.record(Service::Kitsu, fail());
         assert_eq!(h.notice(Service::Kitsu), None);
-        assert!(h.status(Service::Kitsu).last_ok.is_some(), "the last good sync stays visible");
+        assert!(
+            h.status(Service::Kitsu).last_ok.is_some(),
+            "the last good sync stays visible"
+        );
     }
 
     #[test]

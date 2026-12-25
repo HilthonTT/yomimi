@@ -8,7 +8,9 @@ use crate::sync::Service;
 
 #[tauri::command]
 pub async fn kitsu_state(state: State<'_, AppState>) -> Result<KitsuState> {
-    let Some(s) = kitsu::session(&state).await else { return Ok(KitsuState::default()) };
+    let Some(s) = kitsu::session(&state).await else {
+        return Ok(KitsuState::default());
+    };
     Ok(KitsuState {
         name: Some(s.user.name),
         avatar: s.user.avatar,
@@ -18,7 +20,12 @@ pub async fn kitsu_state(state: State<'_, AppState>) -> Result<KitsuState> {
 }
 
 #[tauri::command]
-pub async fn kitsu_login(app: AppHandle, state: State<'_, AppState>, email: String, password: String) -> Result<KitsuState> {
+pub async fn kitsu_login(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    email: String,
+    password: String,
+) -> Result<KitsuState> {
     if email.trim().is_empty() || password.is_empty() {
         return err("Enter your Kitsu email and password.");
     }

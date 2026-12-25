@@ -21,15 +21,27 @@ impl Store {
         chapters: &[Chapter],
         at: i64,
     ) -> anyhow::Result<Vec<f64>> {
-        let Some(newest) = chapters.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max) else { return Ok(vec![]) };
+        let Some(newest) = chapters
+            .iter()
+            .map(|c| c.number)
+            .filter(|n| n.is_finite())
+            .reduce(f64::max)
+        else {
+            return Ok(vec![]);
+        };
         let mut tx = self.pool.begin().await?;
-        let known: Option<f64> = sqlx::query_scalar("SELECT newest FROM chapter_checks WHERE source_id = ? AND entry_id = ?")
-            .bind(source_id)
-            .bind(&entry.id)
-            .fetch_optional(&mut *tx)
-            .await?;
+        let known: Option<f64> = sqlx::query_scalar(
+            "SELECT newest FROM chapter_checks WHERE source_id = ? AND entry_id = ?",
+        )
+        .bind(source_id)
+        .bind(&entry.id)
+        .fetch_optional(&mut *tx)
+        .await?;
         let mut fresh: Vec<&Chapter> = match known {
-            Some(k) => chapters.iter().filter(|c| c.number.is_finite() && c.number > k).collect(),
+            Some(k) => chapters
+                .iter()
+                .filter(|c| c.number.is_finite() && c.number > k)
+                .collect(),
             None => vec![],
         };
         // Several groups can release the same chapter.
@@ -61,7 +73,10 @@ impl Store {
         .bind(newest)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("DELETE FROM chapter_updates WHERE found_at < ?").bind(at - DAYS_KEPT * 86_400).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM chapter_updates WHERE found_at < ?")
+            .bind(at - DAYS_KEPT * 86_400)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(fresh.iter().map(|c| c.number).collect())
     }
@@ -84,8 +99,14 @@ impl Store {
             .map(|r| ChapterUpdate {
                 source_id: r.get("source_id"),
                 source_name: String::new(),
-                entry: SourceEntry { id: r.get("entry_id"), title: r.get("title"), cover: r.get("cover") },
-                media: r.get::<Option<String>, _>("summary").and_then(|s| serde_json::from_str::<MediaSummary>(&s).ok()),
+                entry: SourceEntry {
+                    id: r.get("entry_id"),
+                    title: r.get("title"),
+                    cover: r.get("cover"),
+                },
+                media: r
+                    .get::<Option<String>, _>("summary")
+                    .and_then(|s| serde_json::from_str::<MediaSummary>(&s).ok()),
                 number: r.get("number"),
                 chapter_title: r.get("chapter_title"),
                 found_at: r.get("found_at"),

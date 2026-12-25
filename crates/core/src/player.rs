@@ -289,7 +289,9 @@ pub fn is_watched(position: f64, duration: f64) -> bool {
     duration > 0.0 && position / duration >= 0.85
 }
 
-pub const VIDEO_EXT: &[&str] = &["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv"];
+pub const VIDEO_EXT: &[&str] = &[
+    "mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv",
+];
 
 pub fn is_video_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
@@ -302,7 +304,10 @@ mod filler_tests {
 
     #[test]
     fn next_canon_skips_filler_runs() {
-        let f = FillerInfo { filler: vec![5.0, 6.0, 7.0, 10.0], recap: vec![8.0] };
+        let f = FillerInfo {
+            filler: vec![5.0, 6.0, 7.0, 10.0],
+            recap: vec![8.0],
+        };
         assert_eq!(f.next_canon(3.0, None), 4.0);
         assert_eq!(f.next_canon(4.0, None), 8.0);
         assert_eq!(f.next_canon(9.0, Some(10.0)), 10.0);

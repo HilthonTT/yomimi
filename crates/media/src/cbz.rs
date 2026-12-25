@@ -20,7 +20,10 @@ pub struct ComicInfo<'a> {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 impl ComicInfo<'_> {
@@ -54,14 +57,25 @@ impl ComicInfo<'_> {
             tag("ScanInformation", t);
         }
         tag("PageCount", &self.page_count.to_string());
-        tag("Manga", if self.manga_rtl { "YesAndRightToLeft" } else { "Yes" });
+        tag(
+            "Manga",
+            if self.manga_rtl {
+                "YesAndRightToLeft"
+            } else {
+                "Yes"
+            },
+        );
         x.push_str("</ComicInfo>\n");
         x
     }
 }
 
 pub fn trim_num(n: f64) -> String {
-    if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
+    if n.fract() == 0.0 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
 }
 
 pub fn image_ext(bytes: &[u8]) -> &'static str {
@@ -69,14 +83,45 @@ pub fn image_ext(bytes: &[u8]) -> &'static str {
         [0xFF, 0xD8, ..] => "jpg",
         [0x89, b'P', b'N', b'G', ..] => "png",
         [b'G', b'I', b'F', ..] => "gif",
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
-        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f', ..] => "avif",
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => "webp",
+        [
+            _,
+            _,
+            _,
+            _,
+            b'f',
+            b't',
+            b'y',
+            b'p',
+            b'a',
+            b'v',
+            b'i',
+            b'f',
+            ..,
+        ] => "avif",
         _ => "jpg",
     }
 }
 
 pub fn looks_like_text(bytes: &[u8]) -> bool {
-    let start = bytes.iter().position(|b| !b.is_ascii_whitespace()).map_or(&[][..], |i| &bytes[i..]);
+    let start = bytes
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .map_or(&[][..], |i| &bytes[i..]);
     matches!(start.first(), Some(b'<' | b'{' | b'['))
 }
 
@@ -94,7 +139,8 @@ pub fn mime_for(ext: &str) -> &'static str {
 pub fn write_cbz<P: PageBytes>(path: &Path, pages: &[P], comic_info: &str) -> anyhow::Result<()> {
     crate::book::write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
-        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
         for (i, page) in pages.iter().enumerate() {
             let bytes = page.bytes()?;
             zip.start_file(format!("{:04}.{}", i + 1, image_ext(&bytes)), opts)?;
@@ -107,10 +153,15 @@ pub fn write_cbz<P: PageBytes>(path: &Path, pages: &[P], comic_info: &str) -> an
     })
 }
 
-pub fn write_cbz_bundle<P: PageBytes>(path: &Path, chapters: &[BookChapter<P>], comic_info: &str) -> anyhow::Result<()> {
+pub fn write_cbz_bundle<P: PageBytes>(
+    path: &Path,
+    chapters: &[BookChapter<P>],
+    comic_info: &str,
+) -> anyhow::Result<()> {
     crate::book::write_atomic(path, |file| {
         let mut zip = zip::ZipWriter::new(file);
-        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
         for (c, chapter) in chapters.iter().enumerate() {
             let folder = bundle_folder(c, &chapter.title);
             for (i, page) in chapter.pages.iter().enumerate() {
@@ -129,13 +180,18 @@ pub fn write_cbz_bundle<P: PageBytes>(path: &Path, chapters: &[BookChapter<P>], 
 fn in_folder(name: &str, folder: Option<&str>) -> bool {
     match folder {
         None => true,
-        Some(f) => name.strip_prefix(f).is_some_and(|rest| rest.starts_with('/') && !rest[1..].contains('/')),
+        Some(f) => name
+            .strip_prefix(f)
+            .is_some_and(|rest| rest.starts_with('/') && !rest[1..].contains('/')),
     }
 }
 
 pub fn folder_page_count(path: &Path, folder: &str) -> anyhow::Result<usize> {
     let zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-    Ok(sorted_images(&zip).iter().filter(|n| in_folder(n, Some(folder))).count())
+    Ok(sorted_images(&zip)
+        .iter()
+        .filter(|n| in_folder(n, Some(folder)))
+        .count())
 }
 
 pub fn read_folder_page(path: &Path, folder: &str, index: usize) -> anyhow::Result<Vec<u8>> {
@@ -153,11 +209,18 @@ pub fn read_folder_page(path: &Path, folder: &str, index: usize) -> anyhow::Resu
 
 fn is_image(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    !n.starts_with("__macosx") && [".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif"].iter().any(|e| n.ends_with(e))
+    !n.starts_with("__macosx")
+        && [".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif"]
+            .iter()
+            .any(|e| n.ends_with(e))
 }
 
 fn sorted_images<R: Read + std::io::Seek>(zip: &zip::ZipArchive<R>) -> Vec<String> {
-    let mut names: Vec<String> = zip.file_names().filter(|n| is_image(n)).map(String::from).collect();
+    let mut names: Vec<String> = zip
+        .file_names()
+        .filter(|n| is_image(n))
+        .map(String::from)
+        .collect();
     names.sort_by(|a, b| natural_cmp(a, b));
     names
 }
@@ -179,7 +242,10 @@ pub fn page_count(path: &Path) -> anyhow::Result<usize> {
 
 pub fn read_page(path: &Path, index: usize) -> anyhow::Result<Vec<u8>> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-    let name = sorted_images(&zip).into_iter().nth(index).context("page out of range")?;
+    let name = sorted_images(&zip)
+        .into_iter()
+        .nth(index)
+        .context("page out of range")?;
     let mut f = zip.by_name(&name)?;
     let mut v = Vec::with_capacity(f.size().min(64 * 1024 * 1024) as usize);
     f.read_to_end(&mut v)?;
@@ -220,8 +286,17 @@ mod tests {
         let png = b"\x89PNG\r\n\x1a\nxx".to_vec();
         let jpg = vec![0xFF, 0xD8, 1, 2];
         let info = ComicInfo {
-            series: "A & B", number: 3.5, title: None, summary: Some("<x>"), genres: &["Action".into()],
-            year: Some(2020), page_count: 2, web: None, manga_rtl: true, translator: Some("G & H"), volume: None,
+            series: "A & B",
+            number: 3.5,
+            title: None,
+            summary: Some("<x>"),
+            genres: &["Action".into()],
+            year: Some(2020),
+            page_count: 2,
+            web: None,
+            manga_rtl: true,
+            translator: Some("G & H"),
+            volume: None,
         };
         let xml = info.to_xml();
         assert!(xml.contains("<Series>A &amp; B</Series>"));
@@ -241,20 +316,43 @@ mod tests {
         let jpg = vec![0xFF, 0xD8, 1, 2];
         let png = b"\x89PNG\r\n\x1a\nxx".to_vec();
         let chapters = vec![
-            BookChapter { title: "Chapter 1".into(), pages: vec![jpg.clone(), jpg.clone()] },
-            BookChapter { title: "Chapter 2: A/B".into(), pages: vec![png.clone()] },
+            BookChapter {
+                title: "Chapter 1".into(),
+                pages: vec![jpg.clone(), jpg.clone()],
+            },
+            BookChapter {
+                title: "Chapter 2: A/B".into(),
+                pages: vec![png.clone()],
+            },
         ];
         write_cbz_bundle(&path, &chapters, "<ComicInfo/>").unwrap();
         let zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
         let mut names: Vec<&str> = zip.file_names().collect();
         names.sort();
-        assert_eq!(names, ["001 - Chapter 1/0001.jpg", "001 - Chapter 1/0002.jpg", "002 - Chapter 2_ A_B/0001.png", "ComicInfo.xml"]);
+        assert_eq!(
+            names,
+            [
+                "001 - Chapter 1/0001.jpg",
+                "001 - Chapter 1/0002.jpg",
+                "002 - Chapter 2_ A_B/0001.png",
+                "ComicInfo.xml"
+            ]
+        );
         assert_eq!(page_count(&path).unwrap(), 3);
         let f2 = bundle_folder(1, "Chapter 2: A/B");
         assert_eq!(folder_page_count(&path, &f2).unwrap(), 1);
         assert_eq!(read_folder_page(&path, &f2, 0).unwrap(), png);
-        assert_eq!(folder_page_count(&path, &bundle_folder(0, "Chapter 1")).unwrap(), 2);
-        assert!(!dir.read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".part")));
+        assert_eq!(
+            folder_page_count(&path, &bundle_folder(0, "Chapter 1")).unwrap(),
+            2
+        );
+        assert!(
+            !dir.read_dir().unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".part"))
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -3,7 +3,10 @@
 use anyhow::Context;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use yomimi_core::{AutoRule, Bookmark, HistoryEntry, LibraryEntry, MediaSummary, Note, Playlist, ReaderPrefs, Settings, SourceLink};
+use yomimi_core::{
+    AutoRule, Bookmark, HistoryEntry, LibraryEntry, MediaSummary, Note, Playlist, ReaderPrefs,
+    Settings, SourceLink,
+};
 
 use crate::Store;
 
@@ -29,12 +32,21 @@ impl Store {
         settings.torrent_client.password.clear();
         settings.incognito = false;
         let links: Vec<(i64, String, String, String)> =
-            sqlx::query_as("SELECT media_id, source_id, entry_id, entry_title FROM source_links").fetch_all(&self.pool).await?;
+            sqlx::query_as("SELECT media_id, source_id, entry_id, entry_title FROM source_links")
+                .fetch_all(&self.pool)
+                .await?;
         let links: Vec<SourceLink> = links
             .into_iter()
-            .map(|(media_id, source_id, entry_id, entry_title)| SourceLink { media_id, source_id, entry_id, entry_title })
+            .map(|(media_id, source_id, entry_id, entry_title)| SourceLink {
+                media_id,
+                source_id,
+                entry_id,
+                entry_title,
+            })
             .collect();
-        let prefs: Vec<(i64, String)> = sqlx::query_as("SELECT media_id, prefs FROM reader_prefs").fetch_all(&self.pool).await?;
+        let prefs: Vec<(i64, String)> = sqlx::query_as("SELECT media_id, prefs FROM reader_prefs")
+            .fetch_all(&self.pool)
+            .await?;
         let prefs: Vec<serde_json::Value> = prefs
             .into_iter()
             .filter_map(|(id, p)| Some(serde_json::json!({ "media_id": id, "prefs": serde_json::from_str::<ReaderPrefs>(&p).ok()? })))
@@ -43,7 +55,10 @@ impl Store {
         let rules = self.auto_rules().await?;
 
         // Playlists and rules only hold ids; keep the titles so they work before anything is looked up.
-        let mut ids: Vec<i64> = playlists.iter().flat_map(|p| p.items.iter().map(|i| i.media_id)).collect();
+        let mut ids: Vec<i64> = playlists
+            .iter()
+            .flat_map(|p| p.items.iter().map(|i| i.media_id))
+            .collect();
         ids.extend(rules.iter().map(|r| r.media_id));
         ids.sort_unstable();
         ids.dedup();
@@ -70,8 +85,13 @@ impl Store {
     /// Restores a backup and returns how many library titles it held. The whole file is read
     /// before anything is saved, so a damaged one changes nothing.
     pub async fn import_json(&self, v: &serde_json::Value) -> anyhow::Result<usize> {
-        if v.get("version").and_then(|n| n.as_u64()).is_some_and(|n| n > VERSION) {
-            anyhow::bail!("This backup was made by a newer version of yomimi. Update yomimi, then import it again.");
+        if v.get("version")
+            .and_then(|n| n.as_u64())
+            .is_some_and(|n| n > VERSION)
+        {
+            anyhow::bail!(
+                "This backup was made by a newer version of yomimi. Update yomimi, then import it again."
+            );
         }
         let settings: Option<Settings> = part(v, "settings")?;
         let bookmarks: Vec<Bookmark> = part(v, "bookmarks")?.unwrap_or_default();
@@ -93,7 +113,10 @@ impl Store {
             let current = current.torrent_client;
             let client = &mut s.torrent_client;
             // Backups have no password. Keep the saved one if it's for the same client.
-            if client.password.is_empty() && client.url == current.url && client.username == current.username {
+            if client.password.is_empty()
+                && client.url == current.url
+                && client.username == current.username
+            {
                 client.password = current.password;
             }
             self.save_settings(&s).await?;
@@ -162,7 +185,10 @@ impl Store {
             let same = |o: &Playlist| {
                 o.name == p.name
                     && o.items.len() == p.items.len()
-                    && o.items.iter().zip(&p.items).all(|(a, b)| a.media_id == b.media_id && a.episode == b.episode)
+                    && o.items
+                        .iter()
+                        .zip(&p.items)
+                        .all(|(a, b)| a.media_id == b.media_id && a.episode == b.episode)
             };
             if !existing.iter().any(same) {
                 p.id = 0;

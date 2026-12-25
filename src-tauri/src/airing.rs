@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
-use yomimi_core::{AutoRule, ListStatus, MediaKind, MediaSummary, ReleasePrefs, StreamCandidate, StreamKind, rank};
+use yomimi_core::{
+    AutoRule, ListStatus, MediaKind, MediaSummary, ReleasePrefs, StreamCandidate, StreamKind, rank,
+};
 use yomimi_media::torrent::Want;
 use yomimi_store::now;
 
@@ -58,8 +60,15 @@ async fn pass(app: &AppHandle) -> anyhow::Result<()> {
     let mut fresh = vec![];
     for (media, status) in &statuses {
         state.store.upsert_media(media).await?;
-        let Some(latest) = status.latest_aired else { continue };
-        state.first_seen.lock().unwrap().entry((media.id, latest)).or_insert_with(now);
+        let Some(latest) = status.latest_aired else {
+            continue;
+        };
+        state
+            .first_seen
+            .lock()
+            .unwrap()
+            .entry((media.id, latest))
+            .or_insert_with(now);
         match state.store.airing_seen(media.id).await? {
             Some(seen) if latest > seen => {
                 if watching.contains_key(&media.id) {
@@ -83,41 +92,69 @@ async fn pass(app: &AppHandle) -> anyhow::Result<()> {
     if !settings.auto_download_enabled {
         return Ok(());
     }
-    let mut done = 0;
+    let mut due = vec![];
     for rule in rules.iter().filter(|r| r.enabled) {
-        let Some((media, status)) = statuses.iter().find(|(m, _)| m.id == rule.media_id) else { continue };
-        let Some(latest) = status.latest_aired else { continue };
+        let Some((media, status)) = statuses.iter().find(|(m, _)| m.id == rule.media_id) else {
+            continue;
+        };
+        let Some(latest) = status.latest_aired else {
+            continue;
+        };
         let progress = watching.get(&rule.media_id).copied().unwrap_or(0.0).floor() as i64;
         let start = rule.from_episode.max(progress + 1).max(1);
         for ep in start..=latest {
-            if done >= MAX_PER_PASS {
-                break;
-            }
             let epf = ep as f64;
             if state.store.auto_done(rule.media_id, epf).await? {
                 continue;
             }
             if ep == latest && rule.delay_minutes > 0 {
-                let first = state.first_seen.lock().unwrap().get(&(rule.media_id, latest)).copied().unwrap_or_else(now);
+                let first = state
+                    .first_seen
+                    .lock()
+                    .unwrap()
+                    .get(&(rule.media_id, latest))
+                    .copied()
+                    .unwrap_or_else(now);
                 if now() - first < rule.delay_minutes as i64 * 60 {
                     continue;
                 }
             }
-            done += 1;
-            match fetch(app, &state, rule, media, epf).await {
-                Ok(name) => {
-                    state.store.record_auto(rule.media_id, epf, &name, None).await?;
-                    if settings.notifications.auto_downloads {
-                        notify(app, &media.title.display(), &format!("Downloading episode {ep}"));
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!("auto download {} ep {ep}: {e:#}", rule.media_id);
-                    state.store.record_auto(rule.media_id, epf, "", Some(&format!("{e:#}"))).await?;
+            due.push((
+                state.store.auto_failed_at(rule.media_id, epf).await?,
+                rule,
+                media,
+                ep,
+            ));
+        }
+    }
+    // Episodes that never failed go first, then the ones that failed longest ago. Otherwise the
+    // same failures could use up every pass.
+    due.sort_by_key(|(failed, ..)| *failed);
+    for (_, rule, media, ep) in due.into_iter().take(MAX_PER_PASS) {
+        let epf = ep as f64;
+        match fetch(app, &state, rule, media, epf).await {
+            Ok(name) => {
+                state
+                    .store
+                    .record_auto(rule.media_id, epf, &name, None)
+                    .await?;
+                if settings.notifications.auto_downloads {
+                    notify(
+                        app,
+                        &media.title.display(),
+                        &format!("Downloading episode {ep}"),
+                    );
                 }
             }
-            let _ = app.emit("auto-download-changed", ());
+            Err(e) => {
+                tracing::warn!("auto download {} ep {ep}: {e:#}", rule.media_id);
+                state
+                    .store
+                    .record_auto(rule.media_id, epf, "", Some(&format!("{e:#}")))
+                    .await?;
+            }
         }
+        let _ = app.emit("auto-download-changed", ());
     }
     Ok(())
 }
@@ -127,8 +164,16 @@ fn is_hls(c: &StreamCandidate) -> bool {
     u.contains(".m3u8") || u.contains("/hls/")
 }
 
-async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &MediaSummary, episode: f64) -> anyhow::Result<String> {
-    let query = crate::commands::anime::episode_query(state, rule.media_id, episode).await.map_err(|e| anyhow::anyhow!(e.0))?;
+async fn fetch(
+    app: &AppHandle,
+    state: &AppState,
+    rule: &AutoRule,
+    media: &MediaSummary,
+    episode: f64,
+) -> anyhow::Result<String> {
+    let query = crate::commands::anime::episode_query(state, rule.media_id, episode)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.0))?;
     let sources: Vec<_> = state
         .anime_sources()
         .await
@@ -156,22 +201,39 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
         .filter(|c| !(c.kind == StreamKind::Direct && is_hls(c)))
         .collect();
     let settings = state.settings().await;
-    rank(&mut ok, &ReleasePrefs::new(&settings.preferred_resolution, &settings.torrent_search));
+    rank(
+        &mut ok,
+        &ReleasePrefs::new(&settings.preferred_resolution, &settings.torrent_search),
+    );
     ok.sort_by_key(|c| c.kind == StreamKind::Direct);
     let Some(pick) = ok.into_iter().next() else {
         if answered == 0 {
-            anyhow::bail!("Couldn't search for episode {}: {}. yomimi will try again later.", yomimi_core::num_str(episode), errors.join("; "));
+            anyhow::bail!(
+                "Couldn't search for episode {}: {}. yomimi will try again later.",
+                yomimi_core::num_str(episode),
+                errors.join("; ")
+            );
         }
         if errors.is_empty() {
             anyhow::bail!("No release matched the rule's filters.");
         }
-        anyhow::bail!("No release matched the rule's filters ({}).", errors.join("; "));
+        anyhow::bail!(
+            "No release matched the rule's filters ({}).",
+            errors.join("; ")
+        );
     };
     let client = settings.torrent_client;
     match pick.kind {
         StreamKind::Magnet if settings.debrid.enabled() && settings.debrid.use_for_auto => {
             let season = crate::commands::anime::season_of(state, Some(rule.media_id)).await;
-            crate::debrid::download(app.clone(), pick.url.clone(), pick.file_hint.clone(), Some(episode), season, media.title.display());
+            crate::debrid::download(
+                app.clone(),
+                pick.url.clone(),
+                pick.file_hint.clone(),
+                Some(episode),
+                season,
+                media.title.display(),
+            );
         }
         StreamKind::Magnet | StreamKind::Torrent if client.enabled() && client.use_for_auto => {
             crate::clients::send(state, &pick.url, Some(rule.media_id), Some(episode)).await?;
@@ -179,13 +241,28 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
         }
         StreamKind::Magnet | StreamKind::Torrent => {
             let season = crate::commands::anime::season_of(state, Some(rule.media_id)).await;
-            let want = Want { hint: pick.file_hint.as_deref(), episode: Some(episode), season };
+            let want = Want {
+                hint: pick.file_hint.as_deref(),
+                episode: Some(episode),
+                season,
+            };
             let added = state.hub.torrents.add(&pick.url, want).await?;
-            state.store.tag_torrent(&added.handle.info_hash().as_string(), Some(rule.media_id), Some(episode)).await?;
+            state
+                .store
+                .tag_torrent(
+                    &added.handle.info_hash().as_string(),
+                    Some(rule.media_id),
+                    Some(episode),
+                )
+                .await?;
             let _ = app.emit("downloads-changed", ());
         }
         StreamKind::Direct => {
-            let dir = state.paths.downloads.join("anime").join(safe_name(&media.title.display()));
+            let dir = state
+                .paths
+                .downloads
+                .join("anime")
+                .join(safe_name(&media.title.display()));
             download_direct(state, &pick, &dir, &media.title.display(), episode).await?;
             let _ = app.emit("local-changed", ());
         }
@@ -193,7 +270,13 @@ async fn fetch(app: &AppHandle, state: &AppState, rule: &AutoRule, media: &Media
     Ok(pick.title)
 }
 
-async fn download_direct(state: &AppState, c: &StreamCandidate, dir: &Path, title: &str, episode: f64) -> anyhow::Result<()> {
+async fn download_direct(
+    state: &AppState,
+    c: &StreamCandidate,
+    dir: &Path,
+    title: &str,
+    episode: f64,
+) -> anyhow::Result<()> {
     tokio::fs::create_dir_all(dir).await?;
     let ext = c
         .url
@@ -204,7 +287,11 @@ async fn download_direct(state: &AppState, c: &StreamCandidate, dir: &Path, titl
         .filter(|e| ["mkv", "mp4", "webm", "avi", "m4v"].contains(&e.as_str()))
         .unwrap_or_else(|| "mp4".into());
     let num = yomimi_media::cbz::trim_num(episode);
-    let num = if episode < 10.0 { format!("0{num}") } else { num };
+    let num = if episode < 10.0 {
+        format!("0{num}")
+    } else {
+        num
+    };
     let name = safe_name(&format!("{title} - {num}.{ext}"));
     save_url(&state.http, &c.url, &c.headers, &dir.join(&name)).await
 }
@@ -218,7 +305,10 @@ pub async fn save_url(
     if let Some(dir) = target.parent() {
         tokio::fs::create_dir_all(dir).await?;
     }
-    let part = target.with_extension(format!("{}.part", target.extension().and_then(|e| e.to_str()).unwrap_or("")));
+    let part = target.with_extension(format!(
+        "{}.part",
+        target.extension().and_then(|e| e.to_str()).unwrap_or("")
+    ));
     let mut req = http.get(url);
     for (k, v) in headers {
         req = req.header(k, v);

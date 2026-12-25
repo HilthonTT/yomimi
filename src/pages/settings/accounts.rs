@@ -2,7 +2,9 @@ use super::*;
 
 /// When a list service last synced, or why it can't.
 pub(super) fn sync_line(sync: yomimi_core::SyncStatus) -> impl IntoView {
-    let last = sync.last_ok.map(|at| tf("settings.last_synced", &[&ago(at)]));
+    let last = sync
+        .last_ok
+        .map(|at| tf("settings.last_synced", &[&ago(at)]));
     let error = sync.error.map(|e| tf("settings.sync_failed", &[&e]));
     view! {
         {error.map(|e| view! { <p class="mt-1 text-xs text-danger" role="status">{e}</p> })}
@@ -64,7 +66,8 @@ pub(super) fn AccountSection() -> impl IntoView {
         });
     };
     let open_dev = move |_| {
-        let _ = window().open_with_url_and_target("https://anilist.co/settings/developer", "_blank");
+        let _ =
+            window().open_with_url_and_target("https://anilist.co/settings/developer", "_blank");
     };
 
     view! {
@@ -144,7 +147,11 @@ pub(super) fn KitsuCard() -> impl IntoView {
     load();
     ipc::on_event_scoped("library-changed", move |_| load());
     ipc::on_event_scoped("sync-changed", move |_| load());
-    let run = move |key: &'static str, done: Option<&'static str>, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<yomimi_core::KitsuState, String>>>>| {
+    let run = move |key: &'static str,
+                    done: Option<&'static str>,
+                    fut: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<yomimi_core::KitsuState, String>>>,
+    >| {
         busy.set(Some(key));
         leptos::task::spawn_local(async move {
             match fut.await {
@@ -165,7 +172,11 @@ pub(super) fn KitsuCard() -> impl IntoView {
             return;
         }
         password.set(String::new());
-        run("login", None, Box::pin(async move { ipc::kitsu_login(&e, &p).await }));
+        run(
+            "login",
+            None,
+            Box::pin(async move { ipc::kitsu_login(&e, &p).await }),
+        );
     };
     let logout = move |_| {
         leptos::task::spawn_local(async move {
@@ -174,7 +185,13 @@ pub(super) fn KitsuCard() -> impl IntoView {
         });
     };
     let spinner_or = move |key: &'static str, icon: &'static str| {
-        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+        move || {
+            if busy.get() == Some(key) {
+                view! { <Spinner class="h-4 w-4"/> }.into_any()
+            } else {
+                view! { <Icon name=icon class="h-4 w-4"/> }.into_any()
+            }
+        }
     };
     view! {
         {move || match state.get().and_then(|s| s.name.clone().map(|n| (n, s))) {
@@ -237,7 +254,11 @@ pub(super) fn SimklCard() -> impl IntoView {
     ipc::on_event_scoped("auth-changed", move |_| load());
     ipc::on_event_scoped("library-changed", move |_| load());
     ipc::on_event_scoped("sync-changed", move |_| load());
-    let run = move |key: &'static str, done: Option<&'static str>, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<yomimi_core::SimklState, String>>>>| {
+    let run = move |key: &'static str,
+                    done: Option<&'static str>,
+                    fut: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<yomimi_core::SimklState, String>>>,
+    >| {
         busy.set(Some(key));
         leptos::task::spawn_local(async move {
             match fut.await {
@@ -277,7 +298,13 @@ pub(super) fn SimklCard() -> impl IntoView {
         });
     };
     let spinner_or = move |key: &'static str, icon: &'static str| {
-        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+        move || {
+            if busy.get() == Some(key) {
+                view! { <Spinner class="h-4 w-4"/> }.into_any()
+            } else {
+                view! { <Icon name=icon class="h-4 w-4"/> }.into_any()
+            }
+        }
     };
     view! {
         {move || {
@@ -447,7 +474,13 @@ pub(super) fn MalCard() -> impl IntoView {
         let _ = window().open_with_url_and_target("https://myanimelist.net/apiconfig", "_blank");
     };
     let spinner_or = move |key: &'static str, icon: &'static str| {
-        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+        move || {
+            if busy.get() == Some(key) {
+                view! { <Spinner class="h-4 w-4"/> }.into_any()
+            } else {
+                view! { <Icon name=icon class="h-4 w-4"/> }.into_any()
+            }
+        }
     };
 
     view! {

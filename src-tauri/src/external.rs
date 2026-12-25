@@ -50,10 +50,20 @@ impl Kind {
 
     fn candidates(self) -> Vec<PathBuf> {
         let list: &[&str] = match self {
-            Self::Mpv if cfg!(windows) => &[r"C:\Program Files\mpv\mpv.exe", r"C:\Program Files (x86)\mpv\mpv.exe"],
-            Self::Mpv if cfg!(target_os = "macos") => &["/Applications/mpv.app/Contents/MacOS/mpv", "/opt/homebrew/bin/mpv", "/usr/local/bin/mpv"],
+            Self::Mpv if cfg!(windows) => &[
+                r"C:\Program Files\mpv\mpv.exe",
+                r"C:\Program Files (x86)\mpv\mpv.exe",
+            ],
+            Self::Mpv if cfg!(target_os = "macos") => &[
+                "/Applications/mpv.app/Contents/MacOS/mpv",
+                "/opt/homebrew/bin/mpv",
+                "/usr/local/bin/mpv",
+            ],
             Self::Mpv => &["/usr/bin/mpv", "/usr/local/bin/mpv"],
-            Self::Vlc if cfg!(windows) => &[r"C:\Program Files\VideoLAN\VLC\vlc.exe", r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe"],
+            Self::Vlc if cfg!(windows) => &[
+                r"C:\Program Files\VideoLAN\VLC\vlc.exe",
+                r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
+            ],
             Self::Vlc if cfg!(target_os = "macos") => &["/Applications/VLC.app/Contents/MacOS/VLC"],
             Self::Vlc => &["/usr/bin/vlc", "/usr/local/bin/vlc", "/snap/bin/vlc"],
             Self::Mpc => &[
@@ -69,13 +79,16 @@ impl Kind {
         if !configured.trim().is_empty() {
             return PathBuf::from(configured.trim());
         }
-        self.candidates().into_iter().find(|p| p.exists()).unwrap_or_else(|| {
-            PathBuf::from(match self {
-                Self::Mpv => "mpv",
-                Self::Vlc => "vlc",
-                Self::Mpc => "mpc-hc64",
+        self.candidates()
+            .into_iter()
+            .find(|p| p.exists())
+            .unwrap_or_else(|| {
+                PathBuf::from(match self {
+                    Self::Mpv => "mpv",
+                    Self::Vlc => "vlc",
+                    Self::Mpc => "mpc-hc64",
+                })
             })
-        })
     }
 }
 
@@ -93,7 +106,10 @@ struct Sample {
 }
 
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(48231)
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .unwrap_or(48231)
 }
 
 async fn mpv_query<S: AsyncRead + AsyncWrite + Unpin>(stream: S) -> anyhow::Result<Sample> {
@@ -105,7 +121,9 @@ async fn mpv_query<S: AsyncRead + AsyncWrite + Unpin>(stream: S) -> anyhow::Resu
     let mut lines = BufReader::new(r).lines();
     let (mut pos, mut dur, mut paused) = (None, None, None);
     while pos.is_none() || dur.is_none() || paused.is_none() {
-        let Some(line) = lines.next_line().await? else { break };
+        let Some(line) = lines.next_line().await? else {
+            break;
+        };
         let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
         match v["request_id"].as_i64() {
             Some(1) => pos = Some(v["data"].as_f64().unwrap_or(0.0)),
@@ -114,7 +132,11 @@ async fn mpv_query<S: AsyncRead + AsyncWrite + Unpin>(stream: S) -> anyhow::Resu
             _ => {}
         }
     }
-    Ok(Sample { position: pos.context("no position")?, duration: dur.unwrap_or(0.0), paused: paused.unwrap_or(false) })
+    Ok(Sample {
+        position: pos.context("no position")?,
+        duration: dur.unwrap_or(0.0),
+        paused: paused.unwrap_or(false),
+    })
 }
 
 fn html_value(html: &str, id: &str) -> Option<f64> {
@@ -146,13 +168,30 @@ impl Tracker {
                     .json()
                     .await?;
                 let duration = v["length"].as_f64().unwrap_or(0.0);
-                let position = v["position"].as_f64().map(|p| p * duration).filter(|_| duration > 0.0).or(v["time"].as_f64()).unwrap_or(0.0);
-                Ok(Sample { position, duration, paused: v["state"].as_str() == Some("paused") })
+                let position = v["position"]
+                    .as_f64()
+                    .map(|p| p * duration)
+                    .filter(|_| duration > 0.0)
+                    .or(v["time"].as_f64())
+                    .unwrap_or(0.0);
+                Ok(Sample {
+                    position,
+                    duration,
+                    paused: v["state"].as_str() == Some("paused"),
+                })
             }
             Self::Mpc { port } => {
-                let html = http.get(format!("http://127.0.0.1:{port}/variables.html")).timeout(timeout).send().await?.text().await?;
+                let html = http
+                    .get(format!("http://127.0.0.1:{port}/variables.html"))
+                    .timeout(timeout)
+                    .send()
+                    .await?
+                    .text()
+                    .await?;
                 Ok(Sample {
-                    position: html_value(&html, "position").context("MPC-HC web interface is off")? / 1000.0,
+                    position: html_value(&html, "position")
+                        .context("MPC-HC web interface is off")?
+                        / 1000.0,
                     duration: html_value(&html, "duration").unwrap_or(0.0) / 1000.0,
                     paused: html_value(&html, "state") == Some(1.0),
                 })
@@ -163,7 +202,10 @@ impl Tracker {
 
 fn target(state: &AppState, input: &Input) -> (String, BTreeMap<String, String>) {
     match input {
-        Input::Torrent { id, file } => (format!("{}/raw/{id}/{file}", state.hub.base()), BTreeMap::new()),
+        Input::Torrent { id, file } => (
+            format!("{}/raw/{id}/{file}", state.hub.base()),
+            BTreeMap::new(),
+        ),
         Input::Url { url, headers } => (url.clone(), headers.clone()),
         Input::File(p) => (p.to_string_lossy().into_owned(), BTreeMap::new()),
     }
@@ -187,9 +229,13 @@ pub async fn start(
 ) -> anyhow::Result<PlaybackSession> {
     let state = app.state::<AppState>();
     let settings = state.settings().await;
-    let kind = Kind::parse(&settings.external_player.kind).filter(|_| !crate::remote::is_remote_call());
+    let kind =
+        Kind::parse(&settings.external_player.kind).filter(|_| !crate::remote::is_remote_call());
     let Some(kind) = kind else {
-        let mut s = state.hub.open(input, title, media_id, episode, resume).await?;
+        let mut s = state
+            .hub
+            .open(input, title, media_id, episode, resume)
+            .await?;
         s.playlist = playlist;
         return Ok(s);
     };
@@ -204,7 +250,10 @@ pub async fn start(
             let ipc = if cfg!(windows) {
                 format!(r"\\.\pipe\yomimi-mpv-{id}")
             } else {
-                std::env::temp_dir().join(format!("yomimi-mpv-{id}.sock")).to_string_lossy().into_owned()
+                std::env::temp_dir()
+                    .join(format!("yomimi-mpv-{id}.sock"))
+                    .to_string_lossy()
+                    .into_owned()
             };
             let mut args = vec![
                 format!("--input-ipc-server={ipc}"),
@@ -215,7 +264,10 @@ pub async fn start(
                 args.push(format!("--start={start_at:.0}"));
             }
             if !headers.is_empty() {
-                let fields: Vec<String> = headers.iter().map(|(k, v)| format!("{k}: {}", v.replace(',', "\\,"))).collect();
+                let fields: Vec<String> = headers
+                    .iter()
+                    .map(|(k, v)| format!("{k}: {}", v.replace(',', "\\,")))
+                    .collect();
                 args.push(format!("--http-header-fields={}", fields.join(",")));
             }
             args.push("--".into());
@@ -245,7 +297,11 @@ pub async fn start(
                     _ => {}
                 }
             }
-            (kind.binary(&cfg.vlc_path), args, Tracker::Vlc { port, password })
+            (
+                kind.binary(&cfg.vlc_path),
+                args,
+                Tracker::Vlc { port, password },
+            )
         }
         Kind::Mpc => {
             let mut args = vec![url.clone(), "/play".into(), "/close".into()];
@@ -253,7 +309,11 @@ pub async fn start(
                 args.push("/start".into());
                 args.push(format!("{}", (start_at * 1000.0) as i64));
             }
-            (kind.binary(&cfg.mpc_path), args, Tracker::Mpc { port: cfg.mpc_port })
+            (
+                kind.binary(&cfg.mpc_path),
+                args,
+                Tracker::Mpc { port: cfg.mpc_port },
+            )
         }
     };
     let child = Command::new(&binary)
@@ -262,14 +322,24 @@ pub async fn start(
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .with_context(|| format!("Couldn't start {} ({}). Set its path in Settings → Player.", kind.name(), binary.display()))?;
+        .with_context(|| {
+            format!(
+                "Couldn't start {} ({}). Set its path in Settings → Player.",
+                kind.name(),
+                binary.display()
+            )
+        })?;
 
     let torrent_id = match input {
         Input::Torrent { id, .. } => Some(id),
         _ => None,
     };
     let stop_signal = Arc::new(tokio::sync::Notify::new());
-    *state.external.lock().unwrap() = Some(Running { id: id.clone(), torrent_id, stop: stop_signal.clone() });
+    *state.external.lock().unwrap() = Some(Running {
+        id: id.clone(),
+        torrent_id,
+        stop: stop_signal.clone(),
+    });
     let session = PlaybackSession {
         id: id.clone(),
         title,
@@ -293,11 +363,25 @@ pub async fn start(
 
 type Task = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
-fn watch(app: AppHandle, session: PlaybackSession, input: Input, child: tokio::process::Child, tracker: Tracker, stop: Arc<tokio::sync::Notify>) -> Task {
+fn watch(
+    app: AppHandle,
+    session: PlaybackSession,
+    input: Input,
+    child: tokio::process::Child,
+    tracker: Tracker,
+    stop: Arc<tokio::sync::Notify>,
+) -> Task {
     Box::pin(watch_inner(app, session, input, child, tracker, stop))
 }
 
-async fn watch_inner(app: AppHandle, session: PlaybackSession, input: Input, mut child: tokio::process::Child, tracker: Tracker, stop: Arc<tokio::sync::Notify>) {
+async fn watch_inner(
+    app: AppHandle,
+    session: PlaybackSession,
+    input: Input,
+    mut child: tokio::process::Child,
+    tracker: Tracker,
+    stop: Arc<tokio::sync::Notify>,
+) {
     let state = app.state::<AppState>();
     let media = match session.media_id {
         Some(id) => state.store.cached_media(id).await.ok().flatten(),
@@ -323,7 +407,14 @@ async fn watch_inner(app: AppHandle, session: PlaybackSession, input: Input, mut
                 failures = 0;
                 last = Some(sample);
                 if let (Some(m), Some(ep)) = (media.as_ref(), session.episode) {
-                    state.presence.watching(&state.settings().await, m, ep, sample.position, sample.duration, sample.paused);
+                    state.presence.watching(
+                        &state.settings().await,
+                        m,
+                        ep,
+                        sample.position,
+                        sample.duration,
+                        sample.paused,
+                    );
                 }
                 if last_save.elapsed() >= Duration::from_secs(5) {
                     last_save = Instant::now();
@@ -367,8 +458,14 @@ async fn watch_inner(app: AppHandle, session: PlaybackSession, input: Input, mut
     }
     let next = match session.playlist {
         Some(_) => crate::commands::playlists::advance(app.clone()).await,
-        None => match (session.media_id, session.episode, state.settings().await.autoplay_next) {
-            (Some(m), Some(ep), true) => crate::commands::local::open_local(&app, m, ep + 1.0).await.ok(),
+        None => match (
+            session.media_id,
+            session.episode,
+            state.settings().await.autoplay_next,
+        ) {
+            (Some(m), Some(ep), true) => crate::commands::local::open_local(&app, m, ep + 1.0)
+                .await
+                .ok(),
             _ => None,
         },
     };
@@ -378,11 +475,15 @@ async fn watch_inner(app: AppHandle, session: PlaybackSession, input: Input, mut
 }
 
 async fn save(app: &AppHandle, session: &PlaybackSession, sample: Sample) {
-    let (Some(m), Some(ep)) = (session.media_id, session.episode) else { return };
+    let (Some(m), Some(ep)) = (session.media_id, session.episode) else {
+        return;
+    };
     if sample.position < 1.0 {
         return;
     }
-    if let Err(e) = crate::commands::player::record_position(app, m, ep, sample.position, sample.duration).await {
+    if let Err(e) =
+        crate::commands::player::record_position(app, m, ep, sample.position, sample.duration).await
+    {
         tracing::warn!("saving external player position failed: {e:#}");
     }
 }

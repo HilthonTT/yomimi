@@ -10,7 +10,9 @@ use futures::stream::BoxStream;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use yomimi_cast::{Client, Command, Found, Item, Source};
-use yomimi_core::{CastAction, CastDevice, CastNow, CastRequest, CastState, CastStatus, PlaybackSession};
+use yomimi_core::{
+    CastAction, CastDevice, CastNow, CastRequest, CastState, CastStatus, PlaybackSession,
+};
 use yomimi_media::MediaHub;
 
 use crate::AppState;
@@ -38,18 +40,27 @@ impl Source for HubSource {
         self.0.seek_start(session, t).await.unwrap_or(t)
     }
 
-    async fn video(&self, session: &str, t: f64, audio: usize) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>> {
+    async fn video(
+        &self,
+        session: &str,
+        t: f64,
+        audio: usize,
+    ) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>> {
         Ok(self.0.play(session, None, t, audio).await?.boxed())
     }
 
     fn subtitles(&self, session: &str, track: u64) -> Option<(Vec<String>, bool)> {
         let snap = self.0.session(session).ok()?.subs.snapshot(Some(track), 0);
-        snap.header.is_some().then_some((snap.events, snap.complete))
+        snap.header
+            .is_some()
+            .then_some((snap.events, snap.complete))
     }
 }
 
 pub async fn devices(state: &AppState) -> anyhow::Result<Vec<CastDevice>> {
-    let found = yomimi_cast::discover(Duration::from_secs(4)).await.context("yomimi couldn't look for TVs on your network")?;
+    let found = yomimi_cast::discover(Duration::from_secs(4))
+        .await
+        .context("yomimi couldn't look for TVs on your network")?;
     let list = found.iter().map(|f| f.device.clone()).collect();
     *state.cast.found.lock().unwrap() = found;
     Ok(list)
@@ -71,15 +82,30 @@ pub async fn start(app: &AppHandle, r: CastRequest) -> anyhow::Result<()> {
     // Something else on the same TV: it stays connected.
     let same = {
         let active = state.cast.active.lock().unwrap();
-        active.as_ref().filter(|a| a.device == r.device.id).map(|a| a.commands.clone())
+        active
+            .as_ref()
+            .filter(|a| a.device == r.device.id)
+            .map(|a| a.commands.clone())
     };
-    let old = state.cast.now.lock().unwrap().as_ref().map(|n| (n.session.id.clone(), n.status.position)).filter(|(id, _)| *id != session.id);
+    let old = state
+        .cast
+        .now
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|n| (n.session.id.clone(), n.status.position))
+        .filter(|(id, _)| *id != session.id);
     if let Some(commands) = same {
         // Known before the TV answers, so its updates are matched to the right episode.
         if let Some(now) = state.cast.now.lock().unwrap().as_mut() {
             now.session = session.clone();
             now.request = r.clone();
-            now.status = CastStatus { session: session.id.clone(), state: CastState::Loading, position: r.position, ..now.status.clone() };
+            now.status = CastStatus {
+                session: session.id.clone(),
+                state: CastState::Loading,
+                position: r.position,
+                ..now.status.clone()
+            };
         }
         if commands.send(Command::Open(item.clone())).is_ok() {
             close_old(&state, old).await;
@@ -87,9 +113,22 @@ pub async fn start(app: &AppHandle, r: CastRequest) -> anyhow::Result<()> {
         }
     }
     stop(&state).await;
-    let known = state.cast.found.lock().unwrap().iter().find(|f| f.device.id == r.device.id).cloned();
-    let found = known.with_context(|| format!("{} isn't on your network any more.", r.device.name))?;
-    let lost = || format!("Couldn't connect to {}. Check that it's on and on the same network as this computer", found.device.name);
+    let known = state
+        .cast
+        .found
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|f| f.device.id == r.device.id)
+        .cloned();
+    let found =
+        known.with_context(|| format!("{} isn't on your network any more.", r.device.name))?;
+    let lost = || {
+        format!(
+            "Couldn't connect to {}. Check that it's on and on the same network as this computer",
+            found.device.name
+        )
+    };
     let (client, events) = Client::connect(found.addr).await.with_context(lost)?;
     client.launch().await?;
     let (commands, rx) = mpsc::unbounded_channel();
@@ -102,7 +141,11 @@ pub async fn start(app: &AppHandle, r: CastRequest) -> anyhow::Result<()> {
         volume: 1.0,
         muted: false,
     };
-    *state.cast.now.lock().unwrap() = Some(CastNow { status, session, request: r });
+    *state.cast.now.lock().unwrap() = Some(CastNow {
+        status,
+        session,
+        request: r,
+    });
     let source = Arc::new(HubSource(state.hub.clone()));
     let device = found.device.clone();
     let app = app.clone();
@@ -115,7 +158,11 @@ pub async fn start(app: &AppHandle, r: CastRequest) -> anyhow::Result<()> {
             ended(&app).await;
         }
     });
-    *state.cast.active.lock().unwrap() = Some(Active { device: found.device.id, commands, task });
+    *state.cast.active.lock().unwrap() = Some(Active {
+        device: found.device.id,
+        commands,
+        task,
+    });
     close_old(&state, old).await;
     Ok(())
 }
@@ -130,24 +177,37 @@ pub fn act(state: &AppState, action: CastAction) -> anyhow::Result<()> {
     if let Some(now) = state.cast.now.lock().unwrap().as_mut() {
         match action {
             CastAction::Audio { index } => now.request.audio = index,
-            CastAction::Subtitles { track, delay } => (now.request.track, now.request.delay) = (track, delay),
+            CastAction::Subtitles { track, delay } => {
+                (now.request.track, now.request.delay) = (track, delay)
+            }
             _ => {}
         }
     }
     let active = state.cast.active.lock().unwrap();
-    active.as_ref().and_then(|a| a.commands.send(Command::Act(action)).ok()).context("Nothing is playing on a TV")
+    active
+        .as_ref()
+        .and_then(|a| a.commands.send(Command::Act(action)).ok())
+        .context("Nothing is playing on a TV")
 }
 
 /// Ends casting and waits for the TV to close its player.
 pub async fn stop(state: &AppState) {
-    let Some(active) = state.cast.active.lock().unwrap().take() else { return };
+    let Some(active) = state.cast.active.lock().unwrap().take() else {
+        return;
+    };
     let _ = active.commands.send(Command::Stop);
     let _ = tokio::time::timeout(Duration::from_secs(4), active.task).await;
 }
 
 /// What is on the TV. None once it's no longer connected.
 pub fn now(state: &AppState) -> Option<CastNow> {
-    state.cast.now.lock().unwrap().clone().filter(|n| n.status.connected())
+    state
+        .cast
+        .now
+        .lock()
+        .unwrap()
+        .clone()
+        .filter(|n| n.status.connected())
 }
 
 /// Passes updates on to the window and saves the position every few seconds.
@@ -169,7 +229,9 @@ async fn follow(app: &AppHandle, mut updates: mpsc::UnboundedReceiver<CastStatus
         let _ = app.emit("cast-changed", &status);
         let changed = status.state != last_state;
         last_state = status.state;
-        if status.state != CastState::Loading && (changed || saved.elapsed() >= Duration::from_secs(5)) {
+        if status.state != CastState::Loading
+            && (changed || saved.elapsed() >= Duration::from_secs(5))
+        {
             saved = Instant::now();
             save(app, &session, &status).await;
         }
@@ -190,17 +252,28 @@ async fn ended(app: &AppHandle) {
 
 async fn save(app: &AppHandle, session: &PlaybackSession, status: &CastStatus) {
     let state = app.state::<AppState>();
-    let (Some(id), Some(episode)) = (session.media_id, session.episode) else { return };
+    let (Some(id), Some(episode)) = (session.media_id, session.episode) else {
+        return;
+    };
     let duration = session.probe.duration.unwrap_or(0.0);
     if status.active()
         && let Ok(Some(media)) = state.store.cached_media(id).await
     {
-        state.presence.watching(&state.settings().await, &media, episode, status.position, duration, status.state == CastState::Paused);
+        state.presence.watching(
+            &state.settings().await,
+            &media,
+            episode,
+            status.position,
+            duration,
+            status.state == CastState::Paused,
+        );
     }
     if status.position < 1.0 {
         return;
     }
-    if let Err(e) = crate::commands::player::record_position(app, id, episode, status.position, duration).await {
+    if let Err(e) =
+        crate::commands::player::record_position(app, id, episode, status.position, duration).await
+    {
         tracing::warn!("saving the position on the TV failed: {e:#}");
     }
 }

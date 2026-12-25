@@ -24,32 +24,39 @@ pub(super) fn MangaUpdatesCard() -> impl IntoView {
     load();
     ipc::on_event_scoped("library-changed", move |_| load());
     ipc::on_event_scoped("sync-changed", move |_| load());
-    let run = move |key: &'static str, done: Option<&'static str>, fut: Pin<Box<dyn Future<Output = Result<MangaUpdatesState, String>>>>| {
-        busy.set(Some(key));
-        leptos::task::spawn_local(async move {
-            match fut.await {
-                Ok(s) => {
-                    state.try_set(Some(s));
-                    if let Some(msg) = done {
-                        toast.info(t(msg));
+    let run =
+        move |key: &'static str,
+              done: Option<&'static str>,
+              fut: Pin<Box<dyn Future<Output = Result<MangaUpdatesState, String>>>>| {
+            busy.set(Some(key));
+            leptos::task::spawn_local(async move {
+                match fut.await {
+                    Ok(s) => {
+                        state.try_set(Some(s));
+                        if let Some(msg) = done {
+                            toast.info(t(msg));
+                        }
+                    }
+                    Err(e) => {
+                        toast.error(e);
+                        // Part of it may have worked.
+                        load();
                     }
                 }
-                Err(e) => {
-                    toast.error(e);
-                    // Part of it may have worked.
-                    load();
-                }
-            }
-            busy.try_set(None);
-        });
-    };
+                busy.try_set(None);
+            });
+        };
     let login = move || {
         let (u, p) = (username.get_untracked(), password.get_untracked());
         if u.trim().is_empty() || p.is_empty() || busy.get_untracked().is_some() {
             return;
         }
         password.set(String::new());
-        run("login", None, Box::pin(async move { ipc::mangaupdates_login(&u, &p).await }));
+        run(
+            "login",
+            None,
+            Box::pin(async move { ipc::mangaupdates_login(&u, &p).await }),
+        );
     };
     let logout = move |_| {
         leptos::task::spawn_local(async move {
@@ -57,9 +64,21 @@ pub(super) fn MangaUpdatesCard() -> impl IntoView {
             load();
         });
     };
-    let link = Callback::new(move |(id, url): (i64, String)| run("link", Some("settings.mu_sent"), Box::pin(async move { ipc::mangaupdates_link(id, &url).await })));
+    let link = Callback::new(move |(id, url): (i64, String)| {
+        run(
+            "link",
+            Some("settings.mu_sent"),
+            Box::pin(async move { ipc::mangaupdates_link(id, &url).await }),
+        )
+    });
     let spinner_or = move |key: &'static str, icon: &'static str| {
-        move || if busy.get() == Some(key) { view! { <Spinner class="h-4 w-4"/> }.into_any() } else { view! { <Icon name=icon class="h-4 w-4"/> }.into_any() }
+        move || {
+            if busy.get() == Some(key) {
+                view! { <Spinner class="h-4 w-4"/> }.into_any()
+            } else {
+                view! { <Icon name=icon class="h-4 w-4"/> }.into_any()
+            }
+        }
     };
     view! {
         {move || match state.get().and_then(|s| s.name.clone().map(|n| (n, s))) {
@@ -115,9 +134,17 @@ pub(super) fn MangaUpdatesCard() -> impl IntoView {
 
 /// A manga that wasn't found, with a field for the address of its page.
 #[component]
-fn Missing(id: i64, title: String, busy: RwSignal<Option<&'static str>>, link: Callback<(i64, String)>) -> impl IntoView {
+fn Missing(
+    id: i64,
+    title: String,
+    busy: RwSignal<Option<&'static str>>,
+    link: Callback<(i64, String)>,
+) -> impl IntoView {
     let url = RwSignal::new(String::new());
-    let search = format!("https://www.mangaupdates.com/site/search/result?search={}", js_sys::encode_uri_component(&title));
+    let search = format!(
+        "https://www.mangaupdates.com/site/search/result?search={}",
+        js_sys::encode_uri_component(&title)
+    );
     let label = title.clone();
     view! {
         <form

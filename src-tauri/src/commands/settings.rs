@@ -1,7 +1,10 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
-use yomimi_core::{AppInfo, BackupStatus, LockStatus, Dns, DnsTest, SeriesUsage, Settings, StorageUsage, UpdateInfo, UpdateProgress};
+use yomimi_core::{
+    AppInfo, BackupStatus, Dns, DnsTest, LockStatus, SeriesUsage, Settings, StorageUsage,
+    UpdateInfo, UpdateProgress,
+};
 
 use crate::AppState;
 use crate::error::{Result, err};
@@ -9,27 +12,58 @@ use crate::error::{Result, err};
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
     let settings = state.settings().await;
-    Ok(if crate::remote::is_remote_call() { without_secrets(settings) } else { settings })
+    Ok(if crate::remote::is_remote_call() {
+        without_secrets(settings)
+    } else {
+        settings
+    })
 }
 
+/// `base` is what the window had before the change. Only the differences are saved, so an older
+/// copy doesn't undo changes made elsewhere.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, mut settings: Settings) -> Result<Settings> {
+pub async fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut settings: Settings,
+    base: Option<Settings>,
+) -> Result<Settings> {
     let remote = crate::remote::is_remote_call();
-    if remote {
-        keep_host_settings(&mut settings, state.settings().await);
+    {
+        let mut current = state.settings.write().await;
+        if let Some(base) = base {
+            settings = yomimi_core::merge_settings(&base, &settings, &current)?;
+        }
+        if remote {
+            keep_host_settings(&mut settings, current.clone());
+        }
+        state.store.save_settings(&settings).await?;
+        *current = settings.clone();
     }
-    state.store.save_settings(&settings).await?;
-    state.hub.torrents.set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
-    state.hub.pages.set_limit(settings.page_cache_mb * 1024 * 1024);
-    state.hub.set_encoder(settings.hw_encoder.clone().filter(|e| !e.is_empty())).await;
+    let _ = app.emit("settings-changed", ());
+    state
+        .hub
+        .torrents
+        .set_limits(settings.upload_limit_kbps, settings.download_limit_kbps);
+    state
+        .hub
+        .pages
+        .set_limit(settings.page_cache_mb * 1024 * 1024);
+    state
+        .hub
+        .set_encoder(settings.hw_encoder.clone().filter(|e| !e.is_empty()))
+        .await;
     state.builtins.configure(&settings);
-    *state.settings.write().await = settings.clone();
     if settings.incognito {
         state.presence.clear();
     }
     state.downloads_wake.notify_one();
     crate::remote::apply(&app).await;
-    Ok(if remote { without_secrets(settings) } else { settings })
+    Ok(if remote {
+        without_secrets(settings)
+    } else {
+        settings
+    })
 }
 
 /// Settings that decide which programs, folders, servers and accounts this computer uses can
@@ -60,40 +94,73 @@ fn without_secrets(mut settings: Settings) -> Settings {
 
 #[tauri::command]
 pub async fn post_download_command(state: State<'_, AppState>) -> Result<String> {
-    Ok(state.store.get_value(crate::worker::POST_COMMAND_KEY).await?.unwrap_or_default())
+    Ok(state
+        .store
+        .get_value(crate::worker::POST_COMMAND_KEY)
+        .await?
+        .unwrap_or_default())
 }
 
 #[tauri::command]
 pub async fn set_post_download_command(state: State<'_, AppState>, command: String) -> Result<()> {
-    state.store.set_value(crate::worker::POST_COMMAND_KEY, command.trim()).await?;
+    state
+        .store
+        .set_value(crate::worker::POST_COMMAND_KEY, command.trim())
+        .await?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn choose_background(app: AppHandle, state: State<'_, AppState>) -> Result<Option<Settings>> {
-    let Some(path) = super::pick_file(&app, "Image", &["png", "jpg", "jpeg", "webp", "gif", "avif"]).await else {
+pub async fn choose_background(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<Settings>> {
+    let Some(path) = super::pick_file(
+        &app,
+        "Image",
+        &["png", "jpg", "jpeg", "webp", "gif", "avif"],
+    )
+    .await
+    else {
         return Ok(None);
     };
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("img").to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("img")
+        .to_ascii_lowercase();
     let name = format!("background-{}.{ext}", unix_now());
     tokio::fs::copy(&path, state.paths.data.join(&name)).await?;
-    Ok(Some(set_background(&state, Some(name)).await?))
+    Ok(Some(set_background(&app, &state, Some(name)).await?))
 }
 
 #[tauri::command]
-pub async fn clear_background(state: State<'_, AppState>) -> Result<Settings> {
-    set_background(&state, None).await
+pub async fn clear_background(app: AppHandle, state: State<'_, AppState>) -> Result<Settings> {
+    set_background(&app, &state, None).await
 }
 
-async fn set_background(state: &AppState, name: Option<String>) -> Result<Settings> {
-    let mut settings = state.settings().await;
-    if let Some(old) = settings.appearance.background.take().and_then(|n| background_path(&state.paths.data, &n)) {
+async fn set_background(
+    app: &AppHandle,
+    state: &AppState,
+    name: Option<String>,
+) -> Result<Settings> {
+    let mut current = state.settings.write().await;
+    let mut settings = current.clone();
+    if let Some(old) = settings
+        .appearance
+        .background
+        .take()
+        .and_then(|n| background_path(&state.paths.data, &n))
+    {
         let _ = tokio::fs::remove_file(old).await;
     }
-    *state.hub.background.write().unwrap() = name.as_deref().and_then(|n| background_path(&state.paths.data, n));
+    *state.hub.background.write().unwrap() = name
+        .as_deref()
+        .and_then(|n| background_path(&state.paths.data, n));
     settings.appearance.background = name;
     state.store.save_settings(&settings).await?;
-    *state.settings.write().await = settings.clone();
+    *current = settings.clone();
+    let _ = app.emit("settings-changed", ());
     Ok(settings)
 }
 
@@ -106,7 +173,10 @@ pub(crate) fn background_path(data: &std::path::Path, name: &str) -> Option<std:
 }
 
 fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 #[tauri::command]
@@ -121,18 +191,29 @@ pub async fn export_data(app: AppHandle, state: State<'_, AppState>) -> Result<O
 
 #[tauri::command]
 pub async fn import_data(app: AppHandle, state: State<'_, AppState>) -> Result<Option<usize>> {
-    let Some(path) = super::pick_file(&app, "JSON", &["json"]).await else { return Ok(None) };
-    let bytes = anyhow::Context::with_context(tokio::fs::read(&path).await, || format!("Couldn't read {}", path.display()))?;
+    let Some(path) = super::pick_file(&app, "JSON", &["json"]).await else {
+        return Ok(None);
+    };
+    let bytes = anyhow::Context::with_context(tokio::fs::read(&path).await, || {
+        format!("Couldn't read {}", path.display())
+    })?;
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
         return err("That file isn't a yomimi backup. Choose the .json file made by Export data.");
     };
     let n = state.store.import_json(&v).await?;
     let s = state.store.settings().await?;
-    state.hub.torrents.set_limits(s.upload_limit_kbps, s.download_limit_kbps);
+    state
+        .hub
+        .torrents
+        .set_limits(s.upload_limit_kbps, s.download_limit_kbps);
     state.hub.pages.set_limit(s.page_cache_mb * 1024 * 1024);
-    state.hub.set_encoder(s.hw_encoder.clone().filter(|e| !e.is_empty())).await;
+    state
+        .hub
+        .set_encoder(s.hw_encoder.clone().filter(|e| !e.is_empty()))
+        .await;
     state.builtins.configure(&s);
     *state.settings.write().await = s;
+    let _ = app.emit("settings-changed", ());
     crate::remote::apply(&app).await;
     let _ = app.emit("library-changed", ());
     Ok(Some(n))
@@ -146,14 +227,17 @@ pub async fn backup_status(state: State<'_, AppState>) -> Result<BackupStatus> {
 /// Returns the file it wrote, or None when there's nothing to back up yet.
 #[tauri::command]
 pub async fn backup_now(state: State<'_, AppState>) -> Result<Option<String>> {
-    Ok(crate::backup::run(&state).await?.map(|p| p.to_string_lossy().into_owned()))
+    Ok(crate::backup::run(&state)
+        .await?
+        .map(|p| p.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
 pub async fn open_backups_folder(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     let dir = crate::backup::folder(&state, &state.settings().await);
     tokio::fs::create_dir_all(&dir).await?;
-    app.opener().open_path(dir.to_string_lossy(), None::<&str>)?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)?;
     Ok(())
 }
 
@@ -175,8 +259,15 @@ pub async fn unlock(state: State<'_, AppState>, password: String) -> Result<()> 
 
 /// Sets or changes the lock password, or turns the lock off with None.
 #[tauri::command]
-pub async fn set_lock_password(state: State<'_, AppState>, current: String, password: Option<String>) -> Result<LockStatus> {
-    state.lock.set_password(&current, password.as_deref()).await?;
+pub async fn set_lock_password(
+    state: State<'_, AppState>,
+    current: String,
+    password: Option<String>,
+) -> Result<LockStatus> {
+    state
+        .lock
+        .set_password(&current, password.as_deref())
+        .await?;
     Ok(state.lock.status())
 }
 
@@ -191,9 +282,18 @@ pub async fn detect_encoder(state: State<'_, AppState>) -> Result<Option<String>
 }
 
 #[tauri::command]
-pub async fn check_update(app: AppHandle, state: State<'_, AppState>) -> Result<Option<UpdateInfo>> {
+pub async fn check_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<UpdateInfo>> {
     state.check_online().await?;
-    Ok(app.updater()?.check().await.map_err(update_error)?.as_ref().map(crate::updates::info))
+    Ok(app
+        .updater()?
+        .check()
+        .await
+        .map_err(update_error)?
+        .as_ref()
+        .map(crate::updates::info))
 }
 
 fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
@@ -212,7 +312,9 @@ fn update_error(e: tauri_plugin_updater::Error) -> crate::error::Error {
 #[tauri::command]
 pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Result<bool> {
     state.check_online().await?;
-    let Some(update) = app.updater()?.check().await.map_err(update_error)? else { return Ok(false) };
+    let Some(update) = app.updater()?.check().await.map_err(update_error)? else {
+        return Ok(false);
+    };
     let mut downloaded = 0u64;
     let mut sent: Option<std::time::Instant> = None;
     let progress_app = app.clone();
@@ -221,9 +323,11 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Resul
             move |chunk, total| {
                 downloaded += chunk as u64;
                 // A few updates a second are enough for a progress bar.
-                if sent.is_none_or(|t| t.elapsed().as_millis() >= 150) || total == Some(downloaded) {
+                if sent.is_none_or(|t| t.elapsed().as_millis() >= 150) || total == Some(downloaded)
+                {
                     sent = Some(std::time::Instant::now());
-                    let _ = progress_app.emit("update-progress", UpdateProgress { downloaded, total });
+                    let _ =
+                        progress_app.emit("update-progress", UpdateProgress { downloaded, total });
                 }
             },
             || {},
@@ -242,7 +346,8 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Resul
         app.run_on_main_thread(move || {
             let _ = tx.send(update.install(bytes));
         })?;
-        rx.await.map_err(|_| crate::error::Error("The update was interrupted. Try again.".into()))?
+        rx.await
+            .map_err(|_| crate::error::Error("The update was interrupted. Try again.".into()))?
     };
     #[cfg(not(windows))]
     let installed = tauri::async_runtime::spawn_blocking(move || update.install(bytes)).await?;
@@ -287,13 +392,16 @@ pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppI
 
 #[tauri::command]
 pub async fn open_logs_folder(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
-    app.opener().open_path(state.paths.logs.to_string_lossy(), None::<&str>)?;
+    app.opener()
+        .open_path(state.paths.logs.to_string_lossy(), None::<&str>)?;
     Ok(())
 }
 
 #[tauri::command]
 pub async fn choose_folder(app: AppHandle) -> Result<Option<String>> {
-    Ok(super::pick_folder(&app).await.map(|p| p.to_string_lossy().into_owned()))
+    Ok(super::pick_folder(&app)
+        .await
+        .map(|p| p.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
@@ -302,7 +410,9 @@ pub async fn page_cache_size(state: State<'_, AppState>) -> Result<u64> {
 }
 
 fn dir_size(path: &std::path::Path) -> (u64, usize) {
-    let Ok(entries) = std::fs::read_dir(path) else { return (0, 0) };
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return (0, 0);
+    };
     let mut total = (0, 0);
     for e in entries.flatten() {
         let Ok(meta) = e.metadata() else { continue };
@@ -331,7 +441,11 @@ pub async fn storage_usage(state: State<'_, AppState>) -> Result<StorageUsage> {
                     .filter(|e| e.path().is_dir())
                     .map(|e| {
                         let (bytes, files) = dir_size(&e.path());
-                        SeriesUsage { name: e.file_name().to_string_lossy().into_owned(), bytes, files }
+                        SeriesUsage {
+                            name: e.file_name().to_string_lossy().into_owned(),
+                            bytes,
+                            files,
+                        }
                     })
                     .collect()
             })
@@ -347,7 +461,12 @@ pub async fn storage_usage(state: State<'_, AppState>) -> Result<StorageUsage> {
         (manga, other, database)
     })
     .await?;
-    Ok(StorageUsage { page_cache, manga, other_downloads, database })
+    Ok(StorageUsage {
+        page_cache,
+        manga,
+        other_downloads,
+        database,
+    })
 }
 
 fn series_dir(manga_dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
@@ -361,14 +480,24 @@ fn series_dir(manga_dir: &std::path::Path, name: &str) -> Option<std::path::Path
 #[tauri::command]
 pub async fn delete_manga_series(state: State<'_, AppState>, name: String) -> Result<usize> {
     let Some(dir) = series_dir(&state.paths.manga_dir(), &name) else {
-        return err("yomimi can't delete that folder from here. Delete it from your file manager instead.");
+        return err(
+            "yomimi can't delete that folder from here. Delete it from your file manager instead.",
+        );
     };
     let downloads = state.store.downloads().await?;
-    if downloads.iter().any(|d| d.state == "active" && std::path::Path::new(&d.path).starts_with(&dir)) {
-        return err("A chapter of this series is downloading right now; try again when it finishes.");
+    if downloads
+        .iter()
+        .any(|d| d.state == "active" && std::path::Path::new(&d.path).starts_with(&dir))
+    {
+        return err(
+            "A chapter of this series is downloading right now; try again when it finishes.",
+        );
     }
     let mut removed = 0;
-    for d in downloads.iter().filter(|d| std::path::Path::new(&d.path).starts_with(&dir)) {
+    for d in downloads
+        .iter()
+        .filter(|d| std::path::Path::new(&d.path).starts_with(&dir))
+    {
         state.store.delete_download(&d.id).await?;
         crate::spool::Spool::new(&state.paths.downloads, &d.id).clear();
         removed += 1;
@@ -392,13 +521,21 @@ pub async fn prune_downloads(state: State<'_, AppState>) -> Result<usize> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn test_dns(state: State<'_, AppState>, dns: Dns, host: Option<String>) -> Result<DnsTest> {
+pub async fn test_dns(
+    state: State<'_, AppState>,
+    dns: Dns,
+    host: Option<String>,
+) -> Result<DnsTest> {
     state.check_online().await?;
-    let host = host.filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "graphql.anilist.co".into());
+    let host = host
+        .filter(|h| !h.trim().is_empty())
+        .unwrap_or_else(|| "graphql.anilist.co".into());
     let start = std::time::Instant::now();
     let (addresses, via_doh) = match crate::dns::endpoint(&dns) {
         Some(url) => {
-            let ips = crate::dns::DohResolver::new(url)?.lookup(host.trim()).await?;
+            let ips = crate::dns::DohResolver::new(url)?
+                .lookup(host.trim())
+                .await?;
             (ips.into_iter().map(|ip| ip.to_string()).collect(), true)
         }
         None => {
@@ -409,7 +546,11 @@ pub async fn test_dns(state: State<'_, AppState>, dns: Dns, host: Option<String>
             (addrs.map(|a| a.ip().to_string()).collect(), false)
         }
     };
-    Ok(DnsTest { addresses, millis: start.elapsed().as_millis() as u64, via_doh })
+    Ok(DnsTest {
+        addresses,
+        millis: start.elapsed().as_millis() as u64,
+        via_doh,
+    })
 }
 
 #[cfg(test)]
@@ -426,14 +567,29 @@ mod tests {
         current.torrent_client.url = "http://nas:8080".into();
         current.torrent_client.password = "hunter22".into();
         current.external_player.mpv_path = "/usr/bin/mpv".into();
-        assert!(without_secrets(current.clone()).torrent_client.password.is_empty());
+        assert!(
+            without_secrets(current.clone())
+                .torrent_client
+                .password
+                .is_empty()
+        );
 
         // What a browser sends back: no password, and things it shouldn't decide.
-        let mut sent = Settings { language: "fr".into(), extension_repo: "http://evil".into(), ..Default::default() };
+        let mut sent = Settings {
+            language: "fr".into(),
+            extension_repo: "http://evil".into(),
+            ..Default::default()
+        };
         sent.external_player.mpv_path = "/tmp/x".into();
         sent.remote.enabled = true;
         keep_host_settings(&mut sent, current.clone());
-        assert_eq!(sent, Settings { language: "fr".into(), ..current });
+        assert_eq!(
+            sent,
+            Settings {
+                language: "fr".into(),
+                ..current
+            }
+        );
     }
 
     #[test]

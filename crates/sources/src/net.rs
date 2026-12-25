@@ -22,9 +22,14 @@ pub struct Http {
 impl Http {
     /// A client that refuses loopback, private, link-local and other non-public addresses.
     /// `resolver` is the resolver to check, or `None` for the system one.
-    pub fn guarded(builder: reqwest::ClientBuilder, resolver: Option<Arc<dyn Resolve>>) -> reqwest::Result<Self> {
+    pub fn guarded(
+        builder: reqwest::ClientBuilder,
+        resolver: Option<Arc<dyn Resolve>>,
+    ) -> reqwest::Result<Self> {
         let client = builder
-            .dns_resolver(Arc::new(PublicOnly { inner: resolver.clone() }))
+            .dns_resolver(Arc::new(PublicOnly {
+                inner: resolver.clone(),
+            }))
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 10 {
                     attempt.error("too many redirects")
@@ -35,23 +40,40 @@ impl Http {
                 }
             }))
             .build()?;
-        Ok(Self { client, allow_private: false, resolver })
+        Ok(Self {
+            client,
+            allow_private: false,
+            resolver,
+        })
     }
 
     /// A client that can reach any address. Only for tests and local extension development.
     pub fn unguarded(client: reqwest::Client) -> Self {
-        Self { client, allow_private: true, resolver: None }
+        Self {
+            client,
+            allow_private: true,
+            resolver: None,
+        }
     }
 
     pub(crate) fn check(&self, url: &url::Url) -> Result<(), String> {
-        if self.allow_private { Ok(()) } else { check_url(url) }
+        if self.allow_private {
+            Ok(())
+        } else {
+            check_url(url)
+        }
     }
 
     /// Checks a link an extension hands back (a page image, a stream), which yomimi or a
     /// player fetches later with other clients. Only http and https are allowed (and magnet
     /// links when `magnet` is set), and, unless private addresses are allowed, the host must
     /// resolve to public addresses. `seen` caches answers per host for one batch of links.
-    pub(crate) async fn check_link(&self, link: &str, magnet: bool, seen: &mut HashMap<String, Result<(), String>>) -> Result<(), String> {
+    pub(crate) async fn check_link(
+        &self,
+        link: &str,
+        magnet: bool,
+        seen: &mut HashMap<String, Result<(), String>>,
+    ) -> Result<(), String> {
         let url = url::Url::parse(link).map_err(|e| format!("not a valid link ({e})"))?;
         match url.scheme() {
             "http" | "https" => {}
@@ -62,12 +84,22 @@ impl Http {
             return Ok(());
         }
         check_url(&url)?;
-        let Some(url::Host::Domain(host)) = url.host() else { return Ok(()) };
+        let Some(url::Host::Domain(host)) = url.host() else {
+            return Ok(());
+        };
         if let Some(known) = seen.get(host) {
             return known.clone();
         }
-        let name: Name = host.parse().map_err(|_| format!("not a valid host name ({host})"))?;
-        let res = PublicOnly { inner: self.resolver.clone() }.resolve(name).await.map(|_| ()).map_err(|e| e.to_string());
+        let name: Name = host
+            .parse()
+            .map_err(|_| format!("not a valid host name ({host})"))?;
+        let res = PublicOnly {
+            inner: self.resolver.clone(),
+        }
+        .resolve(name)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string());
         seen.insert(host.to_string(), res.clone());
         res
     }
@@ -90,7 +122,11 @@ fn check_url(url: &url::Url) -> Result<(), String> {
         }
         None => return Err("URL has no host".into()),
     };
-    if is_public(ip) { Ok(()) } else { Err(format!("{BLOCKED} ({ip})")) }
+    if is_public(ip) {
+        Ok(())
+    } else {
+        Err(format!("{BLOCKED} ({ip})"))
+    }
 }
 
 /// Whether `ip` is a globally reachable unicast address.
@@ -104,9 +140,15 @@ pub fn is_public(ip: IpAddr) -> bool {
             let s = ip.segments();
             // NAT64 (64:ff9b::/96) carries an IPv4 address in its last 32 bits.
             if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0] {
-                return is_public_v4(Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8));
+                return is_public_v4(Ipv4Addr::new(
+                    (s[6] >> 8) as u8,
+                    s[6] as u8,
+                    (s[7] >> 8) as u8,
+                    s[7] as u8,
+                ));
             }
-            !(ip.is_unspecified()
+            !(
+                ip.is_unspecified()
                 || ip.is_loopback()
                 || ip.is_multicast()
                 || (s[0] & 0xfe00) == 0xfc00 // unique local
@@ -114,8 +156,9 @@ pub fn is_public(ip: IpAddr) -> bool {
                 || (s[0] & 0xffc0) == 0xfec0 // site-local (deprecated)
                 || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
                 || s[0] == 0x2002 // 6to4, can wrap a private IPv4 address
-                || ip == Ipv6Addr::from([0u16, 0, 0, 0, 0, 0, s[6], s[7]]) // IPv4-compatible
-                )
+                || ip == Ipv6Addr::from([0u16, 0, 0, 0, 0, 0, s[6], s[7]])
+                // IPv4-compatible
+            )
         }
     }
 }
@@ -163,13 +206,36 @@ mod tests {
 
     #[test]
     fn sorts_addresses() {
-        for ip in ["1.1.1.1", "8.8.8.8", "2606:4700::1111", "::ffff:1.1.1.1", "64:ff9b::808:808"] {
+        for ip in [
+            "1.1.1.1",
+            "8.8.8.8",
+            "2606:4700::1111",
+            "::ffff:1.1.1.1",
+            "64:ff9b::808:808",
+        ] {
             assert!(is_public(ip.parse().unwrap()), "{ip} should be public");
         }
         for ip in [
-            "127.0.0.1", "10.0.0.1", "172.16.5.4", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0",
-            "255.255.255.255", "224.0.0.1", "198.18.0.1", "240.0.0.1", "::1", "::", "fe80::1", "fd00::1",
-            "::ffff:127.0.0.1", "::ffff:192.168.1.1", "64:ff9b::7f00:1", "2002:7f00:1::", "::127.0.0.1",
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.5.4",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "224.0.0.1",
+            "198.18.0.1",
+            "240.0.0.1",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "::ffff:127.0.0.1",
+            "::ffff:192.168.1.1",
+            "64:ff9b::7f00:1",
+            "2002:7f00:1::",
+            "::127.0.0.1",
         ] {
             assert!(!is_public(ip.parse().unwrap()), "{ip} should be blocked");
         }

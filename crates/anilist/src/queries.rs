@@ -16,7 +16,7 @@ pub static SEARCH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
           Page(page: $page, perPage: $perPage) {
             media(search: $q, type: $type, sort: SEARCH_MATCH, isAdult: $adult) { {FIELDS} }
           }
-        }"
+        }",
     )
 });
 
@@ -69,7 +69,8 @@ pub const SET_CUSTOM_LISTS: &str = "mutation ($id: Int, $lists: [String]) {
   SaveMediaListEntry(mediaId: $id, customLists: $lists) { id }
 }";
 
-pub const SAVE_ENTRY: &str = "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $scoreRaw: Int) {
+pub const SAVE_ENTRY: &str =
+    "mutation ($id: Int, $status: MediaListStatus, $progress: Int, $scoreRaw: Int) {
   SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, scoreRaw: $scoreRaw) { id }
 }";
 
@@ -85,7 +86,7 @@ pub static ENTRIES: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
               status progress score(format: POINT_10_DECIMAL) updatedAt media { {FIELDS} }
             }
           }
-        }"
+        }",
     )
 });
 
@@ -98,7 +99,7 @@ pub static SCHEDULE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
               episode airingAt media { {FIELDS} }
             }
           }
-        }"
+        }",
     )
 });
 
@@ -109,7 +110,7 @@ pub static AIRING: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
             pageInfo { hasNextPage }
             media(id_in: $ids, type: ANIME) { {FIELDS} nextAiringEpisode { episode airingAt } }
           }
-        }"
+        }",
     )
 });
 
@@ -121,6 +122,6 @@ pub static BY_MAL_IDS: std::sync::LazyLock<String> = std::sync::LazyLock::new(||
     with_fields(
         "query ($ids: [Int], $type: MediaType) {
           Page(perPage: 50) { media(idMal_in: $ids, type: $type) { {FIELDS} } }
-        }"
+        }",
     )
 });

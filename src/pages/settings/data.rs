@@ -23,8 +23,10 @@ pub(super) fn DataSection() -> impl IntoView {
                 Ok(Some(n)) => {
                     toast.info(tf("settings.imported_entries", &[&n.to_string()]));
                     if let Ok(s) = ipc::get_settings().await {
-                        let relabel = ctx.with_untracked(|c| c.as_ref().is_some_and(|c| c.language != s.language));
-                        ctx.set(Some(s));
+                        let relabel = ctx.with_untracked(|c| {
+                            c.as_ref().is_some_and(|c| c.language != s.language)
+                        });
+                        settings_loaded(s);
                         if relabel {
                             let _ = window().location().reload();
                         }
@@ -52,12 +54,11 @@ pub(super) fn DataSection() -> impl IntoView {
         <Card title=t("settings.general")>
             <Row label=t("settings.language") hint=t("settings.language_hint")>
                 <select class=SELECT on:change=move |e| {
-                    let Some(mut s) = ctx.get_untracked() else { return };
-                    s.language = event_target_value(&e);
-                    leptos::task::spawn_local(async move {
-                        match ipc::save_settings(&s).await {
-                            Ok(_) => { let _ = window().location().reload(); }
-                            Err(e) => toast.error(e),
+                    let chosen = event_target_value(&e);
+                    let saved = chosen.clone();
+                    update_settings_then(move |s| s.language = chosen, move || {
+                        if ctx.with_untracked(|s| s.as_ref().is_some_and(|s| s.language == saved)) {
+                            let _ = window().location().reload();
                         }
                     });
                 }>
@@ -111,7 +112,11 @@ fn LockCard() -> impl IntoView {
                     for field in [current, new, again] {
                         field.set(String::new());
                     }
-                    toast.info(t(if status.enabled { "lock.saved" } else { "lock.removed" }));
+                    toast.info(t(if status.enabled {
+                        "lock.saved"
+                    } else {
+                        "lock.removed"
+                    }));
                 }
                 Err(e) => toast.error(e),
             }
@@ -119,12 +124,19 @@ fn LockCard() -> impl IntoView {
         });
     };
     let mismatch = move || !again.get().is_empty() && new.get() != again.get();
-    let incomplete = move || busy.get() || new.get().chars().count() < 4 || new.get() != again.get() || (enabled.get() && current.get().is_empty());
-    let field = move |label: &'static str, value: RwSignal<String>| view! {
-        <Row label=t(label)>
-            <input class=INPUT style="width: 14rem" type="password" autocomplete="off" aria-label=t(label)
-                prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
-        </Row>
+    let incomplete = move || {
+        busy.get()
+            || new.get().chars().count() < 4
+            || new.get() != again.get()
+            || (enabled.get() && current.get().is_empty())
+    };
+    let field = move |label: &'static str, value: RwSignal<String>| {
+        view! {
+            <Row label=t(label)>
+                <input class=INPUT style="width: 14rem" type="password" autocomplete="off" aria-label=t(label)
+                    prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
+            </Row>
+        }
     };
     view! {
         <Card title=t("lock.app_lock") hint=t("lock.hint")>
@@ -173,7 +185,12 @@ fn AutoBackupRows() -> impl IntoView {
             busy.set(false);
         });
     };
-    let set_folder = move |folder: Option<String>| update_settings_then(move |s| s.auto_backup.folder = folder, move || status.refetch());
+    let set_folder = move |folder: Option<String>| {
+        update_settings_then(
+            move |s| s.auto_backup.folder = folder,
+            move || status.refetch(),
+        )
+    };
     let choose = move |_| {
         leptos::task::spawn_local_scoped(async move {
             match ipc::choose_folder().await {
@@ -191,7 +208,12 @@ fn AutoBackupRows() -> impl IntoView {
         });
     };
     let known = move || status.get().and_then(|r| r.ok()).unwrap_or_default();
-    let every = [(12u32, "settings.every_12h"), (24, "settings.every_day"), (72, "settings.every_3d"), (168, "settings.every_week")];
+    let every = [
+        (12u32, "settings.every_12h"),
+        (24, "settings.every_day"),
+        (72, "settings.every_3d"),
+        (168, "settings.every_week"),
+    ];
     view! {
         <SwitchRow label=t("settings.auto_backup") hint=t("settings.auto_backup_hint") value=setting(|s| s.auto_backup.enabled) set=|s, v| s.auto_backup.enabled = v/>
         <Show when=move || auto.get().enabled>
@@ -228,7 +250,10 @@ fn AutoBackupRows() -> impl IntoView {
 }
 
 #[component]
-pub(super) fn StorageCard(on_clear_cache: Callback<()>, cache_cleared: RwSignal<u32>) -> impl IntoView {
+pub(super) fn StorageCard(
+    on_clear_cache: Callback<()>,
+    cache_cleared: RwSignal<u32>,
+) -> impl IntoView {
     let toast = toasts();
     let usage = LocalResource::new(move || {
         cache_cleared.track();
@@ -361,7 +386,9 @@ pub(super) fn DnsCard() -> impl IntoView {
     let saved = StoredValue::new(None::<yomimi_core::Dns>);
     Effect::new(move |_| {
         if saved.get_value().is_none()
-            && let Some(d) = expect_context::<AppSettings>().0.with(|s| s.as_ref().map(|s| s.dns.clone()))
+            && let Some(d) = expect_context::<AppSettings>()
+                .0
+                .with(|s| s.as_ref().map(|s| s.dns.clone()))
         {
             saved.set_value(Some(d));
         }

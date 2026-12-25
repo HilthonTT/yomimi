@@ -86,13 +86,17 @@ impl Nav {
         self.stop();
         self.current.set_value(path.clone());
         if self.returning(&path) {
-            let target = self.scroll.with_value(|s| s.get(&path).copied()).unwrap_or(0);
+            let target = self
+                .scroll
+                .with_value(|s| s.get(&path).copied())
+                .unwrap_or(0);
             self.restoring.set_value(true);
             self.restore(self.run.get_value(), target, js_sys::Date::now(), 0);
             return;
         }
         self.back_to.set_value(None);
-        self.rows.update_value(|r| r.retain(|(page, _), _| *page != path));
+        self.rows
+            .update_value(|r| r.retain(|(page, _), _| *page != path));
         self.scroll.update_value(|s| {
             s.insert(path, 0);
         });

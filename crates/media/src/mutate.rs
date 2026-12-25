@@ -21,7 +21,9 @@ impl Rng {
     }
 }
 
-const INTERESTING: &[u8] = &[0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF, b'<', b'>', b'"', b'/', b'#', b'%', b'&'];
+const INTERESTING: &[u8] = &[
+    0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF, b'<', b'>', b'"', b'/', b'#', b'%', b'&',
+];
 
 /// Every truncation (or a spread of them for long inputs), then `random` copies with a few
 /// bytes overwritten, inserted or removed.
@@ -55,5 +57,8 @@ pub fn variants(valid: &[u8], random: usize) -> Vec<Vec<u8>> {
 
 /// The same for text, keeping the result valid UTF-8.
 pub fn text_variants(valid: &str, random: usize) -> Vec<String> {
-    variants(valid.as_bytes(), random).into_iter().map(|v| String::from_utf8_lossy(&v).into_owned()).collect()
+    variants(valid.as_bytes(), random)
+        .into_iter()
+        .map(|v| String::from_utf8_lossy(&v).into_owned())
+        .collect()
 }

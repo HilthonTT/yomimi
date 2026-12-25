@@ -25,6 +25,9 @@ pub fn Palette() -> impl IntoView {
 
     Effect::new(move |_| {
         if open.get() {
+            // A search from last time may still be running.
+            seq.update_value(|n| *n += 1);
+            loading.set(false);
             query.set(String::new());
             results.set(None);
             selected.set(0);
@@ -57,7 +60,12 @@ pub fn Palette() -> impl IntoView {
                         selected.set(0);
                         match r {
                             Ok(r) => results.set(Some(r)),
-                            Err(e) => results.set(Some(PaletteResults { library: vec![], anime: vec![], manga: vec![], error: Some(e) })),
+                            Err(e) => results.set(Some(PaletteResults {
+                                library: vec![],
+                                anime: vec![],
+                                manga: vec![],
+                                error: Some(e),
+                            })),
                         }
                     }
                 });
@@ -86,36 +94,41 @@ pub fn Palette() -> impl IntoView {
     });
 
     let on_key = move |e: web_sys::KeyboardEvent| match e.key().as_str() {
-            "Escape" => open.set(false),
-            "ArrowDown" => {
-                e.prevent_default();
-                let n = flat().len();
-                if n > 0 {
-                    selected.update(|s| *s = (*s + 1) % n);
-                }
+        "Escape" => open.set(false),
+        "ArrowDown" => {
+            e.prevent_default();
+            let n = flat().len();
+            if n > 0 {
+                selected.update(|s| *s = (*s + 1) % n);
             }
-            "ArrowUp" => {
-                e.prevent_default();
-                let n = flat().len();
-                if n > 0 {
-                    selected.update(|s| *s = (*s + n - 1) % n);
-                }
+        }
+        "ArrowUp" => {
+            e.prevent_default();
+            let n = flat().len();
+            if n > 0 {
+                selected.update(|s| *s = (*s + n - 1) % n);
             }
-            "Enter" => {
-                if let Some(m) = flat().get(selected.get_untracked()) {
-                    go.run(m.id);
-                }
+        }
+        // While it's searching, the list is still the one for the text before.
+        "Enter" if loading.get_untracked() => {}
+        "Enter" => {
+            if let Some(m) = flat().get(selected.get_untracked()) {
+                go.run(m.id);
             }
-            _ => {}
+        }
+        _ => {}
     };
 
     let row = move |m: MediaSummary, index: usize| {
         let id = m.id;
-        let meta = [m.format.as_deref().map(crate::util::fmt_format), m.year.map(|y| y.to_string())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let meta = [
+            m.format.as_deref().map(crate::util::fmt_format),
+            m.year.map(|y| y.to_string()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
         view! {
             <button
                 class=move || if selected.get() == index {

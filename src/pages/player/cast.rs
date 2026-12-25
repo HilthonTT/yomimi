@@ -24,7 +24,11 @@ pub struct CastCtx {
 
 impl CastCtx {
     pub fn provide() -> Self {
-        let ctx = Self { status: RwSignal::new(None), setup: RwSignal::new(None), viewing: StoredValue::new(false) };
+        let ctx = Self {
+            status: RwSignal::new(None),
+            setup: RwSignal::new(None),
+            viewing: StoredValue::new(false),
+        };
         provide_context(ctx);
         if !ipc::is_tauri() {
             return ctx;
@@ -57,13 +61,20 @@ impl CastCtx {
 
     /// Whether something is on a TV.
     pub fn active(self) -> bool {
-        self.setup.with_untracked(|s| s.is_some()) && self.status.with_untracked(|s| s.as_ref().is_some_and(CastStatus::active))
+        self.setup.with_untracked(|s| s.is_some())
+            && self
+                .status
+                .with_untracked(|s| s.as_ref().is_some_and(CastStatus::active))
     }
 
     /// Lets go of the TV and the episode when playback is over and nobody is looking.
     fn tidy(self, playback: RwSignal<Option<PlaybackSession>>) {
         let over = self.status.get_untracked().filter(|s| !s.active());
-        let Some(status) = over.filter(|_| !self.viewing.get_value() && self.setup.with_untracked(|s| s.is_some())) else { return };
+        let Some(status) = over
+            .filter(|_| !self.viewing.get_value() && self.setup.with_untracked(|s| s.is_some()))
+        else {
+            return;
+        };
         self.setup.set(None);
         if playback.with_untracked(|p| p.as_ref().is_some_and(|p| p.id == status.session)) {
             playback.set(None);
@@ -107,7 +118,10 @@ pub fn CastPill() -> impl IntoView {
 }
 
 #[component]
-pub(super) fn CastMenu(menu: RwSignal<Option<&'static str>>, on_choose: Callback<CastDevice>) -> impl IntoView {
+pub(super) fn CastMenu(
+    menu: RwSignal<Option<&'static str>>,
+    on_choose: Callback<CastDevice>,
+) -> impl IntoView {
     let found = RwSignal::new(None::<Result<Vec<CastDevice>, String>>);
     let search = move || {
         found.set(None);
@@ -152,7 +166,8 @@ pub(super) fn CastMenu(menu: RwSignal<Option<&'static str>>, on_choose: Callback
     }
 }
 
-const ROUND: &str = "grid h-11 w-11 place-items-center rounded-full hover:bg-white/10 disabled:opacity-40";
+const ROUND: &str =
+    "grid h-11 w-11 place-items-center rounded-full hover:bg-white/10 disabled:opacity-40";
 
 #[component]
 pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
@@ -166,13 +181,22 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
     let duration = session.probe.duration.unwrap_or(0.0);
     let resume = session.resume_at.unwrap_or(0.0);
     let setup = ctx.setup.get_untracked();
-    let name = StoredValue::new(setup.as_ref().map(|s| s.device.name.clone()).unwrap_or_default());
+    let name = StoredValue::new(
+        setup
+            .as_ref()
+            .map(|s| s.device.name.clone())
+            .unwrap_or_default(),
+    );
 
     // What the TV says about this episode. Nothing until it's asked to play it.
     let status = Memo::new(move |_| ctx.status.get().filter(|s| s.session == id.get_value()));
     let error = RwSignal::new(None::<String>);
     let state = Memo::new(move |_| {
-        if error.with(|e| e.is_some()) { CastState::Ended } else { status.with(|s| s.as_ref().map_or(CastState::Loading, |s| s.state)) }
+        if error.with(|e| e.is_some()) {
+            CastState::Ended
+        } else {
+            status.with(|s| s.as_ref().map_or(CastState::Loading, |s| s.state))
+        }
     });
     let position = Memo::new(move |_| status.with(|s| s.as_ref().map_or(resume, |s| s.position)));
     let volume = move || status.with(|s| s.as_ref().map_or(1.0, |s| s.volume));
@@ -193,7 +217,12 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
         let key = chosen.and_then(|id| tracks.with_untracked(|l| TrackKey::of(l, id)));
         ctx.setup.update(|s| {
             if let Some(s) = s {
-                (s.session, s.audio, s.track, s.delay) = (id.get_value(), audio.get_untracked(), chosen, delay.get_untracked());
+                (s.session, s.audio, s.track, s.delay) = (
+                    id.get_value(),
+                    audio.get_untracked(),
+                    chosen,
+                    delay.get_untracked(),
+                );
                 // The tracks may not be known yet.
                 if key.is_some() || chosen.is_none() {
                     s.key = key;
@@ -208,13 +237,25 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
             }
         });
     };
-    let seek = move |to: f64| act(CastAction::Seek { to: if duration > 0.0 { to.clamp(0.0, duration) } else { to.max(0.0) } });
+    let seek = move |to: f64| {
+        act(CastAction::Seek {
+            to: if duration > 0.0 {
+                to.clamp(0.0, duration)
+            } else {
+                to.max(0.0)
+            },
+        })
+    };
     let toggle = move || match state.get_untracked() {
         CastState::Playing => act(CastAction::Pause),
         CastState::Loading | CastState::Ended => {}
         _ => act(CastAction::Play),
     };
-    let set_volume = move |level: f64| act(CastAction::Volume { level: level.clamp(0.0, 1.0) });
+    let set_volume = move |level: f64| {
+        act(CastAction::Volume {
+            level: level.clamp(0.0, 1.0),
+        })
+    };
 
     ctx.viewing.set_value(true);
     let subs_url = session.subs_url.clone();
@@ -222,13 +263,19 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
         let device = setup.map(|s| (s.device, s.key));
         let subs_url = subs_url.clone();
         Callback::new(move |from: f64| {
-            let Some((device, key)) = device.clone() else { return };
+            let Some((device, key)) = device.clone() else {
+                return;
+            };
             let subs_url = subs_url.clone();
             error.set(None);
             leptos::task::spawn_local(async move {
                 // The next episode's tracks may take a moment to be read.
                 for _ in 0..6 {
-                    let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&format!("{subs_url}?cursor=0")).await else { break };
+                    let Ok(snap) =
+                        ipc::fetch_json::<SubtitleSnapshot>(&format!("{subs_url}?cursor=0")).await
+                    else {
+                        break;
+                    };
                     let done = !snap.tracks.is_empty() || snap.complete;
                     if tracks.try_set(snap.tracks).is_some() {
                         return;
@@ -238,8 +285,13 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
                     }
                     gloo_timers::future::TimeoutFuture::new(500).await;
                 }
-                if !own && track.get_untracked().is_none() && let Some(key) = key {
-                    track.set(tracks.with_untracked(|l| key.find(l).or_else(|| pick_default_track(l))));
+                if !own
+                    && track.get_untracked().is_none()
+                    && let Some(key) = key
+                {
+                    track.set(
+                        tracks.with_untracked(|l| key.find(l).or_else(|| pick_default_track(l))),
+                    );
                 }
                 remember();
                 let request = CastRequest {
@@ -263,7 +315,8 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
     let poll = move || {
         let subs_url = subs_url.clone();
         leptos::task::spawn_local(async move {
-            if let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&format!("{subs_url}?cursor=0")).await
+            if let Ok(snap) =
+                ipc::fetch_json::<SubtitleSnapshot>(&format!("{subs_url}?cursor=0")).await
                 && tracks.try_with_untracked(|l| *l != snap.tracks) == Some(true)
             {
                 tracks.set(snap.tracks);
@@ -275,7 +328,10 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
     let poll_timer = set_interval_with_handle(poll, Duration::from_secs(3)).ok();
     let send_subs = move || {
         remember();
-        act(CastAction::Subtitles { track: track.get_untracked(), delay: delay.get_untracked() });
+        act(CastAction::Subtitles {
+            track: track.get_untracked(),
+            delay: delay.get_untracked(),
+        });
     };
     let set_delay = Callback::new(move |d: f64| {
         delay.set((d * 10.0).round() / 10.0);
@@ -287,7 +343,9 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
         if now == CastState::Finished && was != Some(CastState::Finished) {
             if sleep.get_untracked() == Some(Sleep::EndOfEpisode) {
                 sleep.set(None);
-            } else if settings.0.get_untracked().is_some_and(|s| s.autoplay_next) && next.available.get_untracked() {
+            } else if settings.0.get_untracked().is_some_and(|s| s.autoplay_next)
+                && next.available.get_untracked()
+            {
                 next.run.run(());
             }
         }
@@ -307,15 +365,26 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
     .ok();
 
     let keys = window_event_listener(leptos::ev::keydown, move |e| {
-        if e.ctrl_key() || e.meta_key() || e.alt_key() || !matches!(state.get_untracked(), CastState::Loading | CastState::Playing | CastState::Paused) {
+        if e.ctrl_key()
+            || e.meta_key()
+            || e.alt_key()
+            || !matches!(
+                state.get_untracked(),
+                CastState::Loading | CastState::Playing | CastState::Paused
+            )
+        {
             return;
         }
         match settings.shortcut(ShortcutGroup::Player, &e.key()) {
             Some("play_pause") => toggle(),
             Some("back") => seek(position.get_untracked() - 5.0),
             Some("forward") => seek(position.get_untracked() + 5.0),
-            Some("volume_up") => set_volume(status.with_untracked(|s| s.as_ref().map_or(1.0, |s| s.volume)) + 0.05),
-            Some("volume_down") => set_volume(status.with_untracked(|s| s.as_ref().map_or(1.0, |s| s.volume)) - 0.05),
+            Some("volume_up") => {
+                set_volume(status.with_untracked(|s| s.as_ref().map_or(1.0, |s| s.volume)) + 0.05)
+            }
+            Some("volume_down") => {
+                set_volume(status.with_untracked(|s| s.as_ref().map_or(1.0, |s| s.volume)) - 0.05)
+            }
             Some("next_episode") if next.available.get_untracked() => next.run.run(()),
             _ => return,
         }
@@ -331,10 +400,17 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
         }
         ctx.viewing.set_value(false);
         // Another episode was chosen: the TV gets that one and lets go of this.
-        if playback.with_untracked(|p| p.as_ref().is_none_or(|p| p.id != id.get_value())) && connected() {
+        if playback.with_untracked(|p| p.as_ref().is_none_or(|p| p.id != id.get_value()))
+            && connected()
+        {
             return;
         }
-        if !handed_over.get_value() && !matches!(state.get_untracked(), CastState::Loading | CastState::Playing | CastState::Paused) {
+        if !handed_over.get_value()
+            && !matches!(
+                state.get_untracked(),
+                CastState::Loading | CastState::Playing | CastState::Paused
+            )
+        {
             let id = id.get_value();
             let at = position.get_untracked();
             ctx.setup.set(None);
@@ -355,7 +431,11 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
             let _ = ipc::cast_stop().await;
             playback.update(|s| {
                 if let Some(s) = s {
-                    s.resume_at = Some(if duration > 0.0 && at >= duration - 1.0 { 0.0 } else { at });
+                    s.resume_at = Some(if duration > 0.0 && at >= duration - 1.0 {
+                        0.0
+                    } else {
+                        at
+                    });
                 }
             });
             ctx.setup.set(None);
@@ -371,11 +451,22 @@ pub(super) fn CastView(session: PlaybackSession) -> impl IntoView {
         .probe
         .audio
         .iter()
-        .map(|a| (a.index, [a.title.clone(), a.language.clone(), Some(a.codec.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ")))
+        .map(|a| {
+            (
+                a.index,
+                [a.title.clone(), a.language.clone(), Some(a.codec.clone())]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            )
+        })
         .collect();
     let many_audio = audio_items.len() > 1;
     let audio_items = StoredValue::new(audio_items);
-    let toggle_menu = move |which: &'static str| menu.update(|m| *m = if *m == Some(which) { None } else { Some(which) });
+    let toggle_menu = move |which: &'static str| {
+        menu.update(|m| *m = if *m == Some(which) { None } else { Some(which) })
+    };
     const POPOVER: &str = "absolute right-0 bottom-13 max-h-80 w-72 overflow-y-auto rounded-xl bg-[#18191b]/95 p-1.5 text-left shadow-2xl ring-1 ring-white/10 backdrop-blur-xl";
 
     view! {

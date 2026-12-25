@@ -18,7 +18,10 @@ pub fn ensure(app: &AppHandle) -> tauri::Result<()> {
     if app.tray_by_id(ID).is_some() {
         return Ok(());
     }
-    let lang = app.try_state::<AppState>().and_then(|s| s.settings.try_read().ok().map(|s| s.language.clone())).unwrap_or_default();
+    let lang = app
+        .try_state::<AppState>()
+        .and_then(|s| s.settings.try_read().ok().map(|s| s.language.clone()))
+        .unwrap_or_default();
     let (show_label, quit_label) = match lang.as_str() {
         "fr" => ("Afficher yomimi", "Quitter"),
         "ja" => ("yomimi を表示", "終了"),
@@ -37,7 +40,12 @@ pub fn ensure(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
                 show(tray.app_handle());
             }
         });
@@ -49,7 +57,9 @@ pub fn ensure(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn enabled(app: &AppHandle) -> bool {
-    app.try_state::<AppState>().and_then(|s| s.settings.try_read().ok().map(|s| s.close_to_tray)).unwrap_or(false)
+    app.try_state::<AppState>()
+        .and_then(|s| s.settings.try_read().ok().map(|s| s.close_to_tray))
+        .unwrap_or(false)
 }
 
 pub fn init(app: &AppHandle) {
@@ -61,7 +71,9 @@ pub fn init(app: &AppHandle) {
 }
 
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
-    let WindowEvent::CloseRequested { api, .. } = event else { return };
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
     let app = window.app_handle();
     if window.label() != "main" || !enabled(app) {
         return;

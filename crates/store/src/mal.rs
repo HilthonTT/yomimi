@@ -43,7 +43,9 @@ impl Store {
     }
 
     pub async fn mal_pending_count(&self) -> anyhow::Result<i64> {
-        let (n,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM library l {PENDING}")).fetch_one(&self.pool).await?;
+        let (n,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM library l {PENDING}"))
+            .fetch_one(&self.pool)
+            .await?;
         Ok(n)
     }
 
@@ -73,7 +75,9 @@ impl Store {
     }
 
     pub async fn mal_reset(&self) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM mal_sync").execute(&self.pool).await?;
+        sqlx::query("DELETE FROM mal_sync")
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 

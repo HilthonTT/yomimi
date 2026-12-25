@@ -23,7 +23,11 @@ struct Inner {
 
 impl Registry {
     pub fn new(dir: PathBuf, http: Http) -> Self {
-        Self { dir, http, inner: Default::default() }
+        Self {
+            dir,
+            http,
+            inner: Default::default(),
+        }
     }
 
     pub fn dir(&self) -> &Path {
@@ -87,7 +91,10 @@ impl Registry {
             })
             .collect();
         out.extend(inner.failed.iter().map(|(p, err)| {
-            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             ExtensionInfo {
                 id: stem.clone(),
                 name: stem,
@@ -108,7 +115,11 @@ impl Registry {
         if inner.disabled.contains(id) {
             bail!("extension {id} is disabled");
         }
-        inner.loaded.get(id).cloned().with_context(|| format!("extension {id} is not installed"))
+        inner
+            .loaded
+            .get(id)
+            .cloned()
+            .with_context(|| format!("extension {id} is not installed"))
     }
 
     pub fn enabled(&self, kind: MediaKind) -> Vec<Arc<LuaExtension>> {
@@ -125,7 +136,11 @@ impl Registry {
 
     pub async fn resolve_url(&self, link: &str) -> Option<(Arc<LuaExtension>, LinkMatch)> {
         let parsed = url::Url::parse(link.trim()).ok()?;
-        for ext in self.enabled(MediaKind::Manga).into_iter().filter(|e| e.handles(&parsed)) {
+        for ext in self
+            .enabled(MediaKind::Manga)
+            .into_iter()
+            .filter(|e| e.handles(&parsed))
+        {
             match ext.resolve_url(link.trim()).await {
                 Ok(Some(found)) => return Some((ext, found)),
                 Ok(None) => {}
@@ -145,7 +160,9 @@ impl Registry {
             );
         }
         if probe.id.starts_with("builtin:") {
-            anyhow::bail!("Extension ids can't start with builtin:, which is reserved for sources inside yomimi.");
+            anyhow::bail!(
+                "Extension ids can't start with builtin:, which is reserved for sources inside yomimi."
+            );
         }
         std::fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(format!("{}.lua", probe.id));
@@ -158,12 +175,20 @@ impl Registry {
     }
 
     pub async fn install_url(&self, url: &str) -> anyhow::Result<ExtensionInfo> {
-        let res = self.http.client.get(url).send().await.context("Couldn't download the extension. Check the link and your internet connection")?;
+        let res = self.http.client.get(url).send().await.context(
+            "Couldn't download the extension. Check the link and your internet connection",
+        )?;
         let status = res.status();
         if !status.is_success() {
-            bail!("Couldn't download the extension from that link (HTTP {}). Check that the link is correct.", status.as_u16());
+            bail!(
+                "Couldn't download the extension from that link (HTTP {}). Check that the link is correct.",
+                status.as_u16()
+            );
         }
-        let src = res.text().await.context("The download of the extension was cut off. Try again")?;
+        let src = res
+            .text()
+            .await
+            .context("The download of the extension was cut off. Try again")?;
         self.install_source(&src)
     }
 
@@ -183,6 +208,8 @@ impl Registry {
         if path.starts_with(&self.dir) && path.exists() {
             std::fs::remove_file(&path)?;
         }
+        // Installed again, it starts out enabled.
+        self.set_enabled(id, true);
         self.reload()
     }
 
@@ -190,10 +217,19 @@ impl Registry {
     pub async fn fetch_index(&self, index_url: &str) -> anyhow::Result<Vec<RepoExtension>> {
         let base = url::Url::parse(index_url.trim())
             .context("That repository address isn't a valid link. It should start with https:// and end in index.json")?;
-        let res = self.http.client.get(base.clone()).send().await.context("Couldn't reach the extension repository")?;
+        let res = self
+            .http
+            .client
+            .get(base.clone())
+            .send()
+            .await
+            .context("Couldn't reach the extension repository")?;
         let status = res.status();
         if !status.is_success() {
-            bail!("Couldn't load the extension list from that repository (HTTP {}). Check the repository address.", status.as_u16());
+            bail!(
+                "Couldn't load the extension list from that repository (HTTP {}). Check the repository address.",
+                status.as_u16()
+            );
         }
         let mut list: Vec<RepoExtension> = res
             .json()

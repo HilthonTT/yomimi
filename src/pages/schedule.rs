@@ -7,7 +7,10 @@ use yomimi_core::{AiringEpisode, AutoRule, AutoRuleView, MediaKind, MediaSummary
 use crate::app::LibraryVersion;
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Tabs, Toggle};
+use crate::components::ui::{
+    BTN, BTN_GHOST, BTN_PRIMARY, Empty, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner,
+    Tabs, Toggle,
+};
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::pages::settings::{setting, update_settings};
@@ -41,7 +44,9 @@ pub fn day_label(ts: i64) -> String {
     let _ = js_sys::Reflect::set(&opts, &"weekday".into(), &"long".into());
     let _ = js_sys::Reflect::set(&opts, &"month".into(), &"short".into());
     let _ = js_sys::Reflect::set(&opts, &"day".into(), &"numeric".into());
-    let lang = use_context::<crate::i18n::Lang>().map(|l| l.0.get_untracked()).unwrap_or_else(|| "default".into());
+    let lang = use_context::<crate::i18n::Lang>()
+        .map(|l| l.0.get_untracked())
+        .unwrap_or_else(|| "default".into());
     d.to_locale_date_string(&lang, &opts).into()
 }
 
@@ -54,7 +59,11 @@ pub fn clock(ts: i64) -> String {
 pub fn Schedule() -> impl IntoView {
     let view = RwSignal::new(LAST_VIEW.get());
     Effect::new(move |_| LAST_VIEW.set(view.get()));
-    let views = vec![(View::Calendar, t("schedule.calendar").to_string()), (View::Chapters, t("chapters.title").to_string()), (View::Auto, t("schedule.auto_download").to_string())];
+    let views = vec![
+        (View::Calendar, t("schedule.calendar").to_string()),
+        (View::Chapters, t("chapters.title").to_string()),
+        (View::Auto, t("schedule.auto_download").to_string()),
+    ];
     view! {
         <div class="pb-12">
             <PageHeader title=t("nav.schedule")>
@@ -203,7 +212,9 @@ fn Calendar() -> impl IntoView {
 fn AutoDownload() -> impl IntoView {
     let toast = toasts();
     let version = RwSignal::new(0u32);
-    ipc::on_event_scoped("auto-download-changed", move |_| version.update(|v| *v += 1));
+    ipc::on_event_scoped("auto-download-changed", move |_| {
+        version.update(|v| *v += 1)
+    });
     let rules = LocalResource::new(move || {
         version.track();
         ipc::auto_rules()
@@ -321,11 +332,18 @@ fn AutoDownload() -> impl IntoView {
 }
 
 fn split_words(s: &str) -> Vec<String> {
-    s.split(',').map(|w| w.trim().to_string()).filter(|w| !w.is_empty()).collect()
+    s.split(',')
+        .map(|w| w.trim().to_string())
+        .filter(|w| !w.is_empty())
+        .collect()
 }
 
 #[component]
-fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callback<()>) -> impl IntoView {
+fn RuleRow(
+    view: AutoRuleView,
+    sources: Vec<(String, String)>,
+    on_change: Callback<()>,
+) -> impl IntoView {
     let toast = toasts();
     let navigate = use_navigate();
     let rule = RwSignal::new(view.rule.clone());
@@ -333,7 +351,11 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     let include = RwSignal::new(view.rule.include.join(", "));
     let exclude = RwSignal::new(view.rule.exclude.join(", "));
     let open = RwSignal::new(false);
-    let title = view.media.as_ref().map(|m| m.title.display()).unwrap_or_else(|| format!("#{}", view.rule.media_id));
+    let title = view
+        .media
+        .as_ref()
+        .map(|m| m.title.display())
+        .unwrap_or_else(|| format!("#{}", view.rule.media_id));
     let cover = view.media.as_ref().map(cover_of);
     let media_id = view.rule.media_id;
 
@@ -370,7 +392,11 @@ fn RuleRow(view: AutoRuleView, sources: Vec<(String, String)>, on_change: Callba
     };
     let summary = move || {
         let r = saved.get();
-        let mut parts = vec![if r.resolution.is_empty() { t("schedule.any_quality").to_string() } else { format!("{}p", r.resolution) }];
+        let mut parts = vec![if r.resolution.is_empty() {
+            t("schedule.any_quality").to_string()
+        } else {
+            format!("{}p", r.resolution)
+        }];
         parts.push(tf("schedule.from_episode", &[&r.from_episode.to_string()]));
         if !r.include.is_empty() {
             parts.push(tf("schedule.with", &[&r.include.join(", ")]));
@@ -487,7 +513,11 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
             return;
         }
         adding.set(true);
-        let rule = AutoRule { media_id: m.id, from_episode: progress.floor() as i64 + 1, ..Default::default() };
+        let rule = AutoRule {
+            media_id: m.id,
+            from_episode: progress.floor() as i64 + 1,
+            ..Default::default()
+        };
         leptos::task::spawn_local(async move {
             match ipc::save_auto_rule(&rule).await {
                 Ok(_) => {
@@ -499,20 +529,22 @@ fn AddRule(on_added: Callback<()>) -> impl IntoView {
             adding.set(false);
         });
     };
-    let grid = move |items: Vec<(MediaSummary, f64)>| view! {
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
-            {items.into_iter().take(18).map(|(m, p)| {
-                let m2 = m.clone();
-                view! {
-                    <button class="group flex flex-col gap-2 text-left disabled:opacity-50" disabled=move || adding.get() on:click=move |_| add(m2.clone(), p)>
-                        <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
-                            <img src=cover_of(&m) class="h-full w-full object-cover" loading="lazy"/>
-                        </div>
-                        <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{m.title.display()}</span>
-                    </button>
-                }
-            }).collect_view()}
-        </div>
+    let grid = move |items: Vec<(MediaSummary, f64)>| {
+        view! {
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-4">
+                {items.into_iter().take(18).map(|(m, p)| {
+                    let m2 = m.clone();
+                    view! {
+                        <button class="group flex flex-col gap-2 text-left disabled:opacity-50" disabled=move || adding.get() on:click=move |_| add(m2.clone(), p)>
+                            <div class="aspect-[2/3] overflow-hidden rounded-xl bg-raised transition duration-150 group-hover:scale-[1.03]">
+                                <img src=cover_of(&m) class="h-full w-full object-cover" loading="lazy"/>
+                            </div>
+                            <span class="line-clamp-2 text-xs text-muted group-hover:text-text">{m.title.display()}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        }
     };
 
     view! {

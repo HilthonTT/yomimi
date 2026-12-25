@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, Emitter, Manager, State};
-use yomimi_core::{Chapter, LocalFile, LocalSeries, MediaKind, PlaybackSession, ScanProgress, ScanSummary};
+use yomimi_core::{
+    Chapter, LocalFile, LocalSeries, MediaKind, PlaybackSession, ScanProgress, ScanSummary,
+};
 use yomimi_library::{best_match, parse_anime, parse_manga, scan_dir, series_key};
 use yomimi_media::Input;
 use yomimi_store::ScannedRow;
@@ -12,7 +14,14 @@ use crate::AppState;
 use crate::error::Result;
 
 fn progress(app: &AppHandle, stage: &str, done: usize, total: usize) {
-    let _ = app.emit("scan-progress", ScanProgress { stage: stage.into(), done, total });
+    let _ = app.emit(
+        "scan-progress",
+        ScanProgress {
+            stage: stage.into(),
+            done,
+            total,
+        },
+    );
 }
 
 fn rows_for(kind: MediaKind, dirs: &[String]) -> Vec<ScannedRow> {
@@ -70,7 +79,10 @@ pub async fn scan(app: &AppHandle) -> anyhow::Result<ScanSummary> {
 async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSummary> {
     let settings = state.settings().await;
     let mut summary = ScanSummary::default();
-    for (kind, dirs) in [(MediaKind::Anime, settings.local.anime_dirs.clone()), (MediaKind::Manga, settings.local.manga_dirs.clone())] {
+    for (kind, dirs) in [
+        (MediaKind::Anime, settings.local.anime_dirs.clone()),
+        (MediaKind::Manga, settings.local.manga_dirs.clone()),
+    ] {
         progress(app, "files", 0, 0);
         let rows = tokio::task::spawn_blocking(move || rows_for(kind, &dirs)).await?;
         summary.files += rows.len();
@@ -90,7 +102,11 @@ async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSum
                 Some(n) if *n > 1 => format!("{title} season {n}"),
                 _ => title.clone(),
             };
-            let mut results = match state.anilist.search(&query, kind, settings.show_adult, 1).await {
+            let mut results = match state
+                .anilist
+                .search(&query, kind, settings.show_adult, 1)
+                .await
+            {
                 Ok(r) => r,
                 Err(e) => {
                     tracing::warn!("matching {title} failed: {e:#}");
@@ -101,13 +117,20 @@ async fn scan_inner(app: &AppHandle, state: &AppState) -> anyhow::Result<ScanSum
             };
             failures = 0;
             if results.is_empty() && query != *title {
-                results = state.anilist.search(title, kind, settings.show_adult, 1).await.unwrap_or_default();
+                results = state
+                    .anilist
+                    .search(title, kind, settings.show_adult, 1)
+                    .await
+                    .unwrap_or_default();
             }
             if let Some((id, _)) = best_match(title, *season, &results, &[])
                 && let Some(m) = results.iter().find(|m| m.id == id)
             {
                 state.store.upsert_media(m).await?;
-                state.store.set_local_match(kind, key, Some(id), false).await?;
+                state
+                    .store
+                    .set_local_match(kind, key, Some(id), false)
+                    .await?;
             }
         }
     }
@@ -144,7 +167,10 @@ pub async fn local_library(state: State<'_, AppState>) -> Result<Vec<LocalSeries
     let files = state.store.local_files(None).await?;
     let mut groups: BTreeMap<(MediaKind, String), Vec<&LocalFile>> = BTreeMap::new();
     for f in &files {
-        groups.entry((f.kind, f.series_key.clone())).or_default().push(f);
+        groups
+            .entry((f.kind, f.series_key.clone()))
+            .or_default()
+            .push(f);
     }
     let mut out = vec![];
     for ((kind, key), group) in groups {
@@ -164,13 +190,19 @@ pub async fn local_library(state: State<'_, AppState>) -> Result<Vec<LocalSeries
         {
             let aired = match state.store.cached_details(id).await? {
                 Some(d) => d.next_airing_episode.map(|n| n - 1).or(d.summary.episodes),
-                None => media.as_ref().filter(|m| m.status.as_deref() == Some("FINISHED")).and_then(|m| m.episodes),
+                None => media
+                    .as_ref()
+                    .filter(|m| m.status.as_deref() == Some("FINISHED"))
+                    .and_then(|m| m.episodes),
             };
             latest = latest.max(aired.unwrap_or(0));
         }
         let watched = progress.unwrap_or(0.0).floor() as i64;
         let missing = if media_id.is_some() {
-            ((watched + 1)..=latest).map(|n| n as f64).filter(|n| !have.iter().any(|h| (h - n).abs() < f64::EPSILON)).collect()
+            ((watched + 1)..=latest)
+                .map(|n| n as f64)
+                .filter(|n| !have.iter().any(|h| (h - n).abs() < f64::EPSILON))
+                .collect()
         } else {
             vec![]
         };
@@ -186,7 +218,13 @@ pub async fn local_library(state: State<'_, AppState>) -> Result<Vec<LocalSeries
         });
     }
     out.sort_by(|a, b| {
-        let name = |s: &LocalSeries| s.media.as_ref().map(|m| m.title.display()).unwrap_or_else(|| s.title.clone()).to_lowercase();
+        let name = |s: &LocalSeries| {
+            s.media
+                .as_ref()
+                .map(|m| m.title.display())
+                .unwrap_or_else(|| s.title.clone())
+                .to_lowercase()
+        };
         name(a).cmp(&name(b))
     });
     Ok(out)
@@ -209,17 +247,28 @@ pub async fn match_local_series(
         let media = super::anime::summary(&state, id).await?;
         state.store.upsert_media(&media).await?;
     }
-    state.store.set_local_match(kind, &series_key, media_id, true).await?;
+    state
+        .store
+        .set_local_match(kind, &series_key, media_id, true)
+        .await?;
     let _ = app.emit("local-changed", ());
     Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn play_local_episode(app: AppHandle, media_id: i64, episode: f64) -> Result<PlaybackSession> {
+pub async fn play_local_episode(
+    app: AppHandle,
+    media_id: i64,
+    episode: f64,
+) -> Result<PlaybackSession> {
     Ok(open_local(&app, media_id, episode).await?)
 }
 
-pub async fn open_local(app: &AppHandle, media_id: i64, episode: f64) -> anyhow::Result<PlaybackSession> {
+pub async fn open_local(
+    app: &AppHandle,
+    media_id: i64,
+    episode: f64,
+) -> anyhow::Result<PlaybackSession> {
     open_local_in(app, media_id, episode, None).await
 }
 
@@ -231,7 +280,10 @@ pub async fn open_local_in(
 ) -> anyhow::Result<PlaybackSession> {
     let state = app.state::<AppState>();
     let Some(file) = state.store.local_episode(media_id, episode).await? else {
-        anyhow::bail!("Episode {} isn't in your local library.", yomimi_media::cbz::trim_num(episode));
+        anyhow::bail!(
+            "Episode {} isn't in your local library.",
+            yomimi_media::cbz::trim_num(episode)
+        );
     };
     let path = PathBuf::from(&file.path);
     if !path.exists() {
@@ -241,10 +293,25 @@ pub async fn open_local_in(
         .store
         .cached_media(media_id)
         .await?
-        .map(|m| format!("{} · Episode {}", m.title.display(), yomimi_media::cbz::trim_num(episode)))
+        .map(|m| {
+            format!(
+                "{} · Episode {}",
+                m.title.display(),
+                yomimi_media::cbz::trim_num(episode)
+            )
+        })
         .unwrap_or_else(|| file.title.clone());
     let resume = super::anime::resume_point(&state, media_id, episode).await?;
-    crate::external::start(app, Input::File(path), title, Some(media_id), Some(episode), resume, playlist).await
+    crate::external::start(
+        app,
+        Input::File(path),
+        title,
+        Some(media_id),
+        Some(episode),
+        resume,
+        playlist,
+    )
+    .await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -253,8 +320,16 @@ pub async fn local_chapters(state: State<'_, AppState>, media_id: i64) -> Result
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn local_series_chapters(state: State<'_, AppState>, series_key: String) -> Result<Vec<Chapter>> {
-    Ok(chapters_of(state.store.local_series_files(MediaKind::Manga, &series_key).await?))
+pub async fn local_series_chapters(
+    state: State<'_, AppState>,
+    series_key: String,
+) -> Result<Vec<Chapter>> {
+    Ok(chapters_of(
+        state
+            .store
+            .local_series_files(MediaKind::Manga, &series_key)
+            .await?,
+    ))
 }
 
 fn chapters_of(files: Vec<LocalFile>) -> Vec<Chapter> {
@@ -263,7 +338,9 @@ fn chapters_of(files: Vec<LocalFile>) -> Vec<Chapter> {
         .enumerate()
         .map(|(i, f)| {
             let number = f.unit.or(f.volume).unwrap_or((i + 1) as f64);
-            let name = PathBuf::from(&f.path).file_name().map(|n| n.to_string_lossy().into_owned());
+            let name = PathBuf::from(&f.path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned());
             Chapter {
                 id: f.path,
                 number,

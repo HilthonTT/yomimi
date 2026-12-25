@@ -22,7 +22,10 @@ fn flatten(c: u8, a: u8) -> u8 {
 }
 
 fn deflate(raw: &[u8]) -> anyhow::Result<Vec<u8>> {
-    let mut enc = flate2::write::ZlibEncoder::new(Vec::with_capacity(raw.len() / 2), flate2::Compression::default());
+    let mut enc = flate2::write::ZlibEncoder::new(
+        Vec::with_capacity(raw.len() / 2),
+        flate2::Compression::default(),
+    );
     enc.write_all(raw)?;
     Ok(enc.finish()?)
 }
@@ -37,9 +40,18 @@ fn encode_image(bytes: &[u8]) -> anyhow::Result<PdfImage<'_>> {
                 4 => ("/DeviceCMYK", info.adobe.then_some("[1 0 1 0 1 0 1 0]")),
                 n => bail!("JPEG with {n} colour channels"),
             };
-            Ok(PdfImage { width: info.width, height: info.height, color, filter: "/DCTDecode", decode, data: Cow::Borrowed(bytes) })
+            Ok(PdfImage {
+                width: info.width,
+                height: info.height,
+                color,
+                filter: "/DCTDecode",
+                decode,
+                data: Cow::Borrowed(bytes),
+            })
         }
-        "avif" => bail!("AVIF images can't be put in a PDF without native decoders; download this as CBZ, EPUB or images instead"),
+        "avif" => bail!(
+            "AVIF images can't be put in a PDF without native decoders; download this as CBZ, EPUB or images instead"
+        ),
         _ => {
             let img = image::load_from_memory(bytes).context("couldn't decode the image")?;
             let (width, height) = (img.width(), img.height());
@@ -47,7 +59,16 @@ fn encode_image(bytes: &[u8]) -> anyhow::Result<PdfImage<'_>> {
             let alpha = img.color().has_alpha();
             let (raw, color) = if gray {
                 let la = img.to_luma_alpha8();
-                let raw: Vec<u8> = la.pixels().map(|p| if alpha { flatten(p.0[0], p.0[1]) } else { p.0[0] }).collect();
+                let raw: Vec<u8> = la
+                    .pixels()
+                    .map(|p| {
+                        if alpha {
+                            flatten(p.0[0], p.0[1])
+                        } else {
+                            p.0[0]
+                        }
+                    })
+                    .collect();
                 (raw, "/DeviceGray")
             } else {
                 let rgba = img.to_rgba8();
@@ -62,7 +83,14 @@ fn encode_image(bytes: &[u8]) -> anyhow::Result<PdfImage<'_>> {
                 }
                 (raw, "/DeviceRGB")
             };
-            Ok(PdfImage { width, height, color, filter: "/FlateDecode", decode: None, data: Cow::Owned(deflate(&raw)?) })
+            Ok(PdfImage {
+                width,
+                height,
+                color,
+                filter: "/FlateDecode",
+                decode: None,
+                data: Cow::Owned(deflate(&raw)?),
+            })
         }
     }
 }
@@ -109,19 +137,29 @@ pub fn write_pdf<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()
     }
     let (catalog, pages_id, info, outlines) = (1, 2, 3, 4);
     let outline_base = 5;
-    let chapters: Vec<usize> = (0..book.chapters.len()).filter(|&c| !book.chapters[c].pages.is_empty()).collect();
+    let chapters: Vec<usize> = (0..book.chapters.len())
+        .filter(|&c| !book.chapters[c].pages.is_empty())
+        .collect();
     let page_base = outline_base + chapters.len();
     let count = page_base + total * 3;
 
     write_atomic(path, |file| {
-        let mut w = Writer { out: file, pos: 0, offsets: vec![0; count] };
+        let mut w = Writer {
+            out: file,
+            pos: 0,
+            offsets: vec![0; count],
+        };
         w.raw(b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n")?;
         let mut kids = Vec::with_capacity(total);
         let mut first_page = vec![0usize; book.chapters.len()];
         let mut k = 0;
         for (c, chapter) in book.chapters.iter().enumerate() {
             for (i, source) in chapter.pages.iter().enumerate() {
-                let (page, content, image) = (page_base + 3 * k, page_base + 3 * k + 1, page_base + 3 * k + 2);
+                let (page, content, image) = (
+                    page_base + 3 * k,
+                    page_base + 3 * k + 1,
+                    page_base + 3 * k + 2,
+                );
                 if i == 0 {
                     first_page[c] = page;
                 }
@@ -148,7 +186,11 @@ pub fn write_pdf<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()
         }
         for (n, &c) in chapters.iter().enumerate() {
             let id = outline_base + n;
-            let mut body = format!("<< /Title {} /Parent {outlines} 0 R /Dest [{} 0 R /Fit]", text(&book.chapters[c].title), first_page[c]);
+            let mut body = format!(
+                "<< /Title {} /Parent {outlines} 0 R /Dest [{} 0 R /Fit]",
+                text(&book.chapters[c].title),
+                first_page[c]
+            );
             if n > 0 {
                 body.push_str(&format!(" /Prev {} 0 R", id - 1));
             }
@@ -158,14 +200,26 @@ pub fn write_pdf<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()
             body.push_str(" >>");
             w.obj(id, &body)?;
         }
-        w.obj(outlines, &format!(
-            "<< /Type /Outlines /First {} 0 R /Last {} 0 R /Count {} >>",
-            outline_base,
-            outline_base + chapters.len() - 1,
-            chapters.len()
-        ))?;
-        w.obj(pages_id, &format!("<< /Type /Pages /Kids [{}] /Count {total} >>", kids.join(" ")))?;
-        w.obj(info, &format!("<< /Title {} /Producer (yomimi) >>", text(book.title)))?;
+        w.obj(
+            outlines,
+            &format!(
+                "<< /Type /Outlines /First {} 0 R /Last {} 0 R /Count {} >>",
+                outline_base,
+                outline_base + chapters.len() - 1,
+                chapters.len()
+            ),
+        )?;
+        w.obj(
+            pages_id,
+            &format!(
+                "<< /Type /Pages /Kids [{}] /Count {total} >>",
+                kids.join(" ")
+            ),
+        )?;
+        w.obj(
+            info,
+            &format!("<< /Title {} /Producer (yomimi) >>", text(book.title)),
+        )?;
         let direction = if book.rtl { "/R2L" } else { "/L2R" };
         w.obj(catalog, &format!(
             "<< /Type /Catalog /Pages {pages_id} 0 R /Outlines {outlines} 0 R /ViewerPreferences << /Direction {direction} >> >>"
@@ -204,10 +258,25 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yomimi-pdf-{}", std::process::id()));
         let path = dir.join("book.pdf");
         let chapters = vec![
-            BookChapter { title: "Chapter 1".into(), pages: vec![jpeg(600, 900), png_rgba(4, 6)] },
-            BookChapter { title: "第2話".into(), pages: vec![jpeg(640, 960)] },
+            BookChapter {
+                title: "Chapter 1".into(),
+                pages: vec![jpeg(600, 900), png_rgba(4, 6)],
+            },
+            BookChapter {
+                title: "第2話".into(),
+                pages: vec![jpeg(640, 960)],
+            },
         ];
-        write_pdf(&path, &Book { title: "Series", language: "en", rtl: true, chapters: &chapters }).unwrap();
+        write_pdf(
+            &path,
+            &Book {
+                title: "Series",
+                language: "en",
+                rtl: true,
+                chapters: &chapters,
+            },
+        )
+        .unwrap();
         let pdf = std::fs::read(&path).unwrap();
         assert!(pdf.starts_with(b"%PDF-1.7"));
         assert!(pdf.ends_with(b"%%EOF\n"));
@@ -220,14 +289,30 @@ mod tests {
         assert_eq!(count(&pdf, b"/Filter /FlateDecode"), 1);
 
         let text = String::from_utf8_lossy(&pdf);
-        let startxref: usize = text.rsplit("startxref\n").next().unwrap().lines().next().unwrap().parse().unwrap();
+        let startxref: usize = text
+            .rsplit("startxref\n")
+            .next()
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!(pdf[startxref..].starts_with(b"xref\n"));
         let tail = String::from_utf8(pdf[startxref..].to_vec()).unwrap();
-        let entries: Vec<&str> = tail.lines().skip(3).take_while(|l| !l.starts_with("trailer")).collect();
+        let entries: Vec<&str> = tail
+            .lines()
+            .skip(3)
+            .take_while(|l| !l.starts_with("trailer"))
+            .collect();
         assert_eq!(entries.len(), 4 + 2 + 9);
         for (i, e) in entries.iter().enumerate() {
             let off: usize = e[..10].parse().unwrap();
-            assert!(pdf[off..].starts_with(format!("{} 0 obj", i + 1).as_bytes()), "object {}", i + 1);
+            assert!(
+                pdf[off..].starts_with(format!("{} 0 obj", i + 1).as_bytes()),
+                "object {}",
+                i + 1
+            );
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -236,16 +321,46 @@ mod tests {
     fn ltr_and_avif() {
         let dir = std::env::temp_dir().join(format!("yomimi-pdf-avif-{}", std::process::id()));
         let path = dir.join("book.pdf");
-        let chapters = vec![BookChapter { title: "One".into(), pages: vec![jpeg(10, 10)] }];
-        write_pdf(&path, &Book { title: "T", language: "en", rtl: false, chapters: &chapters }).unwrap();
+        let chapters = vec![BookChapter {
+            title: "One".into(),
+            pages: vec![jpeg(10, 10)],
+        }];
+        write_pdf(
+            &path,
+            &Book {
+                title: "T",
+                language: "en",
+                rtl: false,
+                chapters: &chapters,
+            },
+        )
+        .unwrap();
         assert_eq!(count(&std::fs::read(&path).unwrap(), b"/Direction /L2R"), 1);
 
         let avif = b"\0\0\0\x1cftypavif\0\0\0\0".to_vec();
-        let chapters = vec![BookChapter { title: "One".into(), pages: vec![avif] }];
-        let err = write_pdf(&dir.join("avif.pdf"), &Book { title: "T", language: "en", rtl: true, chapters: &chapters }).unwrap_err();
+        let chapters = vec![BookChapter {
+            title: "One".into(),
+            pages: vec![avif],
+        }];
+        let err = write_pdf(
+            &dir.join("avif.pdf"),
+            &Book {
+                title: "T",
+                language: "en",
+                rtl: true,
+                chapters: &chapters,
+            },
+        )
+        .unwrap_err();
         assert!(format!("{err:#}").contains("CBZ"), "{err:#}");
         assert!(!dir.join("avif.pdf").exists());
-        assert!(!std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".part")));
+        assert!(
+            !std::fs::read_dir(&dir).unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".part"))
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -4,13 +4,21 @@ use crate::{Store, now};
 
 impl Store {
     pub async fn note(&self, media_id: i64) -> anyhow::Result<Option<String>> {
-        Ok(sqlx::query_scalar("SELECT text FROM notes WHERE media_id = ?").bind(media_id).fetch_optional(&self.pool).await?)
+        Ok(
+            sqlx::query_scalar("SELECT text FROM notes WHERE media_id = ?")
+                .bind(media_id)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     /// Saves the note about a title. A blank one deletes it.
     pub async fn set_note(&self, media_id: i64, text: &str) -> anyhow::Result<()> {
         if text.trim().is_empty() {
-            sqlx::query("DELETE FROM notes WHERE media_id = ?").bind(media_id).execute(&self.pool).await?;
+            sqlx::query("DELETE FROM notes WHERE media_id = ?")
+                .bind(media_id)
+                .execute(&self.pool)
+                .await?;
             return Ok(());
         }
         sqlx::query(
@@ -27,8 +35,17 @@ impl Store {
 
     pub async fn notes(&self) -> anyhow::Result<Vec<Note>> {
         let rows: Vec<(i64, String, i64)> =
-            sqlx::query_as("SELECT media_id, text, updated_at FROM notes ORDER BY media_id").fetch_all(&self.pool).await?;
-        Ok(rows.into_iter().map(|(media_id, text, updated_at)| Note { media_id, text, updated_at }).collect())
+            sqlx::query_as("SELECT media_id, text, updated_at FROM notes ORDER BY media_id")
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(media_id, text, updated_at)| Note {
+                media_id,
+                text,
+                updated_at,
+            })
+            .collect())
     }
 
     /// Restores a note from a backup, unless the one here is newer.

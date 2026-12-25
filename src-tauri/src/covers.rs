@@ -19,11 +19,18 @@ fn media_id(name: &str) -> Option<i64> {
 
 /// File names by title. Empty when no cover was ever picked.
 pub fn list(dir: &Path) -> HashMap<i64, String> {
-    let mut names: Vec<String> =
-        std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
     // The newest wins if an old one couldn't be deleted.
     names.sort_unstable();
-    names.into_iter().filter_map(|n| Some((media_id(&n)?, n))).collect()
+    names
+        .into_iter()
+        .filter_map(|n| Some((media_id(&n)?, n)))
+        .collect()
 }
 
 /// Copies `image` in as the title's cover and deletes the one it replaces.
@@ -36,12 +43,15 @@ pub fn set(dir: &Path, id: i64, image: &Path, now_ms: u64) -> anyhow::Result<()>
     let ext = cbz::image_ext(&bytes);
     // `image_ext` answers jpg for anything it doesn't know.
     if ext == "jpg" && !bytes.starts_with(&[0xFF, 0xD8]) {
-        anyhow::bail!("That file isn't an image yomimi can show. Choose a PNG, JPEG, WebP, GIF or AVIF.");
+        anyhow::bail!(
+            "That file isn't an image yomimi can show. Choose a PNG, JPEG, WebP, GIF or AVIF."
+        );
     }
     std::fs::create_dir_all(dir).context("Couldn't save the cover")?;
     let name = format!("{id}-{now_ms}.{ext}");
     let partial = dir.join(format!("{name}.part"));
-    let saved = std::fs::write(&partial, &bytes).and_then(|()| std::fs::rename(&partial, dir.join(&name)));
+    let saved =
+        std::fs::write(&partial, &bytes).and_then(|()| std::fs::rename(&partial, dir.join(&name)));
     if saved.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
@@ -83,14 +93,20 @@ mod tests {
         set(&covers, 12, &png, 1_000).unwrap();
         set(&covers, 1, &jpg, 2_000).unwrap();
         std::fs::write(covers.join("1-notes.txt"), "mine").unwrap();
-        let expected = HashMap::from([(1, "1-2000.jpg".to_string()), (12, "12-1000.png".to_string())]);
+        let expected = HashMap::from([
+            (1, "1-2000.jpg".to_string()),
+            (12, "12-1000.png".to_string()),
+        ]);
         assert_eq!(list(&covers), expected);
 
         assert!(set(&covers, 1, &text, 3_000).is_err());
         assert_eq!(list(&covers), expected, "a bad file leaves the cover alone");
 
         clear(&covers, 1).unwrap();
-        assert_eq!(list(&covers), HashMap::from([(12, "12-1000.png".to_string())]));
+        assert_eq!(
+            list(&covers),
+            HashMap::from([(12, "12-1000.png".to_string())])
+        );
         assert!(covers.join("1-notes.txt").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }

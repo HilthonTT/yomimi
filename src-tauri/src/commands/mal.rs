@@ -15,10 +15,17 @@ pub async fn mal_state(state: State<'_, AppState>) -> Result<MalState> {
     }
     let user = state.mal_user.read().await.clone();
     Ok(MalState {
-        name: user.as_ref().map(|u| u.name.clone()).or_else(|| logged_in.then(String::new)),
+        name: user
+            .as_ref()
+            .map(|u| u.name.clone())
+            .or_else(|| logged_in.then(String::new)),
         picture: user.and_then(|u| u.picture),
         client_id_set: !state.settings().await.mal_client_id.trim().is_empty(),
-        pending: if logged_in { state.store.mal_pending_count().await? } else { 0 },
+        pending: if logged_in {
+            state.store.mal_pending_count().await?
+        } else {
+            0
+        },
         sync: state.sync.status(Service::MyAnimeList),
     })
 }
@@ -51,7 +58,10 @@ pub async fn handle_redirect(app: &AppHandle, url: &str) -> anyhow::Result<()> {
     let state = app.state::<AppState>();
     let user = mal::finish_login(&state, url).await?;
     let _ = app.emit("auth-changed", ());
-    let _ = app.emit("toast", format!("Connected to MyAnimeList as {}", user.name));
+    let _ = app.emit(
+        "toast",
+        format!("Connected to MyAnimeList as {}", user.name),
+    );
     Ok(())
 }
 

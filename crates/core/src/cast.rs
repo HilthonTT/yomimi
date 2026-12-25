@@ -43,7 +43,10 @@ impl CastStatus {
 
     /// Something is on the TV, or about to be.
     pub fn active(&self) -> bool {
-        matches!(self.state, CastState::Loading | CastState::Playing | CastState::Paused)
+        matches!(
+            self.state,
+            CastState::Loading | CastState::Playing | CastState::Paused
+        )
     }
 }
 

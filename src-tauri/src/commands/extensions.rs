@@ -5,7 +5,10 @@ use crate::AppState;
 use crate::error::{Result, err};
 
 async fn record(state: &AppState, info: &ExtensionInfo) -> Result<()> {
-    state.store.upsert_extension(&info.id, info.kind, &info.version).await?;
+    state
+        .store
+        .upsert_extension(&info.id, info.kind, &info.version)
+        .await?;
     Ok(())
 }
 
@@ -21,7 +24,10 @@ pub async fn list_extensions(state: State<'_, AppState>) -> Result<Vec<Extension
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn install_extension_url(state: State<'_, AppState>, url: String) -> Result<ExtensionInfo> {
+pub async fn install_extension_url(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<ExtensionInfo> {
     state.check_online().await?;
     let info = state.sources.install_url(url.trim()).await?;
     record(&state, &info).await?;
@@ -29,8 +35,13 @@ pub async fn install_extension_url(state: State<'_, AppState>, url: String) -> R
 }
 
 #[tauri::command]
-pub async fn install_extension_file(app: AppHandle, state: State<'_, AppState>) -> Result<Option<ExtensionInfo>> {
-    let Some(path) = super::pick_file(&app, "Lua extension", &["lua"]).await else { return Ok(None) };
+pub async fn install_extension_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ExtensionInfo>> {
+    let Some(path) = super::pick_file(&app, "Lua extension", &["lua"]).await else {
+        return Ok(None);
+    };
     let src = tokio::fs::read_to_string(path).await?;
     let info = state.sources.install_source(&src)?;
     record(&state, &info).await?;
@@ -65,8 +76,13 @@ pub async fn reload_extensions(state: State<'_, AppState>) -> Result<Vec<Extensi
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn repo_index(state: State<'_, AppState>, url: Option<String>) -> Result<Vec<RepoExtension>> {
-    let url = url.filter(|u| !u.trim().is_empty()).unwrap_or(state.settings().await.extension_repo);
+pub async fn repo_index(
+    state: State<'_, AppState>,
+    url: Option<String>,
+) -> Result<Vec<RepoExtension>> {
+    let url = url
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or(state.settings().await.extension_repo);
     if url.trim().is_empty() {
         return err("Add an extension repository URL in Settings.");
     }

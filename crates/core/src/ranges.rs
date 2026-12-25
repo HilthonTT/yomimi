@@ -45,9 +45,12 @@ impl ChapterRanges {
 fn number(s: &str, whole: &str) -> Result<f64, RangeError> {
     let t = s.trim();
     if t.is_empty() {
-        return Err(RangeError(format!("\"{whole}\" is missing a chapter number")));
+        return Err(RangeError(format!(
+            "\"{whole}\" is missing a chapter number"
+        )));
     }
-    if !t.chars().all(|c| c.is_ascii_digit() || c == '.') || t.starts_with('.') || t.ends_with('.') {
+    if !t.chars().all(|c| c.is_ascii_digit() || c == '.') || t.starts_with('.') || t.ends_with('.')
+    {
         return Err(RangeError(format!("\"{t}\" is not a chapter number")));
     }
     t.parse::<f64>()
@@ -68,7 +71,9 @@ pub fn parse_ranges(input: &str) -> Result<ChapterRanges, RangeError> {
     for part in s.split(',') {
         let p = part.trim();
         if p.is_empty() {
-            return Err(RangeError("There is an empty item between two commas".into()));
+            return Err(RangeError(
+                "There is an empty item between two commas".into(),
+            ));
         }
         if p.eq_ignore_ascii_case("all") {
             return Ok(ChapterRanges::All);
@@ -76,7 +81,10 @@ pub fn parse_ranges(input: &str) -> Result<ChapterRanges, RangeError> {
         let span = match p.split_once('-') {
             None => {
                 let n = number(p, p)?;
-                Span { start: n, end: Some(n) }
+                Span {
+                    start: n,
+                    end: Some(n),
+                }
             }
             Some((a, b)) => {
                 if b.contains('-') {
@@ -90,7 +98,10 @@ pub fn parse_ranges(input: &str) -> Result<ChapterRanges, RangeError> {
                     if end < start {
                         return Err(RangeError(format!("\"{p}\" ends before it starts")));
                     }
-                    Span { start, end: Some(end) }
+                    Span {
+                        start,
+                        end: Some(end),
+                    }
                 }
             }
         };
@@ -102,14 +113,19 @@ pub fn parse_ranges(input: &str) -> Result<ChapterRanges, RangeError> {
 pub fn parse_volume_groups(input: &str) -> Result<Vec<ChapterRanges>, RangeError> {
     let s = input.trim();
     if s.is_empty() {
-        return Err(RangeError("Enter volume ranges, for example 1-7/8-16".into()));
+        return Err(RangeError(
+            "Enter volume ranges, for example 1-7/8-16".into(),
+        ));
     }
     s.split('/')
         .enumerate()
         .map(|(i, part)| {
             let r = parse_ranges(part).map_err(|e| RangeError(format!("Volume {}: {e}", i + 1)))?;
             if r.is_all() {
-                return Err(RangeError(format!("Volume {}: use chapter numbers, not all", i + 1)));
+                return Err(RangeError(format!(
+                    "Volume {}: use chapter numbers, not all",
+                    i + 1
+                )));
             }
             Ok(r)
         })
@@ -124,7 +140,10 @@ mod tests {
     fn all_matches_everything() {
         for s in ["all", "ALL", " all ", "*"] {
             let r = parse_ranges(s).unwrap();
-            assert!(r.contains(0.0) && r.contains(1.5) && r.contains(9999.0), "{s}");
+            assert!(
+                r.contains(0.0) && r.contains(1.5) && r.contains(9999.0),
+                "{s}"
+            );
         }
     }
 
@@ -181,16 +200,30 @@ mod tests {
 
     #[test]
     fn rejects_garbage() {
-        for s in ["", "   ", "abc", "1-a", "a-1", "1--2", "-5", "1,,2", "1,", "5-3", "1-2-3", "1.2.3", ".5", "5.", "1e3", "inf", "NaN", "1 2"] {
+        for s in [
+            "", "   ", "abc", "1-a", "a-1", "1--2", "-5", "1,,2", "1,", "5-3", "1-2-3", "1.2.3",
+            ".5", "5.", "1e3", "inf", "NaN", "1 2",
+        ] {
             assert!(parse_ranges(s).is_err(), "{s:?} should be rejected");
         }
     }
 
     #[test]
     fn errors_are_readable() {
-        assert_eq!(parse_ranges("5-3").unwrap_err().to_string(), "\"5-3\" ends before it starts");
-        assert_eq!(parse_ranges("x").unwrap_err().to_string(), "\"x\" is not a chapter number");
-        assert!(parse_ranges("1,,2").unwrap_err().to_string().contains("empty"));
+        assert_eq!(
+            parse_ranges("5-3").unwrap_err().to_string(),
+            "\"5-3\" ends before it starts"
+        );
+        assert_eq!(
+            parse_ranges("x").unwrap_err().to_string(),
+            "\"x\" is not a chapter number"
+        );
+        assert!(
+            parse_ranges("1,,2")
+                .unwrap_err()
+                .to_string()
+                .contains("empty")
+        );
     }
 
     #[test]

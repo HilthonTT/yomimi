@@ -20,11 +20,14 @@ pub fn MediaCard(
     let cover = cover_of(&media);
     let color = media.color.clone().unwrap_or_else(|| "#212225".into());
     let sub = subtitle.unwrap_or_else(|| {
-        [media.format.as_deref().map(crate::util::fmt_format), media.year.map(|y| y.to_string())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ")
+        [
+            media.format.as_deref().map(crate::util::fmt_format),
+            media.year.map(|y| y.to_string()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
     });
     view! {
         <button
@@ -62,7 +65,10 @@ pub fn entry_subtitle(e: &LibraryEntry) -> String {
     let anime = e.media.kind == yomimi_core::MediaKind::Anime;
     let progress = fmt_num(e.progress);
     match e.media.total_units() {
-        Some(total) => tf(if anime { "card.ep_of" } else { "card.ch_of" }, &[&progress, &total.to_string()]),
+        Some(total) => tf(
+            if anime { "card.ep_of" } else { "card.ch_of" },
+            &[&progress, &total.to_string()],
+        ),
         None => tf(if anime { "card.ep" } else { "card.ch" }, &[&progress]),
     }
 }
@@ -102,12 +108,16 @@ const SHELF_ARROW: &str = "grid h-7 w-7 place-items-center rounded-full bg-raise
 pub fn Shelf(title: String, children: Children) -> impl IntoView {
     let row = NodeRef::<leptos::html::Div>::new();
     let nav = expect_context::<Nav>();
-    let path = leptos_router::hooks::use_location().pathname.get_untracked();
+    let path = leptos_router::hooks::use_location()
+        .pathname
+        .get_untracked();
     let key = StoredValue::new((path, title.clone()));
     let can_left = RwSignal::new(false);
     let can_right = RwSignal::new(false);
     let measure = move || {
-        let Some(el) = row.try_get_untracked().flatten() else { return };
+        let Some(el) = row.try_get_untracked().flatten() else {
+            return;
+        };
         let left = el.scroll_left();
         // Fractional display scaling can leave the end a pixel short.
         let room = el.scroll_width() - el.client_width() - left;
@@ -130,7 +140,9 @@ pub fn Shelf(title: String, children: Children) -> impl IntoView {
     on_cleanup(move || resize.remove());
 
     let scroll = move |direction: f64| {
-        let Some(el) = row.get_untracked() else { return };
+        let Some(el) = row.get_untracked() else {
+            return;
+        };
         let opts = web_sys::ScrollToOptions::new();
         opts.set_left(direction * f64::from(el.client_width()) * 0.8);
         opts.set_behavior(web_sys::ScrollBehavior::Smooth);

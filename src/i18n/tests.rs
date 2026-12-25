@@ -24,7 +24,11 @@ fn placeholders(s: &str) -> BTreeSet<String> {
 fn no_duplicate_keys() {
     for (lang, table) in [("en", EN), ("fr", FR), ("ja", JA)] {
         let mut seen = HashSet::new();
-        let dupes: Vec<&str> = table.iter().map(|(k, _)| *k).filter(|k| !seen.insert(*k)).collect();
+        let dupes: Vec<&str> = table
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| !seen.insert(*k))
+            .collect();
         assert!(dupes.is_empty(), "{lang} lists these keys twice: {dupes:?}");
     }
 }
@@ -33,8 +37,15 @@ fn no_duplicate_keys() {
 fn translations_only_use_english_keys() {
     let en: HashSet<&str> = EN.iter().map(|(k, _)| *k).collect();
     for (lang, table) in TRANSLATIONS {
-        let unknown: Vec<&str> = table.iter().map(|(k, _)| *k).filter(|k| !en.contains(k)).collect();
-        assert!(unknown.is_empty(), "{lang} has keys English doesn't (renamed or removed?): {unknown:?}");
+        let unknown: Vec<&str> = table
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| !en.contains(k))
+            .collect();
+        assert!(
+            unknown.is_empty(),
+            "{lang} has keys English doesn't (renamed or removed?): {unknown:?}"
+        );
     }
 }
 
@@ -47,11 +58,19 @@ fn translations_keep_placeholders() {
             if let Some(e) = en.get(k)
                 && placeholders(e) != placeholders(v)
             {
-                wrong.push(format!("{lang} {k}: {:?} vs {:?}", placeholders(v), placeholders(e)));
+                wrong.push(format!(
+                    "{lang} {k}: {:?} vs {:?}",
+                    placeholders(v),
+                    placeholders(e)
+                ));
             }
         }
     }
-    assert!(wrong.is_empty(), "placeholders differ from English:\n{}", wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "placeholders differ from English:\n{}",
+        wrong.join("\n")
+    );
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
@@ -59,7 +78,9 @@ fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         let p = entry.path();
         if p.is_dir() {
             rust_files(&p, out);
-        } else if p.extension().is_some_and(|e| e == "rs") && !p.starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/i18n")) {
+        } else if p.extension().is_some_and(|e| e == "rs")
+            && !p.starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/i18n"))
+        {
             out.push(p);
         }
     }
@@ -87,23 +108,35 @@ fn used_keys(src: &str) -> Vec<String> {
 
 #[test]
 fn finds_keys_in_source() {
-    assert_eq!(used_keys(r#"x(t("a.b")); tf("c", &[]); let_t("no"); i18n::t("d")"#), ["a.b", "d", "c"]);
+    assert_eq!(
+        used_keys(r#"x(t("a.b")); tf("c", &[]); let_t("no"); i18n::t("d")"#),
+        ["a.b", "d", "c"]
+    );
 }
 
 #[test]
 fn every_key_in_the_interface_has_english_text() {
     let en: HashSet<&str> = EN.iter().map(|(k, _)| *k).collect();
     let mut files = vec![];
-    rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    rust_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
     assert!(files.len() > 10, "found only {} source files", files.len());
     let mut missing = BTreeSet::new();
     for f in files {
         let src = std::fs::read_to_string(&f).unwrap();
         for k in used_keys(&src) {
             if !en.contains(k.as_str()) {
-                missing.insert(format!("{k} ({})", f.file_name().unwrap().to_string_lossy()));
+                missing.insert(format!(
+                    "{k} ({})",
+                    f.file_name().unwrap().to_string_lossy()
+                ));
             }
         }
     }
-    assert!(missing.is_empty(), "add these keys to src/i18n/en.rs: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "add these keys to src/i18n/en.rs: {missing:?}"
+    );
 }

@@ -5,7 +5,12 @@ use super::*;
 #[wasm_bindgen(module = "/src/js/upscale.js")]
 extern "C" {
     #[wasm_bindgen(js_name = upscaleStart, catch)]
-    async fn upscale_start(video: &web_sys::HtmlVideoElement, files: Vec<String>, on_lost: &JsValue, on_slow: &JsValue) -> Result<JsValue, JsValue>;
+    async fn upscale_start(
+        video: &web_sys::HtmlVideoElement,
+        files: Vec<String>,
+        on_lost: &JsValue,
+        on_slow: &JsValue,
+    ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name = upscaleTooSlow)]
     fn upscale_too_slow(error: &JsValue) -> bool;
     #[wasm_bindgen(js_name = upscaleStop)]
@@ -49,7 +54,10 @@ impl Upscaling {
     }
 
     fn parse(id: &str) -> Self {
-        Self::ALL.into_iter().find(|u| u.id() == id).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|u| u.id() == id)
+            .unwrap_or_default()
     }
 
     /// The shader files, in the order they run. The second upscaler only runs when twice the size
@@ -78,7 +86,10 @@ fn storage() -> Option<web_sys::Storage> {
 }
 
 pub(super) fn saved_upscaling() -> Upscaling {
-    storage().and_then(|s| s.get_item(SAVED).ok().flatten()).map(|v| Upscaling::parse(&v)).unwrap_or_default()
+    storage()
+        .and_then(|s| s.get_item(SAVED).ok().flatten())
+        .map(|v| Upscaling::parse(&v))
+        .unwrap_or_default()
 }
 
 pub(super) fn save_upscaling(u: Upscaling) {
@@ -121,7 +132,8 @@ pub(super) fn run_upscaling(video: NodeRef<html::Video>, upscaling: RwSignal<Ups
             }
         };
         let on_lost = Closure::once_into_js(move || give_up("the graphics card was reset", false));
-        let on_slow = Closure::once_into_js(move || give_up("it can't keep up with the video", true));
+        let on_slow =
+            Closure::once_into_js(move || give_up("it can't keep up with the video", true));
         leptos::task::spawn_local(async move {
             match upscale_start(&v, choice.files(), &on_lost, &on_slow).await {
                 Ok(u) if started.try_get_value() == Some(n) => running.set_value(Some(u)),

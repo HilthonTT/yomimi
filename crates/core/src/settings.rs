@@ -48,7 +48,11 @@ impl ReaderPrefs {
             ReaderTone::Grayscale => parts.push("grayscale(1)".into()),
             ReaderTone::Invert => parts.push("invert(1) hue-rotate(180deg)".into()),
         }
-        if parts.is_empty() { "none".into() } else { parts.join(" ") }
+        if parts.is_empty() {
+            "none".into()
+        } else {
+            parts.join(" ")
+        }
     }
 }
 
@@ -101,7 +105,12 @@ pub struct Appearance {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { accent: "indigo".into(), background: None, background_opacity: 25, background_blur: true }
+        Self {
+            accent: "indigo".into(),
+            background: None,
+            background_opacity: 25,
+            background_blur: true,
+        }
     }
 }
 
@@ -116,7 +125,12 @@ pub struct LocalLibrary {
 
 impl Default for LocalLibrary {
     fn default() -> Self {
-        Self { anime_dirs: vec![], manga_dirs: vec![], scan_on_startup: true, prefer_local: true }
+        Self {
+            anime_dirs: vec![],
+            manga_dirs: vec![],
+            scan_on_startup: true,
+            prefer_local: true,
+        }
     }
 }
 
@@ -132,7 +146,13 @@ pub struct ExternalPlayer {
 
 impl Default for ExternalPlayer {
     fn default() -> Self {
-        Self { kind: String::new(), mpv_path: String::new(), vlc_path: String::new(), mpc_path: String::new(), mpc_port: 13579 }
+        Self {
+            kind: String::new(),
+            mpv_path: String::new(),
+            vlc_path: String::new(),
+            mpc_path: String::new(),
+            mpc_port: 13579,
+        }
     }
 }
 
@@ -146,7 +166,11 @@ pub struct Discord {
 
 impl Default for Discord {
     fn default() -> Self {
-        Self { enabled: false, client_id: String::new(), show_reading: true }
+        Self {
+            enabled: false,
+            client_id: String::new(),
+            show_reading: true,
+        }
     }
 }
 
@@ -211,7 +235,12 @@ pub struct DebridSettings {
 
 impl Default for DebridSettings {
     fn default() -> Self {
-        Self { provider: String::new(), stream: true, use_for_auto: false, wait_seconds: 90 }
+        Self {
+            provider: String::new(),
+            stream: true,
+            use_for_auto: false,
+            wait_seconds: 90,
+        }
     }
 }
 
@@ -221,7 +250,10 @@ impl DebridSettings {
     }
 
     pub fn label(&self) -> Option<&'static str> {
-        DEBRID_SERVICES.iter().find(|(id, _)| *id == self.provider).map(|(_, name)| *name)
+        DEBRID_SERVICES
+            .iter()
+            .find(|(id, _)| *id == self.provider)
+            .map(|(_, name)| *name)
     }
 }
 
@@ -234,7 +266,10 @@ pub struct Dns {
 
 impl Default for Dns {
     fn default() -> Self {
-        Self { provider: "system".into(), custom: String::new() }
+        Self {
+            provider: "system".into(),
+            custom: String::new(),
+        }
     }
 }
 
@@ -249,7 +284,11 @@ pub struct RemoteAccess {
 
 impl Default for RemoteAccess {
     fn default() -> Self {
-        Self { enabled: false, port: 43210, https: false }
+        Self {
+            enabled: false,
+            port: 43210,
+            https: false,
+        }
     }
 }
 
@@ -263,7 +302,11 @@ pub struct Notifications {
 
 impl Default for Notifications {
     fn default() -> Self {
-        Self { new_episodes: true, new_chapters: true, auto_downloads: true }
+        Self {
+            new_episodes: true,
+            new_chapters: true,
+            auto_downloads: true,
+        }
     }
 }
 
@@ -281,7 +324,12 @@ pub struct AutoBackup {
 
 impl Default for AutoBackup {
     fn default() -> Self {
-        Self { enabled: true, every_hours: 24, keep: 7, folder: None }
+        Self {
+            enabled: true,
+            every_hours: 24,
+            keep: 7,
+            folder: None,
+        }
     }
 }
 
@@ -299,6 +347,44 @@ pub struct LockStatus {
     /// Whether a password is set.
     pub enabled: bool,
     pub locked: bool,
+}
+
+/// Applies what changed between `base` and `new` to `current`, so saving from a window that
+/// loaded the settings a while ago doesn't undo what another one changed since.
+pub fn merge_settings(
+    base: &Settings,
+    new: &Settings,
+    current: &Settings,
+) -> serde_json::Result<Settings> {
+    use serde_json::{Map, Value};
+    fn apply(base: &Map<String, Value>, new: Map<String, Value>, current: &mut Map<String, Value>) {
+        for key in base.keys().filter(|k| !new.contains_key(*k)) {
+            current.remove(key);
+        }
+        for (key, value) in new {
+            let was = base.get(&key);
+            if was == Some(&value) {
+                continue;
+            }
+            match (was, value, current.get_mut(&key)) {
+                (Some(Value::Object(was)), Value::Object(value), Some(Value::Object(now))) => {
+                    apply(was, value, now)
+                }
+                (_, value, _) => {
+                    current.insert(key, value);
+                }
+            }
+        }
+    }
+    let mut merged = serde_json::to_value(current)?;
+    if let (Value::Object(base), Value::Object(new), Value::Object(current)) = (
+        serde_json::to_value(base)?,
+        serde_json::to_value(new)?,
+        &mut merged,
+    ) {
+        apply(&base, new, current);
+    }
+    serde_json::from_value(merged)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -507,7 +593,14 @@ pub struct NovelPrefs {
 
 impl Default for NovelPrefs {
     fn default() -> Self {
-        Self { font_size: 19, line_height: 1.7, width: 720, theme: NovelTheme::Dark, serif: true, speech_rate: 1.0 }
+        Self {
+            font_size: 19,
+            line_height: 1.7,
+            width: 720,
+            theme: NovelTheme::Dark,
+            serif: true,
+            speech_rate: 1.0,
+        }
     }
 }
 
@@ -521,8 +614,37 @@ mod tests {
         assert_eq!(p.image_filter(), "none");
         p.brightness = 10;
         p.tone = ReaderTone::Invert;
-        assert_eq!(p.image_filter(), "brightness(30%) invert(1) hue-rotate(180deg)");
-        let old: ReaderPrefs = serde_json::from_str(r#"{"mode":"strip","scroll_speed":3}"#).unwrap();
+        assert_eq!(
+            p.image_filter(),
+            "brightness(30%) invert(1) hue-rotate(180deg)"
+        );
+        let old: ReaderPrefs =
+            serde_json::from_str(r#"{"mode":"strip","scroll_speed":3}"#).unwrap();
         assert_eq!((old.brightness, old.tone), (100, ReaderTone::Normal));
+    }
+
+    #[test]
+    fn saving_an_old_copy_keeps_changes_made_elsewhere() {
+        let base = Settings::default();
+        let mut elsewhere = base.clone();
+        elsewhere.incognito = !base.incognito;
+        elsewhere.local.manga_dirs = vec!["/manga".into()];
+        elsewhere.language = "fr".into();
+        let mut mine = base.clone();
+        mine.appearance.background_opacity = 7;
+        mine.local.anime_dirs = vec!["/anime".into()];
+        mine.language = "ja".into();
+        let merged = merge_settings(&base, &mine, &elsewhere).unwrap();
+        assert_eq!(merged.incognito, elsewhere.incognito);
+        assert_eq!(merged.local.manga_dirs, ["/manga"]);
+        assert_eq!(merged.local.anime_dirs, ["/anime"]);
+        assert_eq!(
+            (
+                merged.language.as_str(),
+                merged.appearance.background_opacity
+            ),
+            ("ja", 7)
+        );
+        assert_eq!(merge_settings(&base, &base, &elsewhere).unwrap(), elsewhere);
     }
 }

@@ -11,7 +11,12 @@ fn be32(b: &[u8], i: usize) -> Option<u32> {
 }
 
 fn le24(b: &[u8], i: usize) -> Option<u32> {
-    Some(u32::from_le_bytes([*b.get(i)?, *b.get(i + 1)?, *b.get(i + 2)?, 0]))
+    Some(u32::from_le_bytes([
+        *b.get(i)?,
+        *b.get(i + 1)?,
+        *b.get(i + 2)?,
+        0,
+    ]))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +95,21 @@ pub fn dimensions(b: &[u8]) -> Option<(u32, u32)> {
         [0xFF, 0xD8, ..] => jpeg_info(b).map(|j| (j.width, j.height)),
         [0x89, b'P', b'N', b'G', ..] => Some((be32(b, 16)?, be32(b, 20)?)),
         [b'G', b'I', b'F', b'8', ..] => Some((le16(b, 6)?, le16(b, 8)?)),
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => webp(b),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => webp(b),
         [_, _, _, _, b'f', b't', b'y', b'p', ..] => avif(b),
         _ => None,
     };

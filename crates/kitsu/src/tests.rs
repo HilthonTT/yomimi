@@ -85,12 +85,31 @@ async fn logs_in_and_reads_the_account() {
         );
     let k = Kitsu::with_base(reqwest::Client::new(), serve(app).await);
     let t = k.login(" amy@example.com ", "right").await.unwrap();
-    assert_eq!(t, Tokens { access: "AT".into(), refresh: "RT".into(), expires_at: 1_702_592_000 });
-    assert!(k.login("amy@example.com", "wrong").await.unwrap_err().to_string().contains("didn't accept"));
+    assert_eq!(
+        t,
+        Tokens {
+            access: "AT".into(),
+            refresh: "RT".into(),
+            expires_at: 1_702_592_000
+        }
+    );
+    assert!(
+        k.login("amy@example.com", "wrong")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("didn't accept")
+    );
     assert_eq!(k.refresh("RT").await.unwrap().access, "AT2");
     let me = k.me("AT").await.unwrap();
     assert_eq!((me.id.as_str(), me.name.as_str()), ("42", "Amy"));
-    assert!(k.me("bad").await.unwrap_err().to_string().contains("expired"));
+    assert!(
+        k.me("bad")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("expired")
+    );
 }
 
 #[tokio::test]
@@ -101,7 +120,12 @@ async fn finds_ids_and_creates_or_updates_entries() {
         .route(
             "/edge/mappings",
             get(|Query(q): Query<Vec<(String, String)>>| async move {
-                let site = q.iter().find(|(k, _)| k == "filter[externalSite]").unwrap().1.clone();
+                let site = q
+                    .iter()
+                    .find(|(k, _)| k == "filter[externalSite]")
+                    .unwrap()
+                    .1
+                    .clone();
                 let included = match site.as_str() {
                     "anilist/anime" => json!([{ "id": "46474", "type": "anime" }]),
                     "myanimelist/manga" => json!([{ "id": "38", "type": "manga" }]),
@@ -112,38 +136,83 @@ async fn finds_ids_and_creates_or_updates_entries() {
         )
         .route(
             "/edge/library-entries",
-            get(|h: HeaderMap, Query(q): Query<Vec<(String, String)>>| async move {
-                assert!(authed(&h));
-                assert!(q.contains(&("filter[userId]".into(), "42".into())));
-                let existing = q.contains(&("filter[mangaId]".into(), "38".into()));
-                axum::Json(if existing { json!({ "data": [{ "id": "900", "type": "libraryEntries" }] }) } else { json!({ "data": [] }) })
-            })
+            get(
+                |h: HeaderMap, Query(q): Query<Vec<(String, String)>>| async move {
+                    assert!(authed(&h));
+                    assert!(q.contains(&("filter[userId]".into(), "42".into())));
+                    let existing = q.contains(&("filter[mangaId]".into(), "38".into()));
+                    axum::Json(if existing {
+                        json!({ "data": [{ "id": "900", "type": "libraryEntries" }] })
+                    } else {
+                        json!({ "data": [] })
+                    })
+                },
+            )
             .post(move |h: HeaderMap, body: String| async move {
                 assert!(authed(&h));
                 assert_eq!(h.get("content-type").unwrap(), "application/vnd.api+json");
-                w1.lock().unwrap().push(("POST".into(), serde_json::from_str(&body).unwrap()));
-                (StatusCode::CREATED, axum::Json(json!({ "data": { "id": "901" } })))
+                w1.lock()
+                    .unwrap()
+                    .push(("POST".into(), serde_json::from_str(&body).unwrap()));
+                (
+                    StatusCode::CREATED,
+                    axum::Json(json!({ "data": { "id": "901" } })),
+                )
             }),
         )
         .route(
             "/edge/library-entries/{id}",
             patch(move |Path(id): Path<String>, body: String| async move {
-                w2.lock().unwrap().push((format!("PATCH {id}"), serde_json::from_str(&body).unwrap()));
+                w2.lock()
+                    .unwrap()
+                    .push((format!("PATCH {id}"), serde_json::from_str(&body).unwrap()));
                 axum::Json(json!({ "data": { "id": id } }))
             }),
         );
     let k = Kitsu::with_base(reqwest::Client::new(), serve(app).await);
-    assert_eq!(k.kitsu_id(MediaKind::Anime, 154587, Some(52991)).await.unwrap().as_deref(), Some("46474"));
-    assert_eq!(k.kitsu_id(MediaKind::Manga, 30013, Some(13)).await.unwrap().as_deref(), Some("38"));
+    assert_eq!(
+        k.kitsu_id(MediaKind::Anime, 154587, Some(52991))
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("46474")
+    );
+    assert_eq!(
+        k.kitsu_id(MediaKind::Manga, 30013, Some(13))
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("38")
+    );
     assert_eq!(k.kitsu_id(MediaKind::Manga, 1, None).await.unwrap(), None);
 
-    k.update("AT", "42", "46474", &entry(MediaKind::Anime, ListStatus::Repeating, 3.7, Some(9.0))).await.unwrap();
-    k.update("AT", "42", "38", &entry(MediaKind::Manga, ListStatus::Paused, 120.0, None)).await.unwrap();
+    k.update(
+        "AT",
+        "42",
+        "46474",
+        &entry(MediaKind::Anime, ListStatus::Repeating, 3.7, Some(9.0)),
+    )
+    .await
+    .unwrap();
+    k.update(
+        "AT",
+        "42",
+        "38",
+        &entry(MediaKind::Manga, ListStatus::Paused, 120.0, None),
+    )
+    .await
+    .unwrap();
     let w = writes.lock().unwrap();
     assert_eq!(w[0].0, "POST");
     let created = &w[0].1["data"];
-    assert_eq!(created["attributes"], json!({ "status": "current", "progress": 3, "ratingTwenty": 18, "reconsuming": true }));
-    assert_eq!(created["relationships"]["anime"]["data"], json!({ "type": "anime", "id": "46474" }));
+    assert_eq!(
+        created["attributes"],
+        json!({ "status": "current", "progress": 3, "ratingTwenty": 18, "reconsuming": true })
+    );
+    assert_eq!(
+        created["relationships"]["anime"]["data"],
+        json!({ "type": "anime", "id": "46474" })
+    );
     assert_eq!(created["relationships"]["user"]["data"]["id"], "42");
     assert_eq!(w[1].0, "PATCH 900");
     assert_eq!(w[1].1["data"]["attributes"]["status"], "on_hold");

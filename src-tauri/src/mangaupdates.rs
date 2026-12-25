@@ -30,8 +30,16 @@ pub async fn login(state: &AppState, username: &str, password: &str) -> anyhow::
     state.check_online().await?;
     let token = state.mangaupdates.login(username, password).await?;
     let user = state.mangaupdates.me(&token).await?;
-    state.store.account_connected(ListService::MangaUpdates, &user.name).await?;
-    token::save_secret(&state.paths.data, SECRET, &serde_json::to_string(&Session { token, user })?).await
+    state
+        .store
+        .account_connected(ListService::MangaUpdates, &user.name)
+        .await?;
+    token::save_secret(
+        &state.paths.data,
+        SECRET,
+        &serde_json::to_string(&Session { token, user })?,
+    )
+    .await
 }
 
 pub async fn logout(state: &AppState) {
@@ -48,13 +56,18 @@ pub async fn logout(state: &AppState) {
 /// Matches a manga by hand, from the address of its page.
 pub async fn link(state: &AppState, media_id: i64, url: &str) -> anyhow::Result<()> {
     let Some(series) = parse_link(url) else {
-        bail!("Paste the address of a series on MangaUpdates, like https://www.mangaupdates.com/series/….");
+        bail!(
+            "Paste the address of a series on MangaUpdates, like https://www.mangaupdates.com/series/…."
+        );
     };
     state.check_online().await?;
     if state.mangaupdates.series_title(series).await?.is_none() {
         bail!("MangaUpdates has no series at that address.");
     }
-    state.store.set_mangaupdates_id(media_id, Some(series)).await?;
+    state
+        .store
+        .set_mangaupdates_id(media_id, Some(series))
+        .await?;
     state.store.mangaupdates_resend(media_id).await
 }
 
@@ -71,11 +84,19 @@ pub async fn push_everything(state: &AppState) -> anyhow::Result<usize> {
 
 async fn wanted(state: &AppState, e: &LibraryEntry) -> anyhow::Result<Wanted> {
     let m = &e.media;
-    let mut names: Vec<String> = [&m.title.romaji, &m.title.english, &m.title.native].into_iter().flatten().cloned().collect();
+    let mut names: Vec<String> = [&m.title.romaji, &m.title.english, &m.title.native]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
     if let Some(d) = state.store.cached_details(m.id).await? {
         names.extend(d.synonyms);
     }
-    Ok(Wanted { names, novel: m.format.as_deref() == Some("NOVEL"), year: m.year })
+    Ok(Wanted {
+        names,
+        novel: m.format.as_deref() == Some("NOVEL"),
+        year: m.year,
+    })
 }
 
 async fn send(state: &AppState, limit: usize) -> anyhow::Result<Option<usize>> {
@@ -83,7 +104,9 @@ async fn send(state: &AppState, limit: usize) -> anyhow::Result<Option<usize>> {
         return Ok(None);
     }
     let _guard = state.mangaupdates_lock.lock().await;
-    let Some(s) = session(state).await else { return Ok(None) };
+    let Some(s) = session(state).await else {
+        return Ok(None);
+    };
     let mut pending = state.store.mangaupdates_pending().await?;
     pending.truncate(limit);
     let mut n = 0;
@@ -103,13 +126,16 @@ async fn send(state: &AppState, limit: usize) -> anyhow::Result<Option<usize>> {
                 }
             };
             match series {
-                Some(series) => found.push((e, Change {
-                    series,
-                    status: e.status,
-                    chapter: e.progress.max(0.0).floor() as i64,
-                    score: e.score,
-                    sent_score: scores.get(&e.media.id).copied().flatten(),
-                })),
+                Some(series) => found.push((
+                    e,
+                    Change {
+                        series,
+                        status: e.status,
+                        chapter: e.progress.max(0.0).floor() as i64,
+                        score: e.score,
+                        sent_score: scores.get(&e.media.id).copied().flatten(),
+                    },
+                )),
                 // Listed in Settings, to be matched by hand.
                 None => state.store.mangaupdates_mark_pushed(e).await?,
             }
@@ -118,7 +144,10 @@ async fn send(state: &AppState, limit: usize) -> anyhow::Result<Option<usize>> {
             continue;
         }
         let (entries, changes): (Vec<&LibraryEntry>, Vec<Change>) = found.into_iter().unzip();
-        for (e, result) in entries.into_iter().zip(state.mangaupdates.push(&s.token, &changes).await?) {
+        for (e, result) in entries
+            .into_iter()
+            .zip(state.mangaupdates.push(&s.token, &changes).await?)
+        {
             match result {
                 Ok(()) => {
                     state.store.mangaupdates_mark_pushed(e).await?;

@@ -26,23 +26,32 @@ pub fn install(lua: &Lua, http: Http) -> mlua::Result<()> {
     let client = http.clone();
     http_t.set(
         "post",
-        lua.create_async_function(move |lua, (url, body, opts): (String, Value, Option<Table>)| {
-            let client = client.clone();
-            async move {
-                let body = match body {
-                    Value::Nil => None,
-                    Value::String(s) => Some(Body::Raw(s.to_str()?.to_string())),
-                    Value::Table(t) => Some(Body::Json(lua.from_value(Value::Table(t))?)),
-                    _ => return Err(mlua::Error::runtime("http.post body must be a string or table")),
-                };
-                request(client, "POST", url, body, opts).await
-            }
-        })?,
+        lua.create_async_function(
+            move |lua, (url, body, opts): (String, Value, Option<Table>)| {
+                let client = client.clone();
+                async move {
+                    let body = match body {
+                        Value::Nil => None,
+                        Value::String(s) => Some(Body::Raw(s.to_str()?.to_string())),
+                        Value::Table(t) => Some(Body::Json(lua.from_value(Value::Table(t))?)),
+                        _ => {
+                            return Err(mlua::Error::runtime(
+                                "http.post body must be a string or table",
+                            ));
+                        }
+                    };
+                    request(client, "POST", url, body, opts).await
+                }
+            },
+        )?,
     )?;
     g.set("http", http_t)?;
 
     let html = lua.create_table()?;
-    html.set("parse", lua.create_function(|_, s: String| Ok(Document(s)))?)?;
+    html.set(
+        "parse",
+        lua.create_function(|_, s: String| Ok(Document(s)))?,
+    )?;
     g.set("html", html)?;
 
     let json = lua.create_table()?;
@@ -66,7 +75,9 @@ pub fn install(lua: &Lua, http: Http) -> mlua::Result<()> {
     url_t.set(
         "encode",
         lua.create_function(|_, s: String| {
-            Ok(url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20"))
+            Ok(url::form_urlencoded::byte_serialize(s.as_bytes())
+                .collect::<String>()
+                .replace('+', "%20"))
         })?,
     )?;
     url_t.set(
@@ -146,7 +157,12 @@ async fn request(
         }
         bytes.extend_from_slice(&chunk);
     }
-    Ok(Response { status, url: final_url, headers, body: String::from_utf8_lossy(&bytes).into_owned() })
+    Ok(Response {
+        status,
+        url: final_url,
+        headers,
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+    })
 }
 
 pub struct Response {
@@ -166,14 +182,21 @@ impl UserData for Response {
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("text", |_, r, ()| Ok(r.body.clone()));
-        m.add_method("header", |_, r, name: String| Ok(r.headers.get(&name.to_ascii_lowercase()).cloned()));
+        m.add_method("header", |_, r, name: String| {
+            Ok(r.headers.get(&name.to_ascii_lowercase()).cloned())
+        });
         m.add_method("json", |lua, r, ()| {
-            let v: serde_json::Value = serde_json::from_str(&r.body).map_err(mlua::Error::external)?;
+            let v: serde_json::Value =
+                serde_json::from_str(&r.body).map_err(mlua::Error::external)?;
             lua.to_value(&v)
         });
-        m.add_method("select", |_, r, css: String| select(&Html::parse_document(&r.body), &css));
+        m.add_method("select", |_, r, css: String| {
+            select(&Html::parse_document(&r.body), &css)
+        });
         m.add_method("select_one", |_, r, css: String| {
-            Ok(select(&Html::parse_document(&r.body), &css)?.into_iter().next())
+            Ok(select(&Html::parse_document(&r.body), &css)?
+                .into_iter()
+                .next())
         });
         m.add_meta_method(MetaMethod::ToString, |_, r, ()| Ok(r.body.clone()));
     }
@@ -183,11 +206,17 @@ pub struct Document(String);
 
 impl UserData for Document {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        m.add_method("select", |_, d, css: String| select(&Html::parse_document(&d.0), &css));
-        m.add_method("select_one", |_, d, css: String| {
-            Ok(select(&Html::parse_document(&d.0), &css)?.into_iter().next())
+        m.add_method("select", |_, d, css: String| {
+            select(&Html::parse_document(&d.0), &css)
         });
-        m.add_method("text", |_, d, ()| Ok(text_of(Html::parse_document(&d.0).root_element())));
+        m.add_method("select_one", |_, d, css: String| {
+            Ok(select(&Html::parse_document(&d.0), &css)?
+                .into_iter()
+                .next())
+        });
+        m.add_method("text", |_, d, ()| {
+            Ok(text_of(Html::parse_document(&d.0).root_element()))
+        });
     }
 }
 
@@ -200,7 +229,12 @@ impl Element {
         self.0
             .trim_start()
             .strip_prefix('<')
-            .map(|r| r.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase())
+            .map(|r| {
+                r.chars()
+                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .collect::<String>()
+                    .to_ascii_lowercase()
+            })
             .unwrap_or_default()
     }
 
@@ -209,7 +243,9 @@ impl Element {
         Html::parse_fragment(&match self.tag().as_str() {
             "tr" => format!("<table><tbody>{html}</tbody></table>"),
             "td" | "th" => format!("<table><tbody><tr>{html}</tr></tbody></table>"),
-            "tbody" | "thead" | "tfoot" | "caption" | "colgroup" => format!("<table>{html}</table>"),
+            "tbody" | "thead" | "tfoot" | "caption" | "colgroup" => {
+                format!("<table>{html}</table>")
+            }
             "col" => format!("<table><colgroup>{html}</colgroup></table>"),
             _ => html.clone(),
         })
@@ -231,21 +267,31 @@ impl UserData for Element {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("text", |_, e, ()| Ok(e.with(text_of).unwrap_or_default()));
         m.add_method("attr", |_, e, name: String| {
-            Ok(e.with(|el| el.value().attr(&name).map(String::from)).flatten())
+            Ok(e.with(|el| el.value().attr(&name).map(String::from))
+                .flatten())
         });
         m.add_method("html", |_, e, ()| Ok(e.0.clone()));
-        m.add_method("inner_html", |_, e, ()| Ok(e.with(|el| el.inner_html()).unwrap_or_default()));
+        m.add_method("inner_html", |_, e, ()| {
+            Ok(e.with(|el| el.inner_html()).unwrap_or_default())
+        });
         m.add_method("select", |_, e, css: String| select(&e.parse(), &css));
-        m.add_method("select_one", |_, e, css: String| Ok(select(&e.parse(), &css)?.into_iter().next()));
+        m.add_method("select_one", |_, e, css: String| {
+            Ok(select(&e.parse(), &css)?.into_iter().next())
+        });
         m.add_meta_method(MetaMethod::ToString, |_, e, ()| Ok(e.0.clone()));
     }
 }
 
 fn select(doc: &Html, css: &str) -> mlua::Result<Vec<Element>> {
-    let sel = Selector::parse(css).map_err(|e| mlua::Error::runtime(format!("bad selector {css:?}: {e}")))?;
+    let sel = Selector::parse(css)
+        .map_err(|e| mlua::Error::runtime(format!("bad selector {css:?}: {e}")))?;
     Ok(doc.select(&sel).map(|el| Element(el.html())).collect())
 }
 
 fn text_of(el: ElementRef) -> String {
-    el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+    el.text()
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }

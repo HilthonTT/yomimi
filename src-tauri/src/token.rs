@@ -11,7 +11,11 @@ fn entry(user: &str) -> keyring::Result<keyring::Entry> {
 }
 
 fn fallback(dir: &Path, user: &str) -> std::path::PathBuf {
-    if user == USER { dir.join(".anilist-token") } else { dir.join(format!(".{user}-secret")) }
+    if user == USER {
+        dir.join(".anilist-token")
+    } else {
+        dir.join(format!(".{user}-secret"))
+    }
 }
 
 pub async fn load(dir: &Path) -> Option<String> {
@@ -27,16 +31,23 @@ pub async fn clear(dir: &Path) {
 }
 
 pub async fn load_secret(dir: &Path, user: &'static str) -> Option<String> {
-    let from_keyring = tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.get_password())).await.ok();
+    let from_keyring =
+        tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.get_password()))
+            .await
+            .ok();
     match from_keyring {
         Some(Ok(t)) if !t.is_empty() => Some(t),
-        _ => std::fs::read_to_string(fallback(dir, user)).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+        _ => std::fs::read_to_string(fallback(dir, user))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
     }
 }
 
 pub async fn save_secret(dir: &Path, user: &'static str, secret: &str) -> anyhow::Result<()> {
     let t = secret.to_string();
-    let res = tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.set_password(&t))).await?;
+    let res =
+        tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.set_password(&t))).await?;
     match res {
         Ok(()) => {
             let _ = std::fs::remove_file(fallback(dir, user));
@@ -50,7 +61,8 @@ pub async fn save_secret(dir: &Path, user: &'static str, secret: &str) -> anyhow
 }
 
 pub async fn clear_secret(dir: &Path, user: &'static str) {
-    let _ = tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.delete_credential())).await;
+    let _ =
+        tokio::task::spawn_blocking(move || entry(user).and_then(|e| e.delete_credential())).await;
     let _ = std::fs::remove_file(fallback(dir, user));
 }
 
@@ -59,7 +71,12 @@ pub(crate) fn write_private(path: &Path, contents: &str) -> anyhow::Result<()> {
     {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
         f.write_all(contents.as_bytes())?;
     }
     #[cfg(not(unix))]

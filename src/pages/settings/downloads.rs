@@ -3,7 +3,11 @@ use super::*;
 #[component]
 pub(super) fn DownloadsSection() -> impl IntoView {
     let toast = toasts();
-    let builtins = LocalResource::new(|| async { ipc::list_extensions().await.map(|v| v.into_iter().filter(|e| e.builtin).collect::<Vec<_>>()) });
+    let builtins = LocalResource::new(|| async {
+        ipc::list_extensions()
+            .await
+            .map(|v| v.into_iter().filter(|e| e.builtin).collect::<Vec<_>>())
+    });
     let d = setting(|s| s.downloads.clone());
     let toggle = move |id: String, v: bool| {
         leptos::task::spawn_local(async move {
@@ -108,7 +112,7 @@ pub(super) fn PostCommandCard() -> impl IntoView {
     let touched = StoredValue::new(false);
     leptos::task::spawn_local(async move {
         if let Ok(c) = ipc::post_download_command().await
-            && !touched.get_value()
+            && touched.try_get_value() == Some(false)
         {
             command.set(c);
         }
@@ -118,7 +122,11 @@ pub(super) fn PostCommandCard() -> impl IntoView {
             match ipc::set_post_download_command(&v).await {
                 Ok(()) => {
                     command.set(v.trim().to_string());
-                    toast.info(if v.trim().is_empty() { t("settings.post_cmd_cleared") } else { t("settings.post_cmd_saved") });
+                    toast.info(if v.trim().is_empty() {
+                        t("settings.post_cmd_cleared")
+                    } else {
+                        t("settings.post_cmd_saved")
+                    });
                 }
                 Err(e) => toast.error(tf("settings.post_cmd_failed", &[&e])),
             }

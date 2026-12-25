@@ -14,13 +14,22 @@ use crate::util::{fmt_num, fmt_time};
 fn day_label(ts: i64) -> String {
     let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ts as f64 * 1000.0));
     let today = js_sys::Date::new_0();
-    let start = |d: &js_sys::Date| js_sys::Date::new_with_year_month_day(d.get_full_year(), d.get_month() as i32, d.get_date() as i32).get_time();
+    let start = |d: &js_sys::Date| {
+        js_sys::Date::new_with_year_month_day(
+            d.get_full_year(),
+            d.get_month() as i32,
+            d.get_date() as i32,
+        )
+        .get_time()
+    };
     let days = ((start(&today) - start(&date)) / 86_400_000.0).round() as i64;
     match days {
         0 => t("history.today").into(),
         1 => t("history.yesterday").into(),
         2..=6 => tf("history.days_ago", &[&days.to_string()]),
-        _ => date.to_locale_date_string("default", &wasm_bindgen::JsValue::UNDEFINED).into(),
+        _ => date
+            .to_locale_date_string("default", &wasm_bindgen::JsValue::UNDEFINED)
+            .into(),
     }
 }
 
@@ -36,7 +45,10 @@ fn detail(h: &HistoryEntry) -> (String, Option<f64>) {
             let ratio = match (h.position, h.total) {
                 (Some(p), Some(n)) if n > 0.0 => {
                     let shown = (p.floor() + 1.0).min(n);
-                    s.push_str(&tf("history.page_of", &[&shown.to_string(), &n.to_string()]));
+                    s.push_str(&tf(
+                        "history.page_of",
+                        &[&shown.to_string(), &n.to_string()],
+                    ));
                     Some(((p + 1.0) / n).clamp(0.0, 1.0))
                 }
                 _ => None,

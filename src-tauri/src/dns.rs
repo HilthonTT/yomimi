@@ -52,7 +52,11 @@ impl DohResolver {
             .user_agent(concat!("yomimi/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(5))
             .build()?;
-        Ok(Self { client, endpoint, cache: Arc::default() })
+        Ok(Self {
+            client,
+            endpoint,
+            cache: Arc::default(),
+        })
     }
 
     async fn query(&self, host: &str, kind: &str) -> anyhow::Result<(Vec<IpAddr>, u64)> {
@@ -87,7 +91,9 @@ impl DohResolver {
         }
         let (v4, v6) = tokio::join!(self.query(host, "A"), self.query(host, "AAAA"));
         if let (Err(e), Err(_)) = (&v4, &v6) {
-            anyhow::bail!("Couldn't look up {host}: {e:#}. Check your internet connection, or try another DNS provider.");
+            anyhow::bail!(
+                "Couldn't look up {host}: {e:#}. Check your internet connection, or try another DNS provider."
+            );
         }
         let mut ips = vec![];
         let mut ttl = u64::MAX;
@@ -124,7 +130,9 @@ impl Resolve for DohResolver {
             match this.lookup(&host).await {
                 Ok(ips) => Ok(Box::new(ips.into_iter().map(|ip| SocketAddr::new(ip, 0))) as Addrs),
                 Err(e) => {
-                    tracing::debug!("DNS-over-HTTPS failed for {host}, using the system resolver: {e:#}");
+                    tracing::debug!(
+                        "DNS-over-HTTPS failed for {host}, using the system resolver: {e:#}"
+                    );
                     let addrs = system(&host).await?;
                     Ok(Box::new(addrs.into_iter()) as Addrs)
                 }
@@ -158,7 +166,9 @@ pub fn client(dns: &Dns) -> anyhow::Result<reqwest::Client> {
 /// `YOMIMI_EXTENSIONS_ALLOW_LOCAL=1` is set for developing an extension against a local server.
 pub fn extension_client(dns: &Dns) -> anyhow::Result<yomimi_sources::Http> {
     if std::env::var("YOMIMI_EXTENSIONS_ALLOW_LOCAL").is_ok_and(|v| v == "1") {
-        tracing::warn!("YOMIMI_EXTENSIONS_ALLOW_LOCAL is set: extensions can reach this computer and your network");
+        tracing::warn!(
+            "YOMIMI_EXTENSIONS_ALLOW_LOCAL is set: extensions can reach this computer and your network"
+        );
         return Ok(yomimi_sources::Http::unguarded(client(dns)?));
     }
     Ok(yomimi_sources::Http::guarded(builder(), resolver(dns)?)?)

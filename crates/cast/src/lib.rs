@@ -29,7 +29,12 @@ pub trait Source: Send + Sync + 'static {
     /// Where playback really starts for a seek to `t`.
     async fn seek_start(&self, session: &str, t: f64) -> f64;
     /// The video from `t` on, as fragmented MP4.
-    async fn video(&self, session: &str, t: f64, audio: usize) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>>;
+    async fn video(
+        &self,
+        session: &str,
+        t: f64,
+        audio: usize,
+    ) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>>;
     /// The ASS lines of a track read so far, and whether that's all of them.
     fn subtitles(&self, session: &str, track: u64) -> Option<(Vec<String>, bool)>;
 }
@@ -48,16 +53,31 @@ pub async fn discover(wait: Duration) -> anyhow::Result<Vec<Found>> {
     let mut found: Vec<Found> = vec![];
     let search = async {
         while let Ok(e) = events.recv_async().await {
-            let ServiceEvent::ServiceResolved(s) = e else { continue };
+            let ServiceEvent::ServiceResolved(s) = e else {
+                continue;
+            };
             let text = |key| s.get_property_val_str(key).unwrap_or_default().to_string();
             // The first bit of "ca" says it has a screen. Speakers and speaker groups don't.
             if text("ca").parse::<u32>().is_ok_and(|ca| ca & 1 == 0) {
                 continue;
             }
-            let Some(ip) = s.get_addresses_v4().into_iter().min() else { continue };
-            let id = Some(text("id")).filter(|id| !id.is_empty()).unwrap_or_else(|| s.fullname.clone());
-            let name = Some(text("fn")).filter(|n| !n.is_empty()).unwrap_or_else(|| ip.to_string());
-            let one = Found { device: CastDevice { id, name, model: text("md") }, addr: SocketAddr::from((ip, s.port)) };
+            let Some(ip) = s.get_addresses_v4().into_iter().min() else {
+                continue;
+            };
+            let id = Some(text("id"))
+                .filter(|id| !id.is_empty())
+                .unwrap_or_else(|| s.fullname.clone());
+            let name = Some(text("fn"))
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| ip.to_string());
+            let one = Found {
+                device: CastDevice {
+                    id,
+                    name,
+                    model: text("md"),
+                },
+                addr: SocketAddr::from((ip, s.port)),
+            };
             found.retain(|f| f.device.id != one.device.id);
             found.push(one);
         }

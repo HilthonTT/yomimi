@@ -12,7 +12,8 @@ extern "C" {
     async fn invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
 
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "event"], catch)]
-    async fn listen(event: &str, handler: &Closure<dyn FnMut(JsValue)>) -> Result<JsValue, JsValue>;
+    async fn listen(event: &str, handler: &Closure<dyn FnMut(JsValue)>)
+    -> Result<JsValue, JsValue>;
 
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "event"], js_name = listen, catch)]
     async fn listen_fn(event: &str, handler: &js_sys::Function) -> Result<JsValue, JsValue>;
@@ -42,14 +43,23 @@ extern "C" {
 
 fn js_err(e: JsValue) -> String {
     e.as_string()
-        .or_else(|| js_sys::Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string()))
+        .or_else(|| {
+            js_sys::Reflect::get(&e, &"message".into())
+                .ok()
+                .and_then(|m| m.as_string())
+        })
         .unwrap_or_else(|| format!("{e:?}"))
 }
 
 pub async fn call<A: Serialize, R: DeserializeOwned>(cmd: &str, args: &A) -> Result<R, String> {
     let ser = serde_wasm_bindgen::Serializer::json_compatible();
     let args = args.serialize(&ser).map_err(|e| e.to_string())?;
-    let out = if is_tauri() { invoke(cmd, args).await } else { web_invoke(cmd, args).await }.map_err(js_err)?;
+    let out = if is_tauri() {
+        invoke(cmd, args).await
+    } else {
+        web_invoke(cmd, args).await
+    }
+    .map_err(js_err)?;
     serde_wasm_bindgen::from_value(out).map_err(|e| e.to_string())
 }
 
@@ -91,7 +101,8 @@ pub fn on_event_scoped(name: &'static str, f: impl Fn(JsValue) + 'static) {
     let unlisten = Rc::new(RefCell::new(None::<js_sys::Function>));
     let done = Rc::new(Cell::new(false));
     if is_tauri() {
-        let (holder, unlisten, done, func) = (holder.clone(), unlisten.clone(), done.clone(), func.clone());
+        let (holder, unlisten, done, func) =
+            (holder.clone(), unlisten.clone(), done.clone(), func.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let res = listen_fn(name, &func).await;
             match res {
@@ -115,7 +126,10 @@ pub fn on_event_scoped(name: &'static str, f: impl Fn(JsValue) + 'static) {
     }
     let state = leptos::prelude::StoredValue::new_local((holder, unlisten, done, func));
     leptos::prelude::on_cleanup(move || {
-        let Some((holder, unlisten, done, func)) = leptos::prelude::GetValue::try_get_value(&state) else { return };
+        let Some((holder, unlisten, done, func)) = leptos::prelude::GetValue::try_get_value(&state)
+        else {
+            return;
+        };
         done.set(true);
         if !is_tauri() {
             web_unlisten(name, &func);
@@ -129,12 +143,28 @@ pub fn on_event_scoped(name: &'static str, f: impl Fn(JsValue) + 'static) {
 
 // ---- AniList -----------------------------------------------------------------
 
-pub async fn browse(kind: MediaKind, browse: Browse, page: u32) -> Result<Vec<MediaSummary>, String> {
-    call("browse", &json!({ "kind": kind, "browse": browse, "page": page })).await
+pub async fn browse(
+    kind: MediaKind,
+    browse: Browse,
+    page: u32,
+) -> Result<Vec<MediaSummary>, String> {
+    call(
+        "browse",
+        &json!({ "kind": kind, "browse": browse, "page": page }),
+    )
+    .await
 }
 
-pub async fn search_media(kind: MediaKind, query: &str, page: u32) -> Result<Vec<MediaSummary>, String> {
-    call("search_media", &json!({ "kind": kind, "query": query, "page": page })).await
+pub async fn search_media(
+    kind: MediaKind,
+    query: &str,
+    page: u32,
+) -> Result<Vec<MediaSummary>, String> {
+    call(
+        "search_media",
+        &json!({ "kind": kind, "query": query, "page": page }),
+    )
+    .await
 }
 
 pub async fn media_details(id: i64) -> Result<MediaDetails, String> {
@@ -151,12 +181,24 @@ pub async fn get_library(kind: Option<MediaKind>) -> Result<Vec<LibraryEntry>, S
     call("get_library", &json!({ "kind": kind })).await
 }
 
-pub async fn set_status(media_id: i64, status: ListStatus, score: Option<f64>) -> Result<LibraryEntry, String> {
-    call("set_status", &json!({ "media_id": media_id, "status": status, "score": score })).await
+pub async fn set_status(
+    media_id: i64,
+    status: ListStatus,
+    score: Option<f64>,
+) -> Result<LibraryEntry, String> {
+    call(
+        "set_status",
+        &json!({ "media_id": media_id, "status": status, "score": score }),
+    )
+    .await
 }
 
 pub async fn set_progress(media_id: i64, progress: f64) -> Result<LibraryEntry, String> {
-    call("set_progress", &json!({ "media_id": media_id, "progress": progress })).await
+    call(
+        "set_progress",
+        &json!({ "media_id": media_id, "progress": progress }),
+    )
+    .await
 }
 
 pub async fn remove_entry(media_id: i64) -> Result<(), String> {
@@ -166,23 +208,41 @@ pub async fn remove_entry(media_id: i64) -> Result<(), String> {
 // ---- anime / player ------------------------------------------------------------
 
 pub async fn find_streams(media_id: i64, episode: f64) -> Result<Vec<StreamResults>, String> {
-    call("find_streams", &json!({ "media_id": media_id, "episode": episode })).await
+    call(
+        "find_streams",
+        &json!({ "media_id": media_id, "episode": episode }),
+    )
+    .await
 }
 
 pub async fn test_torrent_site(site: &TorrentSite) -> Result<usize, String> {
     call("test_torrent_site", &json!({ "site": site })).await
 }
 
-pub async fn play_episode(media_id: i64, episode: f64, candidate: &StreamCandidate) -> Result<PlaybackSession, String> {
-    call("play_episode", &json!({ "media_id": media_id, "episode": episode, "candidate": candidate })).await
+pub async fn play_episode(
+    media_id: i64,
+    episode: f64,
+    candidate: &StreamCandidate,
+) -> Result<PlaybackSession, String> {
+    call(
+        "play_episode",
+        &json!({ "media_id": media_id, "episode": episode, "candidate": candidate }),
+    )
+    .await
 }
 
-pub async fn candidate_files(candidate: &StreamCandidate) -> Result<Vec<yomimi_core::CandidateFile>, String> {
+pub async fn candidate_files(
+    candidate: &StreamCandidate,
+) -> Result<Vec<yomimi_core::CandidateFile>, String> {
     call("candidate_files", &json!({ "candidate": candidate })).await
 }
 
 pub async fn play_torrent_file(torrent_id: usize, file: usize) -> Result<PlaybackSession, String> {
-    call("play_torrent_file", &json!({ "torrent_id": torrent_id, "file": file })).await
+    call(
+        "play_torrent_file",
+        &json!({ "torrent_id": torrent_id, "file": file }),
+    )
+    .await
 }
 
 pub async fn play_local_file() -> Result<Option<PlaybackSession>, String> {
@@ -194,14 +254,23 @@ pub async fn filler_episodes(mal_id: i64) -> Result<FillerInfo, String> {
 }
 
 pub async fn skip_times(mal_id: i64, episode: f64, duration: f64) -> Result<SkipTimes, String> {
-    call("skip_times", &json!({ "mal_id": mal_id, "episode": episode, "duration": duration })).await
+    call(
+        "skip_times",
+        &json!({ "mal_id": mal_id, "episode": episode, "duration": duration }),
+    )
+    .await
 }
 
 pub async fn close_session(id: &str, position: f64) -> Result<(), String> {
     call("close_session", &json!({ "id": id, "position": position })).await
 }
 
-pub async fn save_position(media_id: i64, episode: f64, position: f64, duration: f64) -> Result<Option<LibraryEntry>, String> {
+pub async fn save_position(
+    media_id: i64,
+    episode: f64,
+    position: f64,
+    duration: f64,
+) -> Result<Option<LibraryEntry>, String> {
     call("save_position", &json!({ "media_id": media_id, "episode": episode, "position": position, "duration": duration })).await
 }
 
@@ -218,11 +287,19 @@ pub async fn jimaku_clear_key() -> Result<(), String> {
 }
 
 pub async fn jimaku_search(media_id: i64, episode: f64) -> Result<Vec<JimakuFile>, String> {
-    call("jimaku_search", &json!({ "media_id": media_id, "episode": episode })).await
+    call(
+        "jimaku_search",
+        &json!({ "media_id": media_id, "episode": episode }),
+    )
+    .await
 }
 
 pub async fn jimaku_load(session: &str, url: &str, name: &str) -> Result<SubtitleTrack, String> {
-    call("jimaku_load", &json!({ "session": session, "url": url, "name": name })).await
+    call(
+        "jimaku_load",
+        &json!({ "session": session, "url": url, "name": name }),
+    )
+    .await
 }
 
 pub async fn load_subtitle_file(session: &str) -> Result<Option<SubtitleTrack>, String> {
@@ -241,15 +318,26 @@ pub async fn set_fullscreen(on: bool) -> Result<(), String> {
     call("set_fullscreen", &json!({ "fullscreen": on })).await
 }
 
-
 // ---- manga -----------------------------------------------------------------------
 
 pub async fn source_search(source_id: &str, query: &str) -> Result<Vec<SourceEntry>, String> {
-    call("source_search", &json!({ "source_id": source_id, "query": query })).await
+    call(
+        "source_search",
+        &json!({ "source_id": source_id, "query": query }),
+    )
+    .await
 }
 
-pub async fn source_chapters(media_id: Option<i64>, source_id: &str, entry_id: &str) -> Result<ChapterList, String> {
-    call("source_chapters", &json!({ "media_id": media_id, "source_id": source_id, "entry_id": entry_id })).await
+pub async fn source_chapters(
+    media_id: Option<i64>,
+    source_id: &str,
+    entry_id: &str,
+) -> Result<ChapterList, String> {
+    call(
+        "source_chapters",
+        &json!({ "media_id": media_id, "source_id": source_id, "entry_id": entry_id }),
+    )
+    .await
 }
 
 pub async fn source_links(media_id: i64) -> Result<Vec<SourceLink>, String> {
@@ -260,19 +348,37 @@ pub async fn link_source(link: &SourceLink) -> Result<(), String> {
     call("link_source", &json!({ "link": link })).await
 }
 
-pub async fn open_chapter(media_id: Option<i64>, source_id: &str, chapter_id: &str, chapter: f64) -> Result<ReaderChapter, String> {
+pub async fn open_chapter(
+    media_id: Option<i64>,
+    source_id: &str,
+    chapter_id: &str,
+    chapter: f64,
+) -> Result<ReaderChapter, String> {
     call("open_chapter", &json!({ "media_id": media_id, "source_id": source_id, "chapter_id": chapter_id, "chapter": chapter })).await
 }
 
-pub async fn reader_progress(media_id: i64, chapter: f64, page: f64, pages: usize) -> Result<Option<LibraryEntry>, String> {
-    call("reader_progress", &json!({ "media_id": media_id, "chapter": chapter, "page": page, "pages": pages })).await
+pub async fn reader_progress(
+    media_id: i64,
+    chapter: f64,
+    page: f64,
+    pages: usize,
+) -> Result<Option<LibraryEntry>, String> {
+    call(
+        "reader_progress",
+        &json!({ "media_id": media_id, "chapter": chapter, "page": page, "pages": pages }),
+    )
+    .await
 }
 
 pub async fn reader_prefs(media_id: Option<i64>) -> Result<ReaderPrefs, String> {
     call("reader_prefs", &json!({ "media_id": media_id })).await
 }
 
-pub async fn chapter_text(media_id: Option<i64>, source_id: &str, chapter: &Chapter) -> Result<String, String> {
+pub async fn chapter_text(
+    media_id: Option<i64>,
+    source_id: &str,
+    chapter: &Chapter,
+) -> Result<String, String> {
     call("chapter_text", &json!({ "media_id": media_id, "source_id": source_id, "chapter_id": chapter.id, "chapter": chapter.number })).await
 }
 
@@ -293,11 +399,19 @@ pub async fn titles_on_source(source_id: &str) -> Result<Vec<SourceTitle>, Strin
 }
 
 pub async fn match_title(source_id: &str, title: &SourceTitle) -> Result<TitleMatch, String> {
-    call("match_title", &json!({ "source_id": source_id, "title": title })).await
+    call(
+        "match_title",
+        &json!({ "source_id": source_id, "title": title }),
+    )
+    .await
 }
 
 pub async fn move_titles(from: &str, to: &str, moves: &[SourceMove]) -> Result<usize, String> {
-    call("move_titles", &json!({ "from": from, "to": to, "moves": moves })).await
+    call(
+        "move_titles",
+        &json!({ "from": from, "to": to, "moves": moves }),
+    )
+    .await
 }
 
 pub async fn custom_covers() -> Result<Vec<(i64, String)>, String> {
@@ -317,18 +431,34 @@ pub async fn media_note(media_id: i64) -> Result<Option<String>, String> {
 }
 
 pub async fn set_media_note(media_id: i64, text: &str) -> Result<(), String> {
-    call("set_media_note", &json!({ "media_id": media_id, "text": text })).await
+    call(
+        "set_media_note",
+        &json!({ "media_id": media_id, "text": text }),
+    )
+    .await
 }
 
 pub async fn set_reader_prefs(media_id: Option<i64>, prefs: ReaderPrefs) -> Result<(), String> {
-    call("set_reader_prefs", &json!({ "media_id": media_id, "prefs": prefs })).await
+    call(
+        "set_reader_prefs",
+        &json!({ "media_id": media_id, "prefs": prefs }),
+    )
+    .await
 }
 
-pub async fn download_chapters(media_id: i64, source_id: &str, chapters: &[Chapter]) -> Result<usize, String> {
-    call("download_chapters", &json!({ "media_id": media_id, "source_id": source_id, "chapters": chapters })).await
+pub async fn download_chapters(
+    media_id: i64,
+    source_id: &str,
+    chapters: &[Chapter],
+) -> Result<usize, String> {
+    call(
+        "download_chapters",
+        &json!({ "media_id": media_id, "source_id": source_id, "chapters": chapters }),
+    )
+    .await
 }
 
-pub async fn downloaded_chapters(media_id: i64) -> Result<Vec<f64>, String> {
+pub async fn downloaded_chapters(media_id: i64) -> Result<Vec<DownloadedChapter>, String> {
     call("downloaded_chapters", &json!({ "media_id": media_id })).await
 }
 
@@ -337,19 +467,35 @@ pub async fn resolve_url(url: &str) -> Result<ResolvedUrl, String> {
 }
 
 pub async fn download_preview(source_id: &str, entry_id: &str) -> Result<DownloadPreview, String> {
-    call("download_preview", &json!({ "source_id": source_id, "entry_id": entry_id })).await
+    call(
+        "download_preview",
+        &json!({ "source_id": source_id, "entry_id": entry_id }),
+    )
+    .await
 }
 
 pub async fn bookmarks() -> Result<Vec<Bookmark>, String> {
     call0("bookmarks").await
 }
 
-pub async fn add_bookmark(source_id: &str, entry: &SourceEntry, latest: Option<f64>) -> Result<(), String> {
-    call("add_bookmark", &json!({ "source_id": source_id, "entry": entry, "latest": latest })).await
+pub async fn add_bookmark(
+    source_id: &str,
+    entry: &SourceEntry,
+    latest: Option<f64>,
+) -> Result<(), String> {
+    call(
+        "add_bookmark",
+        &json!({ "source_id": source_id, "entry": entry, "latest": latest }),
+    )
+    .await
 }
 
 pub async fn remove_bookmark(source_id: &str, entry_id: &str) -> Result<(), String> {
-    call("remove_bookmark", &json!({ "source_id": source_id, "entry_id": entry_id })).await
+    call(
+        "remove_bookmark",
+        &json!({ "source_id": source_id, "entry_id": entry_id }),
+    )
+    .await
 }
 
 pub async fn check_bookmarks() -> Result<Vec<Bookmark>, String> {
@@ -370,7 +516,11 @@ pub async fn list_torrents() -> Result<Vec<TorrentStatus>, String> {
     call0("list_torrents").await
 }
 
-pub async fn add_torrent(c: &StreamCandidate, media_id: i64, episode: f64) -> Result<usize, String> {
+pub async fn add_torrent(
+    c: &StreamCandidate,
+    media_id: i64,
+    episode: f64,
+) -> Result<usize, String> {
     call("add_torrent", &json!({ "url": c.url, "file_hint": c.file_hint, "media_id": media_id, "episode": episode })).await
 }
 
@@ -379,7 +529,11 @@ pub async fn torrent_action(id: usize, action: &str) -> Result<(), String> {
 }
 
 pub async fn delete_download(id: &str, delete_file: bool) -> Result<(), String> {
-    call("delete_download", &json!({ "id": id, "delete_file": delete_file })).await
+    call(
+        "delete_download",
+        &json!({ "id": id, "delete_file": delete_file }),
+    )
+    .await
 }
 
 pub async fn retry_download(id: &str) -> Result<(), String> {
@@ -425,7 +579,11 @@ pub async fn book_chapter(key: &str, index: usize) -> Result<String, String> {
 }
 
 pub async fn set_book_position(path: &str, chapter: usize, offset: f64) -> Result<(), String> {
-    call("set_book_position", &json!({ "path": path, "chapter": chapter, "offset": offset })).await
+    call(
+        "set_book_position",
+        &json!({ "path": path, "chapter": chapter, "offset": offset }),
+    )
+    .await
 }
 
 pub async fn shikimori_state() -> Result<ShikimoriState, String> {
@@ -460,8 +618,15 @@ pub async fn mangaupdates_state() -> Result<MangaUpdatesState, String> {
     call0("mangaupdates_state").await
 }
 
-pub async fn mangaupdates_login(username: &str, password: &str) -> Result<MangaUpdatesState, String> {
-    call("mangaupdates_login", &json!({ "username": username, "password": password })).await
+pub async fn mangaupdates_login(
+    username: &str,
+    password: &str,
+) -> Result<MangaUpdatesState, String> {
+    call(
+        "mangaupdates_login",
+        &json!({ "username": username, "password": password }),
+    )
+    .await
 }
 
 pub async fn mangaupdates_logout() -> Result<(), String> {
@@ -477,7 +642,11 @@ pub async fn mangaupdates_copy_library() -> Result<MangaUpdatesState, String> {
 }
 
 pub async fn mangaupdates_link(media_id: i64, url: &str) -> Result<MangaUpdatesState, String> {
-    call("mangaupdates_link", &json!({ "media_id": media_id, "url": url })).await
+    call(
+        "mangaupdates_link",
+        &json!({ "media_id": media_id, "url": url }),
+    )
+    .await
 }
 
 pub async fn kitsu_state() -> Result<KitsuState, String> {
@@ -485,7 +654,11 @@ pub async fn kitsu_state() -> Result<KitsuState, String> {
 }
 
 pub async fn kitsu_login(email: &str, password: &str) -> Result<KitsuState, String> {
-    call("kitsu_login", &json!({ "email": email, "password": password })).await
+    call(
+        "kitsu_login",
+        &json!({ "email": email, "password": password }),
+    )
+    .await
 }
 
 pub async fn kitsu_logout() -> Result<(), String> {
@@ -604,8 +777,9 @@ pub async fn clear_background() -> Result<Settings, String> {
     call0("clear_background").await
 }
 
-pub async fn save_settings(s: &Settings) -> Result<Settings, String> {
-    call("save_settings", &json!({ "settings": s })).await
+/// Saves the differences between `base` and `s`.
+pub async fn save_settings(s: &Settings, base: Option<&Settings>) -> Result<Settings, String> {
+    call("save_settings", &json!({ "settings": s, "base": base })).await
 }
 
 pub async fn export_data() -> Result<Option<String>, String> {
@@ -617,7 +791,11 @@ pub async fn custom_lists(kind: Option<MediaKind>) -> Result<Vec<CustomList>, St
 }
 
 pub async fn set_custom_lists(media_id: i64, lists: &[String]) -> Result<(), String> {
-    call("set_custom_lists", &json!({ "media_id": media_id, "lists": lists })).await
+    call(
+        "set_custom_lists",
+        &json!({ "media_id": media_id, "lists": lists }),
+    )
+    .await
 }
 
 pub async fn library_stats() -> Result<LibraryStats, String> {
@@ -656,8 +834,15 @@ pub async fn unlock(password: &str) -> Result<(), String> {
     call("unlock", &json!({ "password": password })).await
 }
 
-pub async fn set_lock_password(current: &str, password: Option<&str>) -> Result<LockStatus, String> {
-    call("set_lock_password", &json!({ "current": current, "password": password })).await
+pub async fn set_lock_password(
+    current: &str,
+    password: Option<&str>,
+) -> Result<LockStatus, String> {
+    call(
+        "set_lock_password",
+        &json!({ "current": current, "password": password }),
+    )
+    .await
 }
 
 pub async fn clear_page_cache() -> Result<(), String> {
@@ -700,12 +885,27 @@ pub async fn app_info() -> Result<AppInfo, String> {
     call0("app_info").await
 }
 
-pub async fn presence_watching(media_id: i64, episode: f64, position: f64, duration: f64, paused: bool) -> Result<(), String> {
+pub async fn presence_watching(
+    media_id: i64,
+    episode: f64,
+    position: f64,
+    duration: f64,
+    paused: bool,
+) -> Result<(), String> {
     call("presence_watching", &json!({ "media_id": media_id, "episode": episode, "position": position, "duration": duration, "paused": paused })).await
 }
 
-pub async fn presence_reading(media_id: i64, chapter: f64, page: usize, pages: usize) -> Result<(), String> {
-    call("presence_reading", &json!({ "media_id": media_id, "chapter": chapter, "page": page, "pages": pages })).await
+pub async fn presence_reading(
+    media_id: i64,
+    chapter: f64,
+    page: usize,
+    pages: usize,
+) -> Result<(), String> {
+    call(
+        "presence_reading",
+        &json!({ "media_id": media_id, "chapter": chapter, "page": page, "pages": pages }),
+    )
+    .await
 }
 
 pub async fn presence_clear() -> Result<(), String> {
@@ -768,8 +968,16 @@ pub async fn client_torrents() -> Result<Vec<ClientTorrent>, String> {
     call0("client_torrents").await
 }
 
-pub async fn send_to_client(media_id: Option<i64>, episode: Option<f64>, candidate: &StreamCandidate) -> Result<String, String> {
-    call("send_to_client", &json!({ "media_id": media_id, "episode": episode, "candidate": candidate })).await
+pub async fn send_to_client(
+    media_id: Option<i64>,
+    episode: Option<f64>,
+    candidate: &StreamCandidate,
+) -> Result<String, String> {
+    call(
+        "send_to_client",
+        &json!({ "media_id": media_id, "episode": episode, "candidate": candidate }),
+    )
+    .await
 }
 
 pub async fn client_action(hash: &str, action: &str) -> Result<(), String> {
@@ -777,7 +985,11 @@ pub async fn client_action(hash: &str, action: &str) -> Result<(), String> {
 }
 
 pub async fn debrid_set_key(provider: &str, key: &str) -> Result<DebridAccount, String> {
-    call("debrid_set_key", &json!({ "provider": provider, "key": key })).await
+    call(
+        "debrid_set_key",
+        &json!({ "provider": provider, "key": key }),
+    )
+    .await
 }
 
 pub async fn debrid_clear_key(provider: &str) -> Result<(), String> {
@@ -812,8 +1024,16 @@ pub async fn debrid_play_file(id: &str, file_id: &str) -> Result<PlaybackSession
     call("debrid_play_file", &json!({ "id": id, "file_id": file_id })).await
 }
 
-pub async fn debrid_download(media_id: i64, episode: f64, candidate: &StreamCandidate) -> Result<String, String> {
-    call("debrid_download", &json!({ "media_id": media_id, "episode": episode, "candidate": candidate })).await
+pub async fn debrid_download(
+    media_id: i64,
+    episode: f64,
+    candidate: &StreamCandidate,
+) -> Result<String, String> {
+    call(
+        "debrid_download",
+        &json!({ "media_id": media_id, "episode": episode, "candidate": candidate }),
+    )
+    .await
 }
 
 pub async fn remote_status() -> Result<RemoteStatus, String> {
@@ -832,12 +1052,24 @@ pub async fn party_state() -> Result<Option<PartyState>, String> {
     call0("party_state").await
 }
 
-pub async fn party_start(host: &str, session: &PlaybackSession, position: f64) -> Result<PartyState, String> {
-    call("party_start", &json!({ "host": host, "session": session, "position": position })).await
+pub async fn party_start(
+    host: &str,
+    session: &PlaybackSession,
+    position: f64,
+) -> Result<PartyState, String> {
+    call(
+        "party_start",
+        &json!({ "host": host, "session": session, "position": position }),
+    )
+    .await
 }
 
 pub async fn party_sync(host: &str, playing: bool, position: f64) -> Result<(), String> {
-    call("party_sync", &json!({ "host": host, "playing": playing, "position": position })).await
+    call(
+        "party_sync",
+        &json!({ "host": host, "playing": playing, "position": position }),
+    )
+    .await
 }
 
 pub async fn party_stop(host: &str) -> Result<(), String> {
@@ -888,12 +1120,24 @@ pub async fn local_files_for(media_id: i64) -> Result<Vec<LocalFile>, String> {
     call("local_files_for", &json!({ "media_id": media_id })).await
 }
 
-pub async fn match_local_series(kind: MediaKind, series_key: &str, media_id: Option<i64>) -> Result<(), String> {
-    call("match_local_series", &json!({ "kind": kind, "series_key": series_key, "media_id": media_id })).await
+pub async fn match_local_series(
+    kind: MediaKind,
+    series_key: &str,
+    media_id: Option<i64>,
+) -> Result<(), String> {
+    call(
+        "match_local_series",
+        &json!({ "kind": kind, "series_key": series_key, "media_id": media_id }),
+    )
+    .await
 }
 
 pub async fn play_local_episode(media_id: i64, episode: f64) -> Result<PlaybackSession, String> {
-    call("play_local_episode", &json!({ "media_id": media_id, "episode": episode })).await
+    call(
+        "play_local_episode",
+        &json!({ "media_id": media_id, "episode": episode }),
+    )
+    .await
 }
 
 pub async fn local_chapters(media_id: i64) -> Result<Vec<Chapter>, String> {
@@ -901,7 +1145,11 @@ pub async fn local_chapters(media_id: i64) -> Result<Vec<Chapter>, String> {
 }
 
 pub async fn local_series_chapters(series_key: &str) -> Result<Vec<Chapter>, String> {
-    call("local_series_chapters", &json!({ "series_key": series_key })).await
+    call(
+        "local_series_chapters",
+        &json!({ "series_key": series_key }),
+    )
+    .await
 }
 
 pub async fn choose_folder() -> Result<Option<String>, String> {
@@ -911,7 +1159,6 @@ pub async fn choose_folder() -> Result<Option<String>, String> {
 pub async fn page_cache_size() -> Result<u64, String> {
     call0("page_cache_size").await
 }
-
 
 pub async fn history(kind: Option<MediaKind>) -> Result<Vec<HistoryEntry>, String> {
     call("history", &json!({ "kind": kind })).await

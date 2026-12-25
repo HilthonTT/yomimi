@@ -5,7 +5,10 @@ use crate::AppState;
 use crate::error::{Result, err};
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 #[tauri::command]
@@ -31,7 +34,13 @@ pub async fn party_state(state: State<'_, AppState>) -> Result<Option<PartyState
 }
 
 #[tauri::command]
-pub async fn party_start(app: AppHandle, state: State<'_, AppState>, host: String, session: PlaybackSession, position: f64) -> Result<PartyState> {
+pub async fn party_start(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host: String,
+    session: PlaybackSession,
+    position: f64,
+) -> Result<PartyState> {
     if session.external.is_some() {
         return err("Watch parties need the built-in player.");
     }
@@ -39,10 +48,14 @@ pub async fn party_start(app: AppHandle, state: State<'_, AppState>, host: Strin
     if !status.running {
         return err("Turn on remote access in Settings so others can join from their browser.");
     }
+    let session = crate::remote::restore(&state, session)?;
     let party = PartyState {
         id: uuid::Uuid::new_v4().simple().to_string()[..6].to_string(),
         host,
-        session: PlaybackSession { party: false, ..session },
+        session: PlaybackSession {
+            party: false,
+            ..session
+        },
         playing: true,
         position,
         at: now_ms(),
@@ -53,7 +66,13 @@ pub async fn party_start(app: AppHandle, state: State<'_, AppState>, host: Strin
 }
 
 #[tauri::command]
-pub async fn party_sync(app: AppHandle, state: State<'_, AppState>, host: String, playing: bool, position: f64) -> Result<()> {
+pub async fn party_sync(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host: String,
+    playing: bool,
+    position: f64,
+) -> Result<()> {
     let updated = state.remote.party.update(&host, |p| {
         p.playing = playing;
         p.position = position;

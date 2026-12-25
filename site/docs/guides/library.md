@@ -37,6 +37,8 @@ Progress also moves forward on its own:
 
 Progress only moves forward this way. Reading an older chapter again doesn't lower it. To go back, use **−**, or select chapters and choose **Mark unread** (see [Selecting chapters](./reading#selecting-chapters)).
 
+When you set a finished title to **Repeating**, its progress goes back to 0, so the new round is counted from the start. Finishing it sets it to **Completed** again.
+
 ## Notes {#notes}
 
 Click **Add a note** on a title's details page to write something down about it, like where you stopped or who recommended it. It saves as you type. To delete a note, clear its text.

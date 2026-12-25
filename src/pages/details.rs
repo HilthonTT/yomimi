@@ -1,14 +1,20 @@
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use yomimi_core::{
-    Chapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry, SourceLink, StreamCandidate, StreamResults,
+    Chapter, DownloadedChapter, LibraryEntry, ListStatus, MediaDetails, MediaKind, SourceEntry,
+    SourceLink, StreamCandidate, StreamResults,
 };
 
-use crate::app::{AppSettings, Auth, DebridProgress, LibraryVersion, LocalVersion, MediaBase, Playback, ReaderCtx, ReaderState, ResumeRequest};
+use crate::app::{
+    AppSettings, Auth, DebridProgress, LibraryVersion, LocalVersion, MediaBase, Playback,
+    ReaderCtx, ReaderState, ResumeRequest,
+};
 use crate::components::card::{MediaCard, Shelf};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner};
+use crate::components::ui::{
+    BTN, BTN_DANGER, BTN_GHOST, BTN_PRIMARY, ErrorBox, Loading, SELECT, Spinner,
+};
 use crate::i18n::{status_label, t, tf};
 use crate::ipc;
 use crate::util::{cover_of, cover_src, fmt_bytes, fmt_num, pretty_enum};
@@ -16,7 +22,13 @@ use crate::util::{cover_of, cover_src, fmt_bytes, fmt_num, pretty_enum};
 #[component]
 pub fn Details() -> impl IntoView {
     let params = use_params_map();
-    let id = move || params.read().get("id").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let id = move || {
+        params
+            .read()
+            .get("id")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
     let data = LocalResource::new(move || {
         let id = id();
         async move { ipc::media_details(id).await }
@@ -62,13 +74,27 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
         s.format.as_deref().map(crate::util::fmt_format),
         s.year.map(|y| y.to_string()),
         s.status.as_deref().map(pretty_enum),
-        total.map(|n| format!("{n} {}", if kind == MediaKind::Anime { t("details.episodes") } else { t("details.chapters") }).to_lowercase()),
+        total.map(|n| {
+            format!(
+                "{n} {}",
+                if kind == MediaKind::Anime {
+                    t("details.episodes")
+                } else {
+                    t("details.chapters")
+                }
+            )
+            .to_lowercase()
+        }),
         s.score.map(|sc| format!("★ {sc}%")),
     ]
     .into_iter()
     .flatten()
     .collect();
-    let description = details.description.as_deref().map(crate::util::plain_text).unwrap_or_default();
+    let description = details
+        .description
+        .as_deref()
+        .map(crate::util::plain_text)
+        .unwrap_or_default();
     let relations = details.relations.clone();
     let recs = details.recommendations.clone();
 
@@ -128,7 +154,13 @@ fn DetailsView(details: MediaDetails) -> impl IntoView {
 }
 
 #[component]
-fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: RwSignal<Option<LibraryEntry>>, airing: bool) -> impl IntoView {
+fn LibraryControls(
+    media_id: i64,
+    kind: MediaKind,
+    total: Option<i64>,
+    entry: RwSignal<Option<LibraryEntry>>,
+    airing: bool,
+) -> impl IntoView {
     let toast = toasts();
     let busy = RwSignal::new(false);
     let rule_version = RwSignal::new(0u32);
@@ -138,7 +170,12 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
             if !airing {
                 return None;
             }
-            ipc::auto_rules().await.ok()?.into_iter().find(|r| r.rule.media_id == media_id).map(|r| r.rule)
+            ipc::auto_rules()
+                .await
+                .ok()?
+                .into_iter()
+                .find(|r| r.rule.media_id == media_id)
+                .map(|r| r.rule)
         }
     });
     let rule_busy = RwSignal::new(false);
@@ -154,7 +191,11 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
             let res = match current {
                 Some(r) => ipc::delete_auto_rule(r.id).await.map(|_| auto_off),
                 None => {
-                    let r = yomimi_core::AutoRule { media_id, from_episode: progress.floor() as i64 + 1, ..Default::default() };
+                    let r = yomimi_core::AutoRule {
+                        media_id,
+                        from_episode: progress.floor() as i64 + 1,
+                        ..Default::default()
+                    };
                     ipc::save_auto_rule(&r).await.map(|_| auto_on)
                 }
             };
@@ -169,7 +210,9 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
         });
     };
 
-    let apply = move |fut: std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<LibraryEntry>, String>>>>| {
+    let apply = move |fut: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Option<LibraryEntry>, String>>>,
+    >| {
         busy.set(true);
         leptos::task::spawn_local(async move {
             match fut.await {
@@ -184,38 +227,60 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
     let auth = expect_context::<Auth>().0;
     let remove = move |_| {
         confirm_remove.set(false);
-        apply(Box::pin(async move { ipc::remove_entry(media_id).await.map(|_| None) }));
+        apply(Box::pin(async move {
+            ipc::remove_entry(media_id).await.map(|_| None)
+        }));
     };
     let set_status = move |v: String| {
         if v == "REMOVE" {
             confirm_remove.set(true);
         } else if let Some(s) = ListStatus::parse(&v) {
-            apply(Box::pin(async move { ipc::set_status(media_id, s, None).await.map(Some) }));
+            apply(Box::pin(async move {
+                ipc::set_status(media_id, s, None).await.map(Some)
+            }));
         }
     };
     let pending = RwSignal::new(None::<f64>);
-    let step_seq = StoredValue::new(0u32);
     let progress_failed = t("details.progress_failed");
+    let step_seq = StoredValue::new(0u32);
+    // Not sent yet, because more clicks may follow.
+    let unsent = StoredValue::new(None::<f64>);
+    on_cleanup(move || {
+        if let Some(Some(next)) = unsent.try_get_value() {
+            leptos::task::spawn_local(async move {
+                if let Err(err) = ipc::set_progress(media_id, next).await {
+                    toast.error(progress_failed.replace("{0}", &err));
+                }
+            });
+        }
+    });
     let step = move |delta: f64| {
-        let current = pending.get_untracked().or_else(|| entry.get_untracked().map(|e| e.progress)).unwrap_or(0.0);
+        let current = pending
+            .get_untracked()
+            .or_else(|| entry.get_untracked().map(|e| e.progress))
+            .unwrap_or(0.0);
         let next = (current + delta).max(0.0);
         let next = total.map(|t| next.min(t as f64)).unwrap_or(next);
         pending.set(Some(next));
+        unsent.set_value(Some(next));
         step_seq.update_value(|n| *n += 1);
         let n = step_seq.get_value();
         set_timeout(
             move || {
-                if step_seq.get_value() != n {
+                if step_seq.try_get_value() != Some(n) {
                     return;
                 }
+                unsent.set_value(None);
                 leptos::task::spawn_local(async move {
                     let res = ipc::set_progress(media_id, next).await;
-                    if step_seq.get_value() != n {
+                    if let Err(err) = &res {
+                        toast.error(progress_failed.replace("{0}", err));
+                    }
+                    if step_seq.try_get_value() != Some(n) {
                         return;
                     }
-                    match res {
-                        Ok(e) => entry.set(Some(e)),
-                        Err(err) => toast.error(progress_failed.replace("{0}", &err)),
+                    if let Ok(e) = res {
+                        entry.set(Some(e));
                     }
                     pending.set(None);
                 });
@@ -223,7 +288,11 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
             std::time::Duration::from_millis(400),
         );
     };
-    let unit = if kind == MediaKind::Anime { "details.ep_n" } else { "details.ch_n" };
+    let unit = if kind == MediaKind::Anime {
+        "details.ep_n"
+    } else {
+        "details.ch_n"
+    };
 
     view! {
         <div class="mt-6 flex flex-wrap items-center gap-3">
@@ -280,7 +349,13 @@ fn LibraryControls(media_id: i64, kind: MediaKind, total: Option<i64>, entry: Rw
 
 /// Saves whatever is typed until nothing is left to save, one request at a time so an older
 /// text never lands last. The signals are reference-counted, so this finishes after the page closes.
-fn save_note(media_id: i64, text: ArcRwSignal<String>, saved: ArcRwSignal<String>, saving: ArcRwSignal<bool>, toast: crate::components::toasts::Toasts) {
+fn save_note(
+    media_id: i64,
+    text: ArcRwSignal<String>,
+    saved: ArcRwSignal<String>,
+    saving: ArcRwSignal<bool>,
+    toast: crate::components::toasts::Toasts,
+) {
     if saving.get_untracked() {
         return;
     }
@@ -333,7 +408,11 @@ fn CoverButtons(media_id: i64) -> impl IntoView {
 #[component]
 fn NoteBox(media_id: i64) -> impl IntoView {
     let toast = toasts();
-    let (text, saved, saving) = (ArcRwSignal::new(String::new()), ArcRwSignal::new(String::new()), ArcRwSignal::new(false));
+    let (text, saved, saving) = (
+        ArcRwSignal::new(String::new()),
+        ArcRwSignal::new(String::new()),
+        ArcRwSignal::new(false),
+    );
     // Nothing shows until the note is loaded, so a failure can't end in overwriting it.
     let loaded = RwSignal::new(false);
     let editing = RwSignal::new(false);
@@ -353,7 +432,9 @@ fn NoteBox(media_id: i64) -> impl IntoView {
     }
     let save = {
         let (text, saved, saving) = (text.clone(), saved.clone(), saving.clone());
-        StoredValue::new(move || save_note(media_id, text.clone(), saved.clone(), saving.clone(), toast))
+        StoredValue::new(move || {
+            save_note(media_id, text.clone(), saved.clone(), saving.clone(), toast)
+        })
     };
     on_cleanup({
         let save = save.get_value();
@@ -430,7 +511,14 @@ fn CustomListsButton(media_id: i64, kind: MediaKind) -> impl IntoView {
     let saving = RwSignal::new(false);
     leptos::task::spawn_local(async move {
         if let Ok(all) = ipc::custom_lists(Some(kind)).await {
-            lists.try_set(Some(all.into_iter().map(|l| { let on = l.media_ids.contains(&media_id); (l.name, on) }).collect()));
+            lists.try_set(Some(
+                all.into_iter()
+                    .map(|l| {
+                        let on = l.media_ids.contains(&media_id);
+                        (l.name, on)
+                    })
+                    .collect(),
+            ));
         }
     });
     let toggle = move |name: String| {
@@ -438,8 +526,15 @@ fn CustomListsButton(media_id: i64, kind: MediaKind) -> impl IntoView {
             return;
         }
         let before = lists.get_untracked().unwrap_or_default();
-        let after: Vec<(String, bool)> = before.iter().map(|(n, on)| (n.clone(), if *n == name { !on } else { *on })).collect();
-        let chosen: Vec<String> = after.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
+        let after: Vec<(String, bool)> = before
+            .iter()
+            .map(|(n, on)| (n.clone(), if *n == name { !on } else { *on }))
+            .collect();
+        let chosen: Vec<String> = after
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(n, _)| n.clone())
+            .collect();
         lists.set(Some(after));
         saving.set(true);
         leptos::task::spawn_local(async move {
@@ -501,7 +596,13 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         let d = details.clone();
         Memo::new(move |_| episode_count(&d, entry.get().as_ref()))
     };
-    let next_ep = move || entry.get().map(|e| e.progress as i64 + 1).unwrap_or(1).min(count.get());
+    let next_ep = move || {
+        entry
+            .get()
+            .map(|e| e.progress as i64 + 1)
+            .unwrap_or(1)
+            .min(count.get())
+    };
     let mal = details.id_mal;
     let fillers = LocalResource::new(move || async move {
         match mal {
@@ -526,7 +627,12 @@ fn EpisodeList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         local_version.track();
         ipc::local_files_for(media_id)
     });
-    let on_disk = move |n: i64| local.get().and_then(|r| r.ok()).is_some_and(|v| v.iter().any(|f| f.unit == Some(n as f64)));
+    let on_disk = move |n: i64| {
+        local
+            .get()
+            .and_then(|r| r.ok())
+            .is_some_and(|v| v.iter().any(|f| f.unit == Some(n as f64)))
+    };
     let prefer_local = move || settings.with(|s| s.as_ref().is_none_or(|s| s.local.prefer_local));
     let play_disk = {
         let navigate = navigate.clone();
@@ -640,11 +746,18 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     let results = LocalResource::new(move || ipc::find_streams(media_id, episode));
     let cached = RwSignal::new(std::collections::HashSet::<String>::new());
     Effect::new(move |_| {
-        let Some(Ok(groups)) = results.get() else { return };
+        let Some(Ok(groups)) = results.get() else {
+            return;
+        };
         if expect_context::<AppSettings>().debrid_name().is_none() {
             return;
         }
-        let urls: Vec<String> = groups.iter().flat_map(|g| g.candidates.iter().take(12)).filter(|c| c.kind == yomimi_core::StreamKind::Magnet).map(|c| c.url.clone()).collect();
+        let urls: Vec<String> = groups
+            .iter()
+            .flat_map(|g| g.candidates.iter().take(12))
+            .filter(|c| c.kind == yomimi_core::StreamKind::Magnet)
+            .map(|c| c.url.clone())
+            .collect();
         if urls.is_empty() {
             return;
         }
@@ -696,7 +809,11 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
             slow.try_set(false);
         });
     });
-    let (added, debrid_started, sent_to) = (t("details.added_downloads"), t("details.debrid_started"), t("details.sent_to"));
+    let (added, debrid_started, sent_to) = (
+        t("details.added_downloads"),
+        t("details.debrid_started"),
+        t("details.sent_to"),
+    );
     let download = move |c: StreamCandidate| {
         leptos::task::spawn_local(async move {
             match ipc::add_torrent(&c, media_id, episode).await {
@@ -707,7 +824,10 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
     };
     let debrid_sending = RwSignal::new(std::collections::HashSet::<String>::new());
     let debrid_dl = move |c: StreamCandidate| {
-        if !debrid_sending.try_update(|s| s.insert(c.url.clone())).unwrap_or(false) {
+        if !debrid_sending
+            .try_update(|s| s.insert(c.url.clone()))
+            .unwrap_or(false)
+        {
             return;
         }
         leptos::task::spawn_local(async move {
@@ -907,7 +1027,11 @@ fn StreamPicker(media_id: i64, episode: f64) -> impl IntoView {
 }
 
 #[component]
-fn FileChooser(candidate: StreamCandidate, target: String, play: Callback<(StreamCandidate, String)>) -> impl IntoView {
+fn FileChooser(
+    candidate: StreamCandidate,
+    target: String,
+    play: Callback<(StreamCandidate, String)>,
+) -> impl IntoView {
     let query = candidate.clone();
     let files = LocalResource::new(move || {
         let c = query.clone();
@@ -956,7 +1080,12 @@ fn FileChooser(candidate: StreamCandidate, target: String, play: Callback<(Strea
 fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> impl IntoView {
     let media_id = details.summary.id;
     let title = details.summary.title.display();
-    let search_title = details.summary.title.romaji.clone().unwrap_or_else(|| title.clone());
+    let search_title = details
+        .summary
+        .title
+        .romaji
+        .clone()
+        .unwrap_or_else(|| title.clone());
     let toast = toasts();
     let media_base = expect_context::<MediaBase>();
     let reader = expect_context::<ReaderCtx>().0;
@@ -966,7 +1095,10 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let is_novel = details.summary.format.as_deref() == Some("NOVEL");
     let sources = LocalResource::new(move || async move {
         ipc::list_extensions().await.map(|v| {
-            let mut v: Vec<_> = v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect();
+            let mut v: Vec<_> = v
+                .into_iter()
+                .filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none())
+                .collect();
             v.sort_by_key(|e| e.novel != is_novel);
             v
         })
@@ -984,12 +1116,20 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         local_version.track();
         ipc::local_chapters(media_id)
     });
-    let has_local = move || local.get().and_then(|r| r.ok()).is_some_and(|v| !v.is_empty());
+    let has_local = move || {
+        local
+            .get()
+            .and_then(|r| r.ok())
+            .is_some_and(|v| !v.is_empty())
+    };
     let is_local = move || link.get().is_some_and(|l| l.source_id == "local");
-    let is_text = move |id: &str| sources.with(|s| matches!(s, Some(Ok(v)) if v.iter().any(|e| e.id == id && e.novel)));
+    let is_text = move |id: &str| {
+        sources.with(|s| matches!(s, Some(Ok(v)) if v.iter().any(|e| e.id == id && e.novel)))
+    };
     // Why the source couldn't be asked, when the list is only what's downloaded.
     let problem = RwSignal::new(None::<String>);
-    let can_download = move || link.get().is_some_and(|l| l.source_id != "local") && problem.with(|p| p.is_none());
+    let can_download =
+        move || link.get().is_some_and(|l| l.source_id != "local") && problem.with(|p| p.is_none());
 
     Effect::new(move |_| {
         if source.get().is_some() || local.get().is_none() {
@@ -1033,7 +1173,10 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             }
             return;
         }
-        let saved = links.get().and_then(|r| r.ok()).and_then(|ls| ls.into_iter().find(|l| l.source_id == src));
+        let saved = links
+            .get()
+            .and_then(|r| r.ok())
+            .and_then(|ls| ls.into_iter().find(|l| l.source_id == src));
         let l = picked_links.with_value(|m| m.get(&src).cloned()).or(saved);
         if link.get_untracked() != l {
             link.set(l);
@@ -1049,34 +1192,61 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         let q = search_title.clone();
         async move {
             match (src, need) {
-                (Some(s), true) => ipc::source_search(&s, &q).await.map(Some),
-                _ => Ok(None),
+                (Some(s), true) => {
+                    let found = ipc::source_search(&s, &q).await.map(Some);
+                    (Some(s), found)
+                }
+                (s, _) => (s, Ok(None)),
             }
         }
     });
+    // Until a new source answers, the resources still have the last one's results.
+    let found_matches = move || {
+        matches
+            .get()
+            .filter(|(s, _)| *s == source.get())
+            .map(|(_, found)| found)
+    };
     let chapters = LocalResource::new(move || {
         let l = link.get();
         problem.set(None);
         local_version.track();
         async move {
-            match l {
+            let from = l.clone();
+            let list = match l {
                 Some(l) if l.source_id == "local" => ipc::local_chapters(media_id).await.map(Some),
-                Some(l) => ipc::source_chapters(Some(media_id), &l.source_id, &l.entry_id).await.map(|list| {
-                    // Another source may have been picked in the meantime.
-                    if link.try_get_untracked().flatten().as_ref() == Some(&l) {
-                        problem.set(list.problem);
-                    }
-                    Some(list.chapters)
-                }),
+                Some(l) => ipc::source_chapters(Some(media_id), &l.source_id, &l.entry_id)
+                    .await
+                    .map(|list| {
+                        // Another source may have been picked in the meantime.
+                        if link.try_get_untracked().flatten().as_ref() == Some(&l) {
+                            problem.set(list.problem);
+                        }
+                        Some(list.chapters)
+                    }),
                 None => Ok(None),
-            }
+            };
+            (from, list)
         }
     });
+    let chapter_list = move || {
+        chapters
+            .get()
+            .filter(|(from, _)| *from == link.get())
+            .map(|(_, list)| list)
+    };
 
     let match_failed = t("details.match_failed");
     let pick_match = move |e: SourceEntry| {
-        let Some(src) = source.get_untracked() else { return };
-        let l = SourceLink { media_id, source_id: src, entry_id: e.id, entry_title: e.title };
+        let Some(src) = source.get_untracked() else {
+            return;
+        };
+        let l = SourceLink {
+            media_id,
+            source_id: src,
+            entry_id: e.id,
+            entry_title: e.title,
+        };
         leptos::task::spawn_local(async move {
             match ipc::link_source(&l).await {
                 Ok(()) => {
@@ -1094,10 +1264,14 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let open_chapter = {
         let title = title.clone();
         move |index: usize, all: Vec<Chapter>| {
-            let Some(l) = link.get_untracked() else { return };
+            let Some(l) = link.get_untracked() else {
+                return;
+            };
             let start_page = entry
                 .get_untracked()
-                .filter(|e| e.position_unit.is_some() && e.position_unit == all.get(index).map(|c| c.number))
+                .filter(|e| {
+                    e.position_unit.is_some() && e.position_unit == all.get(index).map(|c| c.number)
+                })
                 .and_then(|e| e.position);
             reader.set(Some(ReaderState {
                 media_id: Some(media_id),
@@ -1120,7 +1294,18 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
         selected.set(Default::default());
         selecting.set(false);
     });
-    let all_chapters = move || chapters.get().and_then(|r| r.ok()).flatten().unwrap_or_default();
+    let is_downloaded = move |done: &[DownloadedChapter], c: &Chapter| {
+        link.with_untracked(|l| {
+            l.as_ref()
+                .is_some_and(|l| done.iter().any(|d| d.is(c.number, &l.source_id, &c.id)))
+        })
+    };
+    let all_chapters = move || {
+        chapter_list()
+            .and_then(|r| r.ok())
+            .flatten()
+            .unwrap_or_default()
+    };
     let resume_index = move |all: &[Chapter]| {
         let progress = entry.get().map(|e| e.progress).unwrap_or(0.0);
         all.iter()
@@ -1128,7 +1313,12 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             .filter(|(_, c)| c.number > progress)
             .min_by(|a, b| a.1.number.total_cmp(&b.1.number))
             .map(|(i, _)| (i, progress > 0.0))
-            .or_else(|| all.iter().enumerate().min_by(|a, b| a.1.number.total_cmp(&b.1.number)).map(|(i, _)| (i, false)))
+            .or_else(|| {
+                all.iter()
+                    .enumerate()
+                    .min_by(|a, b| a.1.number.total_cmp(&b.1.number))
+                    .map(|(i, _)| (i, false))
+            })
     };
     let resume_request = expect_context::<ResumeRequest>().0;
     {
@@ -1161,14 +1351,24 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     };
     let mark_read = move |_| {
         let all = all_chapters();
-        let top = selected.with_untracked(|s| s.iter().filter_map(|&i| all.get(i)).map(|c| c.number).fold(f64::NEG_INFINITY, f64::max));
+        let top = selected.with_untracked(|s| {
+            s.iter()
+                .filter_map(|&i| all.get(i))
+                .map(|c| c.number)
+                .fold(f64::NEG_INFINITY, f64::max)
+        });
         if top.is_finite() {
             apply_progress(top.max(entry.get_untracked().map(|e| e.progress).unwrap_or(0.0)));
         }
     };
     let mark_unread = move |_| {
         let all = all_chapters();
-        let low = selected.with_untracked(|s| s.iter().filter_map(|&i| all.get(i)).map(|c| c.number).fold(f64::INFINITY, f64::min));
+        let low = selected.with_untracked(|s| {
+            s.iter()
+                .filter_map(|&i| all.get(i))
+                .map(|c| c.number)
+                .fold(f64::INFINITY, f64::min)
+        });
         if !low.is_finite() {
             return;
         }
@@ -1178,14 +1378,26 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
             return;
         }
         // With only the downloaded chapters listed, the ones before can be missing.
-        let least = if problem.with_untracked(|p| p.is_some()) { (low.ceil() - 1.0).max(0.0) } else { 0.0 };
-        let before = all.iter().map(|c| c.number).filter(|n| *n < low).fold(least, f64::max);
+        let least = if problem.with_untracked(|p| p.is_some()) {
+            (low.ceil() - 1.0).max(0.0)
+        } else {
+            0.0
+        };
+        let before = all
+            .iter()
+            .map(|c| c.number)
+            .filter(|n| *n < low)
+            .fold(least, f64::max);
         apply_progress(before);
     };
     let select_where = move |unread_only: bool| {
         let all = all_chapters();
         let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
-        selected.set((0..all.len()).filter(|&i| !unread_only || all[i].number > progress).collect());
+        selected.set(
+            (0..all.len())
+                .filter(|&i| !unread_only || all[i].number > progress)
+                .collect(),
+        );
     };
     let esc = window_event_listener(leptos::ev::keydown, move |e| {
         if e.key() == "Escape" && selecting.get_untracked() {
@@ -1197,7 +1409,9 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
 
     let queued = t("details.queued");
     let download = move |list: Vec<Chapter>| {
-        let Some(l) = link.get_untracked() else { return };
+        let Some(l) = link.get_untracked() else {
+            return;
+        };
         if list.is_empty() {
             toast.info(t("details.nothing_to_download"));
             return;
@@ -1213,8 +1427,16 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
     let open_resume = open_chapter.clone();
     let download_selected = move |_| {
         let all = all_chapters();
-        let done = downloaded.get_untracked().and_then(|r| r.ok()).unwrap_or_default();
-        let list: Vec<Chapter> = selected.with_untracked(|s| s.iter().filter_map(|&i| all.get(i).cloned()).filter(|c| !done.contains(&c.number)).collect());
+        let done = downloaded
+            .get_untracked()
+            .and_then(|r| r.ok())
+            .unwrap_or_default();
+        let list: Vec<Chapter> = selected.with_untracked(|s| {
+            s.iter()
+                .filter_map(|&i| all.get(i).cloned())
+                .filter(|c| !is_downloaded(&done, c))
+                .collect()
+        });
         download(list);
         selecting.set(false);
         selected.set(Default::default());
@@ -1284,8 +1506,8 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                         <button class=BTN_GHOST on:click=move |_| {
                             let progress = entry.get_untracked().map(|e| e.progress).unwrap_or(0.0);
                             let done = downloaded.get_untracked().and_then(|r| r.ok()).unwrap_or_default();
-                            let list: Vec<Chapter> = chapters.get_untracked().and_then(|r| r.ok()).flatten().unwrap_or_default()
-                                .into_iter().filter(|c| c.number > progress && !done.contains(&c.number)).collect();
+                            let list: Vec<Chapter> = all_chapters()
+                                .into_iter().filter(|c| c.number > progress && !is_downloaded(&done, c)).collect();
                             download(list);
                         }>
                             <Icon name="download" class="h-4 w-4"/>{t("details.download_unread")}
@@ -1301,7 +1523,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                 Some(Ok(_)) => ().into_any(),
             }}
 
-            {move || match matches.get() {
+            {move || match found_matches() {
                 Some(Ok(Some(found))) => view! {
                     <div class="mb-6 rounded-card bg-surface p-4">
                         <p class="mb-3 text-sm text-muted">{t("details.pick_match")}</p>
@@ -1340,7 +1562,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                     <button class=BTN on:click=move |_| chapters.refetch()><Icon name="refresh" class="h-4 w-4"/>{t("action.retry")}</button>
                 </div>
             })}
-            {move || match chapters.get() {
+            {move || match chapter_list() {
                 Some(Ok(Some(all))) => {
                     let done = downloaded.get().and_then(|r| r.ok()).unwrap_or_default();
                     let mut order: Vec<usize> = (0..all.len()).collect();
@@ -1355,7 +1577,7 @@ fn ChapterList(details: MediaDetails, entry: RwSignal<Option<LibraryEntry>>) -> 
                                 let all2 = all.clone();
                                 let open_chapter = open_chapter.clone();
                                 let read = move || entry.get().is_some_and(|e| e.progress >= c.number);
-                                let is_dl = done.contains(&c.number);
+                                let is_dl = is_downloaded(&done, &c);
                                 let c_dl = c.clone();
                                 let is_selected = move || selected.with(|s| s.contains(&i));
                                 view! {

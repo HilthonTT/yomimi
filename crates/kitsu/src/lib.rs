@@ -34,7 +34,10 @@ pub struct KitsuUser {
 }
 
 pub fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 pub fn status_str(s: ListStatus) -> &'static str {
@@ -48,7 +51,9 @@ pub fn status_str(s: ListStatus) -> &'static str {
 }
 
 pub fn rating_twenty(score: Option<f64>) -> Option<i64> {
-    score.filter(|s| *s > 0.0).map(|s| ((s * 2.0).round() as i64).clamp(2, 20))
+    score
+        .filter(|s| *s > 0.0)
+        .map(|s| ((s * 2.0).round() as i64).clamp(2, 20))
 }
 
 fn kind_name(kind: MediaKind) -> &'static str {
@@ -69,7 +74,10 @@ impl Kitsu {
     }
 
     pub fn with_base(http: reqwest::Client, base: impl Into<String>) -> Self {
-        Self { http, base: base.into().trim_end_matches('/').to_string() }
+        Self {
+            http,
+            base: base.into().trim_end_matches('/').to_string(),
+        }
     }
 
     async fn token(&self, form: &[(&str, &str)]) -> anyhow::Result<Tokens> {
@@ -88,9 +96,15 @@ impl Kitsu {
             if v["error"] == "invalid_grant" {
                 bail!("Kitsu didn't accept that email and password.");
             }
-            bail!("Kitsu login failed (HTTP {}). Try again later.", status.as_u16());
+            bail!(
+                "Kitsu login failed (HTTP {}). Try again later.",
+                status.as_u16()
+            );
         }
-        let access = v["access_token"].as_str().context("Kitsu didn't send a login token")?.to_string();
+        let access = v["access_token"]
+            .as_str()
+            .context("Kitsu didn't send a login token")?
+            .to_string();
         let created = v["created_at"].as_i64().unwrap_or_else(now);
         Ok(Tokens {
             access,
@@ -100,48 +114,100 @@ impl Kitsu {
     }
 
     pub async fn login(&self, email: &str, password: &str) -> anyhow::Result<Tokens> {
-        self.token(&[("grant_type", "password"), ("username", email.trim()), ("password", password)]).await
+        self.token(&[
+            ("grant_type", "password"),
+            ("username", email.trim()),
+            ("password", password),
+        ])
+        .await
     }
 
     pub async fn refresh(&self, refresh: &str) -> anyhow::Result<Tokens> {
-        self.token(&[("grant_type", "refresh_token"), ("refresh_token", refresh)]).await
+        self.token(&[("grant_type", "refresh_token"), ("refresh_token", refresh)])
+            .await
     }
 
     async fn send(&self, req: reqwest::RequestBuilder) -> anyhow::Result<Value> {
-        let res = req.header(reqwest::header::ACCEPT, JSON_API).send().await.context("Couldn't reach Kitsu. Check your connection and try again.")?;
+        let res = req
+            .header(reqwest::header::ACCEPT, JSON_API)
+            .send()
+            .await
+            .context("Couldn't reach Kitsu. Check your connection and try again.")?;
         let status = res.status();
         let v: Value = res.json().await.unwrap_or(Value::Null);
         match status.as_u16() {
             200..=299 => Ok(v),
-            401 | 403 => bail!("Your Kitsu login has expired. Log in to Kitsu again in Settings → Account."),
+            401 | 403 => {
+                bail!("Your Kitsu login has expired. Log in to Kitsu again in Settings → Account.")
+            }
             429 => bail!("Kitsu is limiting requests right now. yomimi will try again later."),
             s => {
-                let detail = v["errors"][0]["detail"].as_str().or(v["errors"][0]["title"].as_str()).unwrap_or("request failed");
+                let detail = v["errors"][0]["detail"]
+                    .as_str()
+                    .or(v["errors"][0]["title"].as_str())
+                    .unwrap_or("request failed");
                 bail!("Kitsu answered with an error (HTTP {s}): {detail}")
             }
         }
     }
 
     pub async fn me(&self, access: &str) -> anyhow::Result<KitsuUser> {
-        let v = self.send(self.http.get(format!("{}/edge/users", self.base)).bearer_auth(access).query(&[("filter[self]", "true")])).await?;
-        let u = v["data"].get(0).context("Kitsu didn't return your account")?;
+        let v = self
+            .send(
+                self.http
+                    .get(format!("{}/edge/users", self.base))
+                    .bearer_auth(access)
+                    .query(&[("filter[self]", "true")]),
+            )
+            .await?;
+        let u = v["data"]
+            .get(0)
+            .context("Kitsu didn't return your account")?;
         Ok(KitsuUser {
-            id: u["id"].as_str().context("Kitsu account has no id")?.to_string(),
-            name: u["attributes"]["name"].as_str().unwrap_or_default().to_string(),
-            avatar: u["attributes"]["avatar"]["small"].as_str().map(String::from),
+            id: u["id"]
+                .as_str()
+                .context("Kitsu account has no id")?
+                .to_string(),
+            name: u["attributes"]["name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+            avatar: u["attributes"]["avatar"]["small"]
+                .as_str()
+                .map(String::from),
         })
     }
 
-    pub async fn kitsu_id(&self, kind: MediaKind, anilist_id: i64, mal_id: Option<i64>) -> anyhow::Result<Option<String>> {
+    pub async fn kitsu_id(
+        &self,
+        kind: MediaKind,
+        anilist_id: i64,
+        mal_id: Option<i64>,
+    ) -> anyhow::Result<Option<String>> {
         let mut sites = vec![(format!("anilist/{}", kind_name(kind)), anilist_id)];
         if let Some(m) = mal_id {
             sites.push((format!("myanimelist/{}", kind_name(kind)), m));
         }
         for (site, id) in sites {
             let id = id.to_string();
-            let q = [("filter[externalSite]", site.as_str()), ("filter[externalId]", id.as_str()), ("include", "item")];
-            let v = self.send(self.http.get(format!("{}/edge/mappings", self.base)).query(&q)).await?;
-            let hit = v["included"].as_array().into_iter().flatten().find(|i| i["type"] == kind_name(kind)).and_then(|i| i["id"].as_str());
+            let q = [
+                ("filter[externalSite]", site.as_str()),
+                ("filter[externalId]", id.as_str()),
+                ("include", "item"),
+            ];
+            let v = self
+                .send(
+                    self.http
+                        .get(format!("{}/edge/mappings", self.base))
+                        .query(&q),
+                )
+                .await?;
+            let hit = v["included"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|i| i["type"] == kind_name(kind))
+                .and_then(|i| i["id"].as_str());
             if let Some(h) = hit {
                 return Ok(Some(h.to_string()));
             }
@@ -149,11 +215,28 @@ impl Kitsu {
         Ok(None)
     }
 
-    pub async fn update(&self, access: &str, user_id: &str, kitsu_id: &str, e: &LibraryEntry) -> anyhow::Result<()> {
+    pub async fn update(
+        &self,
+        access: &str,
+        user_id: &str,
+        kitsu_id: &str,
+        e: &LibraryEntry,
+    ) -> anyhow::Result<()> {
         let kind = e.media.kind;
         let kind_filter = format!("filter[{}Id]", kind_name(kind));
-        let q = [("filter[userId]", user_id), (kind_filter.as_str(), kitsu_id), ("page[limit]", "1")];
-        let found = self.send(self.http.get(format!("{}/edge/library-entries", self.base)).bearer_auth(access).query(&q)).await?;
+        let q = [
+            ("filter[userId]", user_id),
+            (kind_filter.as_str(), kitsu_id),
+            ("page[limit]", "1"),
+        ];
+        let found = self
+            .send(
+                self.http
+                    .get(format!("{}/edge/library-entries", self.base))
+                    .bearer_auth(access)
+                    .query(&q),
+            )
+            .await?;
         let attributes = json!({
             "status": status_str(e.status),
             "progress": e.progress.max(0.0).floor() as i64,
@@ -163,7 +246,11 @@ impl Kitsu {
         let req = match found["data"].get(0).and_then(|e| e["id"].as_str()) {
             Some(entry) => {
                 let body = json!({ "data": { "type": "libraryEntries", "id": entry, "attributes": attributes } });
-                self.http.patch(format!("{}/edge/library-entries/{entry}", self.base)).bearer_auth(access).header(reqwest::header::CONTENT_TYPE, JSON_API).body(body.to_string())
+                self.http
+                    .patch(format!("{}/edge/library-entries/{entry}", self.base))
+                    .bearer_auth(access)
+                    .header(reqwest::header::CONTENT_TYPE, JSON_API)
+                    .body(body.to_string())
             }
             None => {
                 let body = json!({ "data": {
@@ -174,7 +261,11 @@ impl Kitsu {
                         kind_name(kind): { "data": { "type": kind_name(kind), "id": kitsu_id } }
                     }
                 } });
-                self.http.post(format!("{}/edge/library-entries", self.base)).bearer_auth(access).header(reqwest::header::CONTENT_TYPE, JSON_API).body(body.to_string())
+                self.http
+                    .post(format!("{}/edge/library-entries", self.base))
+                    .bearer_auth(access)
+                    .header(reqwest::header::CONTENT_TYPE, JSON_API)
+                    .body(body.to_string())
             }
         };
         self.send(req).await?;

@@ -5,8 +5,8 @@ mod backup;
 mod bookmarks;
 mod chapters;
 mod history;
-mod local;
 mod kitsu;
+mod local;
 mod mal;
 mod mangaupdates;
 mod moving;
@@ -23,8 +23,9 @@ use anyhow::Context;
 use sqlx::Row;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteRow};
 use yomimi_core::{
-    DownloadSettings, Grouping, JobItem, LibraryEntry, ListStatus, MangaDownload, MediaDetails, MediaKind,
-    MediaSummary, OutputFormat, ReaderPrefs, Settings, SourceLink, num_str, range_label,
+    DownloadSettings, DownloadedChapter, Grouping, JobItem, LibraryEntry, ListStatus,
+    MangaDownload, MediaDetails, MediaKind, MediaSummary, OutputFormat, ReaderPrefs, Settings,
+    SourceLink, num_str, range_label,
 };
 
 pub use account::ListService;
@@ -34,7 +35,8 @@ pub fn lenient_settings(json: &str) -> (Settings, bool) {
     if let Ok(s) = serde_json::from_str(json) {
         return (s, false);
     }
-    let Ok(serde_json::Value::Object(stored)) = serde_json::from_str::<serde_json::Value>(json) else {
+    let Ok(serde_json::Value::Object(stored)) = serde_json::from_str::<serde_json::Value>(json)
+    else {
         return (Settings::default(), true);
     };
     let mut merged = match serde_json::to_value(Settings::default()) {
@@ -48,7 +50,10 @@ pub fn lenient_settings(json: &str) -> (Settings, bool) {
             merged = trial;
         }
     }
-    (serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or_default(), true)
+    (
+        serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or_default(),
+        true,
+    )
 }
 
 pub fn now() -> i64 {
@@ -71,11 +76,13 @@ impl DownloadJob {
     /// Whether this holds exactly `items`. The same chapter numbers of a title count as the same
     /// on any source, but 0 stands for "no number", so those need the same chapter.
     pub fn holds(&self, media_id: Option<i64>, source_id: &str, items: &[JobItem]) -> bool {
-        let other_title = matches!((self.download.media_id, media_id), (Some(a), Some(b)) if a != b);
+        let other_title =
+            matches!((self.download.media_id, media_id), (Some(a), Some(b)) if a != b);
         !other_title
             && self.items.len() == items.len()
             && self.items.iter().zip(items).all(|(a, b)| {
-                (self.source_id == source_id && a.chapter_id == b.chapter_id) || (a.number == b.number && a.number != 0.0)
+                (self.source_id == source_id && a.chapter_id == b.chapter_id)
+                    || (a.number == b.number && a.number != 0.0)
             })
     }
 }
@@ -105,18 +112,27 @@ impl Store {
             .create_if_missing(true)
             .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
             .foreign_keys(false);
-        let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?;
+        let pool = SqlitePoolOptions::new()
+            .max_connections(4)
+            .connect_with(opts)
+            .await?;
         Self::from_pool(pool).await
     }
 
     pub async fn in_memory() -> anyhow::Result<Self> {
         let opts = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(false);
-        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await?;
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts)
+            .await?;
         Self::from_pool(pool).await
     }
 
     async fn from_pool(pool: SqlitePool) -> anyhow::Result<Self> {
-        sqlx::migrate!("./migrations").run(&pool).await.context("migrating database")?;
+        sqlx::migrate!("./migrations")
+            .run(&pool)
+            .await
+            .context("migrating database")?;
         Ok(Self { pool })
     }
 
@@ -126,7 +142,10 @@ impl Store {
         Self::upsert_media_on(&mut *self.pool.acquire().await?, m).await
     }
 
-    async fn upsert_media_on(conn: &mut sqlx::SqliteConnection, m: &MediaSummary) -> anyhow::Result<()> {
+    async fn upsert_media_on(
+        conn: &mut sqlx::SqliteConnection,
+        m: &MediaSummary,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO media (id, kind, title, summary, cover_url, banner_url, total_units, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -158,10 +177,11 @@ impl Store {
     }
 
     pub async fn cached_details(&self, id: i64) -> anyhow::Result<Option<MediaDetails>> {
-        let row: Option<(Option<String>,)> = sqlx::query_as("SELECT details FROM media WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT details FROM media WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
         Ok(match row.and_then(|r| r.0) {
             Some(json) => Some(serde_json::from_str(&json)?),
             None => None,
@@ -190,16 +210,23 @@ impl Store {
         .bind(now())
         .execute(&self.pool)
         .await?;
-        sqlx::query("DELETE FROM browse_cache WHERE fetched_at < ?").bind(now() - 30 * 86_400).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM browse_cache WHERE fetched_at < ?")
+            .bind(now() - 30 * 86_400)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     /// A saved browse list and when it was fetched. One that can't be read counts as missing.
-    pub async fn cached_browse(&self, key: &str) -> anyhow::Result<Option<(Vec<MediaSummary>, i64)>> {
-        let row: Option<(String, i64)> = sqlx::query_as("SELECT items, fetched_at FROM browse_cache WHERE key = ?")
-            .bind(key)
-            .fetch_optional(&self.pool)
-            .await?;
+    pub async fn cached_browse(
+        &self,
+        key: &str,
+    ) -> anyhow::Result<Option<(Vec<MediaSummary>, i64)>> {
+        let row: Option<(String, i64)> =
+            sqlx::query_as("SELECT items, fetched_at FROM browse_cache WHERE key = ?")
+                .bind(key)
+                .fetch_optional(&self.pool)
+                .await?;
         Ok(row.and_then(|(json, at)| Some((serde_json::from_str(&json).ok()?, at))))
     }
 
@@ -257,15 +284,24 @@ impl Store {
              ORDER BY l.updated_at DESC LIMIT 20",
             Self::LIBRARY_SELECT
         );
-        let escaped = q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+        let escaped = q
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
         let pattern = format!("%{escaped}%");
-        let rows = sqlx::query(&sql).bind(pattern).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(&sql)
+            .bind(pattern)
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::library_row).collect()
     }
 
     pub async fn entry(&self, media_id: i64) -> anyhow::Result<Option<LibraryEntry>> {
         let sql = format!("{} WHERE l.media_id = ?", Self::LIBRARY_SELECT);
-        let row = sqlx::query(&sql).bind(media_id).fetch_optional(&self.pool).await?;
+        let row = sqlx::query(&sql)
+            .bind(media_id)
+            .fetch_optional(&self.pool)
+            .await?;
         row.as_ref().map(Self::library_row).transpose()
     }
 
@@ -278,7 +314,9 @@ impl Store {
         place: Option<(f64, f64)>,
     ) -> anyhow::Result<LibraryEntry> {
         self.upsert_media(media).await?;
-        let completed = media.total_units().is_some_and(|t| t > 0 && progress >= t as f64);
+        let completed = media
+            .total_units()
+            .is_some_and(|t| t > 0 && progress >= t as f64);
         let status = if completed { "COMPLETED" } else { "CURRENT" };
         sqlx::query(
             "INSERT INTO library (media_id, status, progress, position_s, position_unit, synced, updated_at)
@@ -304,7 +342,12 @@ impl Store {
     }
 
     /// Saves how far into an episode or chapter the person is, without touching sync state.
-    pub async fn set_position(&self, media_id: i64, unit: f64, position: f64) -> anyhow::Result<()> {
+    pub async fn set_position(
+        &self,
+        media_id: i64,
+        unit: f64,
+        position: f64,
+    ) -> anyhow::Result<()> {
         sqlx::query("UPDATE library SET position_s = ?, position_unit = ?, updated_at = MAX(?, updated_at) WHERE media_id = ?")
             .bind(position)
             .bind(unit)
@@ -315,6 +358,7 @@ impl Store {
         Ok(())
     }
 
+    /// Going through a finished title again starts from the beginning.
     pub async fn set_status(
         &self,
         media: &MediaSummary,
@@ -326,6 +370,9 @@ impl Store {
             "INSERT INTO library (media_id, status, progress, score, synced, updated_at)
              VALUES (?1, ?2, 0, ?3, 0, ?4)
              ON CONFLICT(media_id) DO UPDATE SET status = ?2, score = COALESCE(?3, library.score),
+               progress = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN 0 ELSE library.progress END,
+               position_s = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN NULL ELSE library.position_s END,
+               position_unit = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN NULL ELSE library.position_unit END,
                synced = 0, updated_at = MAX(?4, library.updated_at + 1)",
         )
         .bind(media.id)
@@ -340,7 +387,10 @@ impl Store {
     /// Changes to send to this AniList account. Titles that weren't compared with the account yet
     /// are left out, see `uncompared`.
     pub async fn unsynced(&self, user: i64) -> anyhow::Result<Vec<LibraryEntry>> {
-        let sql = format!("{} WHERE l.synced = 0 AND l.anilist_user = ?", Self::LIBRARY_SELECT);
+        let sql = format!(
+            "{} WHERE l.synced = 0 AND l.anilist_user = ?",
+            Self::LIBRARY_SELECT
+        );
         let rows = sqlx::query(&sql).bind(user).fetch_all(&self.pool).await?;
         rows.iter().map(Self::library_row).collect()
     }
@@ -372,10 +422,14 @@ impl Store {
     }
 
     pub async fn settings(&self) -> anyhow::Result<Settings> {
-        let Some(json) = self.get_value("settings").await? else { return Ok(Settings::default()) };
+        let Some(json) = self.get_value("settings").await? else {
+            return Ok(Settings::default());
+        };
         let (settings, lossy) = lenient_settings(&json);
         if lossy {
-            tracing::warn!("some saved settings couldn't be read; the original was kept as settings_backup");
+            tracing::warn!(
+                "some saved settings couldn't be read; the original was kept as settings_backup"
+            );
             if self.get_value("settings_backup").await?.is_none() {
                 self.set_value("settings_backup", &json).await?;
             }
@@ -388,10 +442,11 @@ impl Store {
     }
 
     pub async fn reader_prefs(&self, media_id: i64) -> anyhow::Result<Option<ReaderPrefs>> {
-        let row: Option<(String,)> = sqlx::query_as("SELECT prefs FROM reader_prefs WHERE media_id = ?")
-            .bind(media_id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row: Option<(String,)> =
+            sqlx::query_as("SELECT prefs FROM reader_prefs WHERE media_id = ?")
+                .bind(media_id)
+                .fetch_optional(&self.pool)
+                .await?;
         Ok(row.and_then(|r| serde_json::from_str(&r.0).ok()))
     }
 
@@ -448,7 +503,12 @@ impl Store {
         Ok(row.is_none_or(|r| r.0 != 0))
     }
 
-    pub async fn upsert_extension(&self, id: &str, kind: MediaKind, version: &str) -> anyhow::Result<()> {
+    pub async fn upsert_extension(
+        &self,
+        id: &str,
+        kind: MediaKind,
+        version: &str,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO extensions (id, kind, version) VALUES (?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, version = excluded.version",
@@ -471,7 +531,10 @@ impl Store {
     }
 
     pub async fn remove_extension(&self, id: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM extensions WHERE id = ?").bind(id).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM extensions WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
@@ -527,11 +590,20 @@ impl Store {
             series: r.try_get(11)?,
             label,
         };
-        Ok(DownloadJob { download, source_id: source_id.unwrap_or_default(), volume, items, options })
+        Ok(DownloadJob {
+            download,
+            source_id: source_id.unwrap_or_default(),
+            volume,
+            items,
+            options,
+        })
     }
 
     pub async fn queue_job(&self, job: &NewJob<'_>) -> anyhow::Result<()> {
-        let first = job.items.first().context("a download needs at least one chapter")?;
+        let first = job
+            .items
+            .first()
+            .context("a download needs at least one chapter")?;
         sqlx::query(
             "INSERT INTO downloads (id, media_id, title, unit, source_id, chapter_id, path, state, created_at,
                kind, format, series, volume, items, options)
@@ -561,7 +633,10 @@ impl Store {
     }
 
     pub async fn jobs(&self) -> anyhow::Result<Vec<DownloadJob>> {
-        let sql = format!("{} ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
+        let sql = format!(
+            "{} ORDER BY created_at DESC, rowid DESC",
+            Self::DOWNLOAD_SELECT
+        );
         let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
         rows.iter().map(Self::job_row).collect()
     }
@@ -572,37 +647,75 @@ impl Store {
 
     pub async fn job(&self, id: &str) -> anyhow::Result<Option<DownloadJob>> {
         let sql = format!("{} WHERE id = ?", Self::DOWNLOAD_SELECT);
-        let row = sqlx::query(&sql).bind(id).fetch_optional(&self.pool).await?;
+        let row = sqlx::query(&sql)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
         row.as_ref().map(Self::job_row).transpose()
     }
 
     /// Finished downloads of a title, newest first.
     pub async fn finished_jobs(&self, media_id: i64) -> anyhow::Result<Vec<DownloadJob>> {
-        let sql = format!("{} WHERE media_id = ? AND state = 'done' ORDER BY created_at DESC, rowid DESC", Self::DOWNLOAD_SELECT);
-        let rows = sqlx::query(&sql).bind(media_id).fetch_all(&self.pool).await?;
+        let sql = format!(
+            "{} WHERE media_id = ? AND state = 'done' ORDER BY created_at DESC, rowid DESC",
+            Self::DOWNLOAD_SELECT
+        );
+        let rows = sqlx::query(&sql)
+            .bind(media_id)
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::job_row).collect()
     }
 
-    pub async fn downloaded_numbers(&self, media_id: i64) -> anyhow::Result<Vec<f64>> {
-        let mut out: Vec<f64> = self.finished_jobs(media_id).await?.into_iter().flat_map(|j| j.download.chapters).collect();
-        out.sort_by(f64::total_cmp);
-        out.dedup();
-        Ok(out)
-    }
-
-    pub async fn downloaded_item(&self, media_id: i64, chapter: f64) -> anyhow::Result<Option<(DownloadJob, usize)>> {
-        let mut found = None;
+    pub async fn downloaded_chapters(
+        &self,
+        media_id: i64,
+    ) -> anyhow::Result<Vec<DownloadedChapter>> {
+        let mut out: Vec<DownloadedChapter> = vec![];
         for job in self.finished_jobs(media_id).await? {
-            if let Some(i) = job.items.iter().position(|it| it.number == chapter) {
-                let single = job.items.len() == 1;
-                if single || found.is_none() {
-                    found = Some((job, i));
-                }
-                if single {
-                    break;
+            for item in job.items {
+                if !out
+                    .iter()
+                    .any(|d| d.is(item.number, &job.source_id, &item.chapter_id))
+                {
+                    out.push(DownloadedChapter {
+                        number: item.number,
+                        source_id: job.source_id.clone(),
+                        chapter_id: item.chapter_id,
+                    });
                 }
             }
         }
+        out.sort_by(|a, b| a.number.total_cmp(&b.number));
+        Ok(out)
+    }
+
+    /// The downloads that have this chapter, and its place in each. Downloads of just this chapter
+    /// come first, then the newest. The file can be gone, or in a format that can't be opened.
+    pub async fn downloaded_items(
+        &self,
+        media_id: i64,
+        number: f64,
+        source_id: &str,
+        chapter_id: &str,
+    ) -> anyhow::Result<Vec<(DownloadJob, usize)>> {
+        let mut found: Vec<(DownloadJob, usize)> = vec![];
+        for job in self.finished_jobs(media_id).await? {
+            let exact = job
+                .items
+                .iter()
+                .position(|it| job.source_id == source_id && it.chapter_id == chapter_id);
+            // Chapters without a number all have number 0.
+            let numbered = || {
+                job.items
+                    .iter()
+                    .position(|it| number != 0.0 && it.number == number)
+            };
+            if let Some(i) = exact.or_else(numbered) {
+                found.push((job, i));
+            }
+        }
+        found.sort_by_key(|(job, _)| job.items.len() > 1);
         Ok(found)
     }
 
@@ -658,7 +771,12 @@ impl Store {
         Ok(())
     }
 
-    pub async fn finish_job(&self, id: &str, state: &str, error: Option<&str>) -> anyhow::Result<()> {
+    pub async fn finish_job(
+        &self,
+        id: &str,
+        state: &str,
+        error: Option<&str>,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "UPDATE downloads SET state = ?, error = ?, current = NULL,
                items_done = CASE WHEN ? = 'done' THEN COALESCE(json_array_length(items), 1) ELSE items_done END,
@@ -702,13 +820,21 @@ impl Store {
     }
 
     pub async fn delete_download(&self, id: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM downloads WHERE id = ?").bind(id).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM downloads WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     // ---- torrents ----------------------------------------------------------
 
-    pub async fn tag_torrent(&self, info_hash: &str, media_id: Option<i64>, episode: Option<f64>) -> anyhow::Result<()> {
+    pub async fn tag_torrent(
+        &self,
+        info_hash: &str,
+        media_id: Option<i64>,
+        episode: Option<f64>,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO torrents (info_hash, media_id, episode, added_at) VALUES (?, ?, ?, ?)
              ON CONFLICT(info_hash) DO UPDATE SET media_id = excluded.media_id, episode = excluded.episode",
@@ -723,13 +849,18 @@ impl Store {
     }
 
     pub async fn torrent_tags(&self) -> anyhow::Result<Vec<(String, Option<i64>, Option<f64>)>> {
-        Ok(sqlx::query_as("SELECT info_hash, media_id, episode FROM torrents")
-            .fetch_all(&self.pool)
-            .await?)
+        Ok(
+            sqlx::query_as("SELECT info_hash, media_id, episode FROM torrents")
+                .fetch_all(&self.pool)
+                .await?,
+        )
     }
 
     pub async fn untag_torrent(&self, info_hash: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM torrents WHERE info_hash = ?").bind(info_hash).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM torrents WHERE info_hash = ?")
+            .bind(info_hash)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 }

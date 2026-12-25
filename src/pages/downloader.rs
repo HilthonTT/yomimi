@@ -3,14 +3,17 @@ use std::collections::HashSet;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use yomimi_core::{
-    BatchRequest, Bookmark, Chapter, DownloadSettings, Grouping, MAX_PAGE_CONCURRENCY, MAX_RETRIES, MediaKind, OutputFormat,
-    ReadingDirection, SourceEntry, TemplateVars, dedupe_chapters, output_name, parse_ranges, parse_volume_groups, plan_jobs,
+    BatchRequest, Bookmark, Chapter, DownloadSettings, Grouping, MAX_PAGE_CONCURRENCY, MAX_RETRIES,
+    MediaKind, OutputFormat, ReadingDirection, SourceEntry, TemplateVars, dedupe_chapters,
+    output_name, parse_ranges, parse_volume_groups, plan_jobs,
 };
 
 use crate::app::{AppSettings, MediaBase};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Toggle};
+use crate::components::ui::{
+    BTN, BTN_GHOST, BTN_PRIMARY, ErrorBox, INPUT, Loading, PageHeader, SELECT, Spinner, Toggle,
+};
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{cover_src, fmt_num};
@@ -30,9 +33,11 @@ struct Picked {
 pub fn Downloader() -> impl IntoView {
     let media_base = expect_context::<MediaBase>();
     let sources = LocalResource::new(|| async {
-        ipc::list_extensions()
-            .await
-            .map(|v| v.into_iter().filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none()).collect::<Vec<_>>())
+        ipc::list_extensions().await.map(|v| {
+            v.into_iter()
+                .filter(|e| e.kind == MediaKind::Manga && e.enabled && e.error.is_none())
+                .collect::<Vec<_>>()
+        })
     });
     let url = RwSignal::new(String::new());
     let resolving = RwSignal::new(false);
@@ -59,7 +64,11 @@ pub fn Downloader() -> impl IntoView {
             match ipc::check_bookmarks().await {
                 Ok(list) => {
                     let n = list.iter().filter(|b| b.has_new()).count();
-                    toast.info(if n == 0 { t("downloader.no_new_chapters").to_string() } else { tf("downloader.new_chapters_in", &[&n.to_string()]) });
+                    toast.info(if n == 0 {
+                        t("downloader.no_new_chapters").to_string()
+                    } else {
+                        tf("downloader.new_chapters_in", &[&n.to_string()])
+                    });
                     saved.set(list);
                 }
                 Err(e) => toast.error(e),
@@ -73,7 +82,11 @@ pub fn Downloader() -> impl IntoView {
             return;
         }
         if let Some(Ok(list)) = sources.get() {
-            let pick = list.iter().find(|e| e.builtin).or(list.first()).map(|e| e.id.clone());
+            let pick = list
+                .iter()
+                .find(|e| e.builtin)
+                .or(list.first())
+                .map(|e| e.id.clone());
             source.set(pick);
         }
     });
@@ -108,7 +121,9 @@ pub fn Downloader() -> impl IntoView {
     };
 
     let search = move || {
-        let (Some(src), q) = (source.get_untracked(), query.get_untracked()) else { return };
+        let (Some(src), q) = (source.get_untracked(), query.get_untracked()) else {
+            return;
+        };
         if q.trim().is_empty() {
             return;
         }
@@ -118,7 +133,7 @@ pub fn Downloader() -> impl IntoView {
         results.set(None);
         leptos::task::spawn_local(async move {
             let found = ipc::source_search(&src, q.trim()).await;
-            if search_seq.get_value() == request {
+            if search_seq.try_get_value() == Some(request) {
                 results.set(Some((src, found)));
                 searching.set(false);
             }
@@ -276,7 +291,9 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let source_id = StoredValue::new(picked.source_id.clone());
     let entry_id = StoredValue::new(picked.entry.id.clone());
     let preselect = StoredValue::new(picked.preselect.clone());
-    let preview = LocalResource::new(move || async move { ipc::download_preview(&source_id.get_value(), &entry_id.get_value()).await });
+    let preview = LocalResource::new(move || async move {
+        ipc::download_preview(&source_id.get_value(), &entry_id.get_value()).await
+    });
 
     let language = RwSignal::new(String::new());
     let group = RwSignal::new(ALL_GROUPS.to_string());
@@ -284,12 +301,23 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let range_error = RwSignal::new(None::<String>);
     let checked = RwSignal::new(HashSet::<String>::new());
     let series = RwSignal::new(picked.entry.title.clone());
-    let opts = RwSignal::new(settings.get_untracked().map(|s| s.downloads).unwrap_or_default());
+    let opts = RwSignal::new(
+        settings
+            .get_untracked()
+            .map(|s| s.downloads)
+            .unwrap_or_default(),
+    );
     let advanced = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let queued = RwSignal::new(None::<usize>);
 
-    let all = Memo::new(move |_| preview.get().and_then(|r| r.ok()).map(|p| p.chapters).unwrap_or_default());
+    let all = Memo::new(move |_| {
+        preview
+            .get()
+            .and_then(|r| r.ok())
+            .map(|p| p.chapters)
+            .unwrap_or_default()
+    });
     let novel = Memo::new(move |_| preview.get().and_then(|r| r.ok()).is_some_and(|p| p.novel));
     Effect::new(move |_| {
         if novel.get() {
@@ -301,7 +329,14 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
             });
         }
     });
-    let newest = Memo::new(move |_| all.with(|a| a.iter().map(|c| c.number).filter(|n| n.is_finite()).reduce(f64::max)));
+    let newest = Memo::new(move |_| {
+        all.with(|a| {
+            a.iter()
+                .map(|c| c.number)
+                .filter(|n| n.is_finite())
+                .reduce(f64::max)
+        })
+    });
     let is_saved = Memo::new(move |_| {
         let (s, e) = (source_id.get_value(), entry_id.get_value());
         saved.with(|l| l.iter().any(|b| b.source_id == s && b.entry.id == e))
@@ -322,7 +357,11 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
         let latest = newest.get_untracked();
         let remove = is_saved.get_untracked();
         leptos::task::spawn_local(async move {
-            let res = if remove { ipc::remove_bookmark(&s, &e.id).await } else { ipc::add_bookmark(&s, &e, latest).await };
+            let res = if remove {
+                ipc::remove_bookmark(&s, &e.id).await
+            } else {
+                ipc::add_bookmark(&s, &e, latest).await
+            };
             match res {
                 Ok(()) => match ipc::bookmarks().await {
                     Ok(list) => saved.set(list),
@@ -332,12 +371,20 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
             }
         });
     };
-    let languages = Memo::new(move |_| all.with(|a| unique(a.iter().filter_map(|c| c.language.as_deref()))));
+    let languages =
+        Memo::new(move |_| all.with(|a| unique(a.iter().filter_map(|c| c.language.as_deref()))));
     let in_language = Memo::new(move |_| {
         let l = language.get();
-        all.with(|a| a.iter().filter(|c| l.is_empty() || c.language.as_deref() == Some(l.as_str())).cloned().collect::<Vec<_>>())
+        all.with(|a| {
+            a.iter()
+                .filter(|c| l.is_empty() || c.language.as_deref() == Some(l.as_str()))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
     });
-    let groups = Memo::new(move |_| in_language.with(|a| unique(a.iter().filter_map(|c| c.group.as_deref()))));
+    let groups = Memo::new(move |_| {
+        in_language.with(|a| unique(a.iter().filter_map(|c| c.group.as_deref())))
+    });
     let visible = Memo::new(move |_| {
         let g = group.get();
         in_language.with(|list| match g.as_str() {
@@ -348,11 +395,18 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     });
     let selected = Memo::new(move |_| {
         let ids = checked.get();
-        visible.with(|v| v.iter().filter(|c| ids.contains(&c.id)).cloned().collect::<Vec<Chapter>>())
+        visible.with(|v| {
+            v.iter()
+                .filter(|c| ids.contains(&c.id))
+                .cloned()
+                .collect::<Vec<Chapter>>()
+        })
     });
 
     Effect::new(move |_| {
-        let Some(id) = preselect.get_value() else { return };
+        let Some(id) = preselect.get_value() else {
+            return;
+        };
         let found = all.with(|a| a.iter().find(|c| c.id == id).cloned());
         if let Some(c) = found {
             preselect.set_value(None);
@@ -371,7 +425,12 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
         match parse_ranges(&r) {
             Ok(m) => {
                 range_error.set(None);
-                let ids: HashSet<String> = visible.with(|v| v.iter().filter(|c| m.contains(c.number)).map(|c| c.id.clone()).collect());
+                let ids: HashSet<String> = visible.with(|v| {
+                    v.iter()
+                        .filter(|c| m.contains(c.number))
+                        .map(|c| c.id.clone())
+                        .collect()
+                });
                 checked.set(ids);
             }
             Err(e) => range_error.set(Some(e.0)),
@@ -381,7 +440,11 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
     let plan = Memo::new(move |_| {
         let o = opts.get();
         let chosen = selected.get();
-        let sample = if chosen.is_empty() { visible.with(|v| v.first().cloned().into_iter().collect()) } else { chosen };
+        let sample = if chosen.is_empty() {
+            visible.with(|v| v.first().cloned().into_iter().collect())
+        } else {
+            chosen
+        };
         plan_jobs(&sample, o.grouping, &o.volume_ranges).map_err(|e| e.0)
     });
     let file_preview = move || {
@@ -392,9 +455,21 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
             Ok(jobs) if jobs.is_empty() => Ok(String::new()),
             Ok(jobs) => {
                 let j = &jobs[0];
-                let name = output_name(&o, j.kind, &TemplateVars::for_job(&s, j.kind, j.volume.as_deref(), &j.items));
-                let folder = if o.series_folder { format!("{}/", yomimi_core::safe_name(&s)) } else { String::new() };
-                let more = if jobs.len() > 1 { tf("downloader.plus_more", &[&(jobs.len() - 1).to_string()]) } else { String::new() };
+                let name = output_name(
+                    &o,
+                    j.kind,
+                    &TemplateVars::for_job(&s, j.kind, j.volume.as_deref(), &j.items),
+                );
+                let folder = if o.series_folder {
+                    format!("{}/", yomimi_core::safe_name(&s))
+                } else {
+                    String::new()
+                };
+                let more = if jobs.len() > 1 {
+                    tf("downloader.plus_more", &[&(jobs.len() - 1).to_string()])
+                } else {
+                    String::new()
+                };
                 Ok(format!("{folder}{name}{more}"))
             }
         }
@@ -428,7 +503,11 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
             match ipc::queue_batch(&request).await {
                 Ok(n) => {
                     queued.set(Some(n));
-                    toast.info(if n == 0 { t("downloader.already_queued").to_string() } else { tf("downloader.queued_toast", &[&n.to_string()]) });
+                    toast.info(if n == 0 {
+                        t("downloader.already_queued").to_string()
+                    } else {
+                        tf("downloader.queued_toast", &[&n.to_string()])
+                    });
                 }
                 Err(e) => toast.error(e),
             }
@@ -660,7 +739,11 @@ fn Batch(picked: Picked, saved: RwSignal<Vec<Bookmark>>) -> impl IntoView {
 }
 
 #[component]
-fn OptionRow(#[prop(into)] label: String, #[prop(optional, into)] hint: Option<String>, children: Children) -> impl IntoView {
+fn OptionRow(
+    #[prop(into)] label: String,
+    #[prop(optional, into)] hint: Option<String>,
+    children: Children,
+) -> impl IntoView {
     view! {
         <div class="flex items-center justify-between gap-6">
             <div class="min-w-0">

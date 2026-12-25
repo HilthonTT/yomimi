@@ -16,7 +16,10 @@ pub struct TrackKey {
 
 impl TrackKey {
     pub(super) fn of(tracks: &[SubtitleTrack], id: u64) -> Option<Self> {
-        tracks.iter().find(|t| t.id == id).map(|t| Self { language: t.language.clone(), title: t.title.clone() })
+        tracks.iter().find(|t| t.id == id).map(|t| Self {
+            language: t.language.clone(),
+            title: t.title.clone(),
+        })
     }
 
     pub(super) fn find(&self, tracks: &[SubtitleTrack]) -> Option<u64> {
@@ -41,7 +44,10 @@ impl TrackPair {
     }
 }
 
-fn find_pair((main, second): &(Option<TrackKey>, TrackKey), tracks: &[SubtitleTrack]) -> Option<(Option<u64>, u64)> {
+fn find_pair(
+    (main, second): &(Option<TrackKey>, TrackKey),
+    tracks: &[SubtitleTrack],
+) -> Option<(Option<u64>, u64)> {
     let second = second.find(tracks)?;
     let main = match main {
         Some(key) => Some(key.find(tracks)?),
@@ -53,7 +59,10 @@ fn find_pair((main, second): &(Option<TrackKey>, TrackKey), tracks: &[SubtitleTr
 /// The texts to show at a time, without the copies some tracks layer for effects.
 fn shown_at(lines: &[AssLine], signs: bool, at: f64) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for l in lines.iter().filter(|l| l.start <= at && at < l.end && !(signs && l.placed)) {
+    for l in lines
+        .iter()
+        .filter(|l| l.start <= at && at < l.end && !(signs && l.placed))
+    {
         if !out.contains(&l.text) {
             out.push(l.text.clone());
         }
@@ -77,13 +86,20 @@ pub(super) fn SecondSubs(
     let shown = RwSignal::new(Vec::<String>::new());
 
     let poll = move || {
-        let Some(id) = track.get_untracked() else { return };
+        let Some(id) = track.get_untracked() else {
+            return;
+        };
         let from = cursor.get_value();
         let url = format!("{subs_url}?track={id}&cursor={from}");
         leptos::task::spawn_local(async move {
-            let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&url).await else { return };
+            let Ok(snap) = ipc::fetch_json::<SubtitleSnapshot>(&url).await else {
+                return;
+            };
             // Another track was chosen, or another answer came first.
-            if track.try_get_untracked() != Some(Some(id)) || cursor.try_get_value() != Some(from) || snap.events.is_empty() {
+            if track.try_get_untracked() != Some(Some(id))
+                || cursor.try_get_value() != Some(from)
+                || snap.events.is_empty()
+            {
                 return;
             }
             cursor.set_value(snap.cursor);
@@ -105,7 +121,9 @@ pub(super) fn SecondSubs(
             if track.get_untracked().is_none() {
                 return;
             }
-            let Some(v) = video.get_untracked() else { return };
+            let Some(v) = video.get_untracked() else {
+                return;
+            };
             let at = offset.get_untracked() + v.current_time() - delay.get_untracked();
             let now = lines.with_value(|l| shown_at(l, signs.get_value(), at));
             if shown.with_untracked(|s| *s != now) {
@@ -144,12 +162,21 @@ mod tests {
     }
 
     fn line(start: f64, text: &str, placed: bool) -> AssLine {
-        AssLine { start, end: start + 2.0, text: text.into(), placed }
+        AssLine {
+            start,
+            end: start + 2.0,
+            text: text.into(),
+            placed,
+        }
     }
 
     #[test]
     fn shows_lines_once_and_only_while_they_last() {
-        let lines = [line(1.0, "a", false), line(1.0, "a", false), line(2.0, "b", false)];
+        let lines = [
+            line(1.0, "a", false),
+            line(1.0, "a", false),
+            line(2.0, "b", false),
+        ];
         assert_eq!(at(&lines, 0.9), Vec::<String>::new());
         assert_eq!(at(&lines, 1.0), ["a"]);
         assert_eq!(at(&lines, 2.5), ["a", "b"]);
@@ -158,8 +185,21 @@ mod tests {
 
     #[test]
     fn leaves_out_signs_unless_every_line_is_placed() {
-        assert_eq!(at(&[line(1.0, "talk", false), line(1.0, "SHOP", true)], 1.5), ["talk"]);
-        assert_eq!(at(&[line(1.0, "caption", true), line(1.5, "caption 2", true), line(9.0, "x", true)], 1.5), ["caption", "caption 2"]);
+        assert_eq!(
+            at(&[line(1.0, "talk", false), line(1.0, "SHOP", true)], 1.5),
+            ["talk"]
+        );
+        assert_eq!(
+            at(
+                &[
+                    line(1.0, "caption", true),
+                    line(1.5, "caption 2", true),
+                    line(9.0, "x", true)
+                ],
+                1.5
+            ),
+            ["caption", "caption 2"]
+        );
     }
 
     #[test]
@@ -172,12 +212,28 @@ mod tests {
             default: false,
             forced,
         };
-        let one = [track(1, "eng", "Signs", true), track(2, "eng", "Full", false), track(3, "jpn", "JP", false)];
+        let one = [
+            track(1, "eng", "Signs", true),
+            track(2, "eng", "Full", false),
+            track(3, "jpn", "JP", false),
+        ];
         let key = |id| TrackKey::of(&one, id).unwrap();
         assert_eq!(find_pair(&(Some(key(3)), key(2)), &one), Some((Some(3), 2)));
-        let two = [track(5, "eng", "Signs", true), track(6, "eng", "Dialogue", false), track(7, "jpn", "JP", false)];
-        assert_eq!(find_pair(&(Some(key(3)), key(2)), &two), Some((Some(7), 6)), "the title changed");
+        let two = [
+            track(5, "eng", "Signs", true),
+            track(6, "eng", "Dialogue", false),
+            track(7, "jpn", "JP", false),
+        ];
+        assert_eq!(
+            find_pair(&(Some(key(3)), key(2)), &two),
+            Some((Some(7), 6)),
+            "the title changed"
+        );
         assert_eq!(find_pair(&(None, key(3)), &two), Some((None, 7)));
-        assert_eq!(find_pair(&(Some(key(3)), key(2)), &two[..2]), None, "the main track is missing");
+        assert_eq!(
+            find_pair(&(Some(key(3)), key(2)), &two[..2]),
+            None,
+            "the main track is missing"
+        );
     }
 }

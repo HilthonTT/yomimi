@@ -52,7 +52,10 @@ pub struct BrowseStates {
 
 impl BrowseStates {
     pub fn new() -> Self {
-        Self { anime: BrowseState::new(), manga: BrowseState::new() }
+        Self {
+            anime: BrowseState::new(),
+            manga: BrowseState::new(),
+        }
     }
 }
 
@@ -63,7 +66,14 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         MediaKind::Anime => (states.anime, "/anime"),
         MediaKind::Manga => (states.manga, "/manga"),
     };
-    let BrowseState { mode, query, debounced, items, page, more } = state;
+    let BrowseState {
+        mode,
+        query,
+        debounced,
+        items,
+        page,
+        more,
+    } = state;
     let mut restored = false;
     if expect_context::<Nav>().returning(path) {
         let typed = query.get_untracked();
@@ -88,7 +98,11 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         loading.set(true);
         error.set(None);
         leptos::task::spawn_local(async move {
-            let r = if q.trim().is_empty() { ipc::browse(kind, m, p).await } else { ipc::search_media(kind, &q, p).await };
+            let r = if q.trim().is_empty() {
+                ipc::browse(kind, m, p).await
+            } else {
+                ipc::search_media(kind, &q, p).await
+            };
             if seq.try_get_value() != Some(n) {
                 return;
             }
@@ -118,8 +132,15 @@ pub fn Browse(kind: MediaKind) -> impl IntoView {
         }
     });
 
-    let title = if kind == MediaKind::Anime { t("nav.anime") } else { t("nav.manga") };
-    let mut tabs = vec![(BrowseKind::Trending, t("browse.trending").to_string()), (BrowseKind::Popular, t("browse.popular").to_string())];
+    let title = if kind == MediaKind::Anime {
+        t("nav.anime")
+    } else {
+        t("nav.manga")
+    };
+    let mut tabs = vec![
+        (BrowseKind::Trending, t("browse.trending").to_string()),
+        (BrowseKind::Popular, t("browse.popular").to_string()),
+    ];
     if kind == MediaKind::Anime {
         tabs.push((BrowseKind::Season, t("browse.season").to_string()));
     }

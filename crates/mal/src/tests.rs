@@ -31,26 +31,50 @@ fn builds_authorize_urls() {
 
 #[test]
 fn reads_codes_from_redirects() {
-    assert_eq!(code_from_redirect("yomimi://mal?code=abc&state=xyz"), Some(("abc".into(), Some("xyz".into()))));
-    assert_eq!(code_from_redirect("  def502  "), Some(("def502".into(), None)));
+    assert_eq!(
+        code_from_redirect("yomimi://mal?code=abc&state=xyz"),
+        Some(("abc".into(), Some("xyz".into())))
+    );
+    assert_eq!(
+        code_from_redirect("  def502  "),
+        Some(("def502".into(), None))
+    );
     assert_eq!(code_from_redirect("yomimi://mal?error=access_denied"), None);
     assert_eq!(code_from_redirect(""), None);
 }
 
 #[test]
 fn maps_statuses_both_ways() {
-    assert_eq!(mal_status(MediaKind::Anime, ListStatus::Current), ("watching", false));
-    assert_eq!(mal_status(MediaKind::Manga, ListStatus::Current), ("reading", false));
-    assert_eq!(mal_status(MediaKind::Manga, ListStatus::Planning), ("plan_to_read", false));
-    assert_eq!(mal_status(MediaKind::Anime, ListStatus::Repeating), ("watching", true));
-    assert_eq!(mal_status(MediaKind::Anime, ListStatus::Paused), ("on_hold", false));
+    assert_eq!(
+        mal_status(MediaKind::Anime, ListStatus::Current),
+        ("watching", false)
+    );
+    assert_eq!(
+        mal_status(MediaKind::Manga, ListStatus::Current),
+        ("reading", false)
+    );
+    assert_eq!(
+        mal_status(MediaKind::Manga, ListStatus::Planning),
+        ("plan_to_read", false)
+    );
+    assert_eq!(
+        mal_status(MediaKind::Anime, ListStatus::Repeating),
+        ("watching", true)
+    );
+    assert_eq!(
+        mal_status(MediaKind::Anime, ListStatus::Paused),
+        ("on_hold", false)
+    );
     for kind in [MediaKind::Anime, MediaKind::Manga] {
         for s in ListStatus::ALL {
             let (m, r) = mal_status(kind, s);
             assert_eq!(from_mal_status(m, r), Some(s));
         }
     }
-    assert_eq!(from_mal_status("completed", true), Some(ListStatus::Repeating));
+    assert_eq!(
+        from_mal_status("completed", true),
+        Some(ListStatus::Repeating)
+    );
     assert_eq!(from_mal_status("nope", false), None);
 }
 
@@ -74,7 +98,11 @@ fn parses_times() {
 
 #[test]
 fn notices_expiring_tokens() {
-    let t = Tokens { access: "a".into(), refresh: "r".into(), expires_at: 1000 };
+    let t = Tokens {
+        access: "a".into(),
+        refresh: "r".into(),
+        expires_at: 1000,
+    };
     assert!(!t.expiring(100));
     assert!(t.expiring(800));
 }
@@ -166,7 +194,11 @@ async fn logs_in_and_refreshes() {
     assert!(t.expires_at > now() + 3000);
     let t2 = mal.refresh("CID", "RT").await.unwrap();
     assert_eq!(t2.access, "AT2");
-    let err = mal.exchange("CID", "WRONG", "VER").await.unwrap_err().to_string();
+    let err = mal
+        .exchange("CID", "WRONG", "VER")
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("bad code"), "{err}");
     let me = mal.me("AT").await.unwrap();
     assert_eq!(me.name, "kaito");
@@ -178,8 +210,19 @@ async fn logs_in_and_refreshes() {
 async fn updates_list_entries() {
     let base = serve(fake()).await;
     let mal = Mal::with_endpoints(reqwest::Client::new(), &base, &base);
-    mal.update("AT", MediaKind::Anime, 21, ListStatus::Repeating, 12.7, Some(8.6)).await.unwrap();
-    mal.update("AT", MediaKind::Manga, 2, ListStatus::Planning, 0.0, None).await.unwrap();
+    mal.update(
+        "AT",
+        MediaKind::Anime,
+        21,
+        ListStatus::Repeating,
+        12.7,
+        Some(8.6),
+    )
+    .await
+    .unwrap();
+    mal.update("AT", MediaKind::Manga, 2, ListStatus::Planning, 0.0, None)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -190,10 +233,31 @@ async fn reads_lists_across_pages() {
     assert_eq!(
         anime,
         vec![
-            MalEntry { mal_id: 21, status: ListStatus::Current, progress: 5.0, score: Some(8.0), updated_at: 1_510_429_882 },
-            MalEntry { mal_id: 30, status: ListStatus::Repeating, progress: 24.0, score: None, updated_at: 0 },
+            MalEntry {
+                mal_id: 21,
+                status: ListStatus::Current,
+                progress: 5.0,
+                score: Some(8.0),
+                updated_at: 1_510_429_882
+            },
+            MalEntry {
+                mal_id: 30,
+                status: ListStatus::Repeating,
+                progress: 24.0,
+                score: None,
+                updated_at: 0
+            },
         ]
     );
     let manga = mal.list("AT", MediaKind::Manga).await.unwrap();
-    assert_eq!(manga, vec![MalEntry { mal_id: 2, status: ListStatus::Paused, progress: 40.0, score: Some(6.0), updated_at: 0 }]);
+    assert_eq!(
+        manga,
+        vec![MalEntry {
+            mal_id: 2,
+            status: ListStatus::Paused,
+            progress: 40.0,
+            score: Some(6.0),
+            updated_at: 0
+        }]
+    );
 }

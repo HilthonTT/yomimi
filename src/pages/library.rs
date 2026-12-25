@@ -29,7 +29,10 @@ impl Sort {
     ];
 
     fn parse(id: &str) -> Self {
-        Self::ALL.iter().find(|(_, i, _)| *i == id).map_or(Self::Updated, |(s, ..)| *s)
+        Self::ALL
+            .iter()
+            .find(|(_, i, _)| *i == id)
+            .map_or(Self::Updated, |(s, ..)| *s)
     }
 }
 
@@ -41,7 +44,12 @@ fn arrange(mut entries: Vec<LibraryEntry>, query: &str, sort: Sort) -> Vec<Libra
     if !words.is_empty() {
         entries.retain(|e| {
             let t = &e.media.title;
-            let names = [&t.english, &t.romaji, &t.native].into_iter().flatten().map(|n| n.to_lowercase()).collect::<Vec<_>>().join("\n");
+            let names = [&t.english, &t.romaji, &t.native]
+                .into_iter()
+                .flatten()
+                .map(|n| n.to_lowercase())
+                .collect::<Vec<_>>()
+                .join("\n");
             words.iter().all(|w| names.contains(w))
         });
     }
@@ -49,7 +57,9 @@ fn arrange(mut entries: Vec<LibraryEntry>, query: &str, sort: Sort) -> Vec<Libra
         Sort::Updated => {}
         Sort::Title => entries.sort_by_cached_key(|e| e.media.title.display().to_lowercase()),
         // Titles without a score go last.
-        Sort::Score => entries.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0))),
+        Sort::Score => {
+            entries.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0)))
+        }
         Sort::Year => entries.sort_by_key(|e| Reverse(e.media.year)),
     }
     entries
@@ -96,14 +106,22 @@ pub fn Library() -> impl IntoView {
     if !expect_context::<Nav>().returning("/library") {
         filters.reset();
     }
-    let LibraryFilters { kind, status, custom, query, search, sort } = filters;
+    let LibraryFilters {
+        kind,
+        status,
+        custom,
+        query,
+        search,
+        sort,
+    } = filters;
     let data = LocalResource::new(move || {
         version.track();
         ipc::get_library(kind.get())
     });
     // These come from AniList, so they're only asked for once per visit and account.
     let auth = expect_context::<Auth>().0;
-    let account = Memo::new(move |_| auth.with(|a| a.as_ref().and_then(|a| a.viewer.as_ref()).map(|v| v.id)));
+    let account =
+        Memo::new(move |_| auth.with(|a| a.as_ref().and_then(|a| a.viewer.as_ref()).map(|v| v.id)));
     let lists = LocalResource::new(move || {
         account.track();
         ipc::custom_lists(None)
@@ -235,12 +253,22 @@ mod tests {
     use super::*;
     use yomimi_core::{MediaSummary, Title};
 
-    fn entry(id: i64, english: Option<&str>, romaji: &str, score: Option<f64>, year: Option<i64>) -> LibraryEntry {
+    fn entry(
+        id: i64,
+        english: Option<&str>,
+        romaji: &str,
+        score: Option<f64>,
+        year: Option<i64>,
+    ) -> LibraryEntry {
         LibraryEntry {
             media: MediaSummary {
                 id,
                 kind: MediaKind::Anime,
-                title: Title { romaji: Some(romaji.into()), english: english.map(Into::into), native: None },
+                title: Title {
+                    romaji: Some(romaji.into()),
+                    english: english.map(Into::into),
+                    native: None,
+                },
                 cover: None,
                 banner: None,
                 color: None,
@@ -263,12 +291,33 @@ mod tests {
 
     fn ids(query: &str, sort: Sort) -> Vec<i64> {
         let all = vec![
-            entry(1, Some("Frieren: Beyond Journey's End"), "Sousou no Frieren", None, Some(2023)),
+            entry(
+                1,
+                Some("Frieren: Beyond Journey's End"),
+                "Sousou no Frieren",
+                None,
+                Some(2023),
+            ),
             entry(2, None, "bocchi the rock!", Some(8.0), Some(2022)),
-            entry(3, Some("Attack on Titan"), "Shingeki no Kyojin", Some(9.5), None),
-            entry(4, Some("Cowboy Bebop"), "Cowboy Bebop", Some(8.0), Some(1998)),
+            entry(
+                3,
+                Some("Attack on Titan"),
+                "Shingeki no Kyojin",
+                Some(9.5),
+                None,
+            ),
+            entry(
+                4,
+                Some("Cowboy Bebop"),
+                "Cowboy Bebop",
+                Some(8.0),
+                Some(1998),
+            ),
         ];
-        arrange(all, query, sort).iter().map(|e| e.media.id).collect()
+        arrange(all, query, sort)
+            .iter()
+            .map(|e| e.media.id)
+            .collect()
     }
 
     #[test]

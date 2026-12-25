@@ -50,7 +50,11 @@ pub fn t(key: &'static str) -> &'static str {
 }
 
 pub fn tf(key: &'static str, args: &[&str]) -> String {
-    args.iter().enumerate().fold(t(key).to_string(), |s, (i, a)| s.replace(&format!("{{{i}}}"), a))
+    args.iter()
+        .enumerate()
+        .fold(t(key).to_string(), |s, (i, a)| {
+            s.replace(&format!("{{{i}}}"), a)
+        })
 }
 
 type Table = HashMap<&'static str, &'static str>;
@@ -71,7 +75,11 @@ fn table(lang: &str) -> &'static Table {
 }
 
 pub fn lookup(lang: &str, key: &'static str) -> &'static str {
-    table(lang).get(key).or_else(|| table("en").get(key)).copied().unwrap_or(key)
+    table(lang)
+        .get(key)
+        .or_else(|| table("en").get(key))
+        .copied()
+        .unwrap_or(key)
 }
 
 pub fn status_label(s: yomimi_core::ListStatus, kind: yomimi_core::MediaKind) -> &'static str {

@@ -41,7 +41,10 @@ pub struct MalEntry {
 }
 
 pub fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 pub fn authorize_url(client_id: &str, verifier: &str, state: &str) -> String {
@@ -60,12 +63,24 @@ pub fn code_from_redirect(input: &str) -> Option<(String, Option<String>)> {
     let input = input.trim();
     let query = match input.split_once('?') {
         Some((_, q)) => q,
-        None if !input.contains('=') && !input.contains('/') && !input.is_empty() => return Some((input.to_string(), None)),
+        None if !input.contains('=') && !input.contains('/') && !input.is_empty() => {
+            return Some((input.to_string(), None));
+        }
         None => input,
     };
-    let pairs: Vec<(String, String)> = url::form_urlencoded::parse(query.split('#').next().unwrap_or(query).as_bytes()).into_owned().collect();
-    let code = pairs.iter().find(|(k, _)| k == "code").map(|(_, v)| v.clone()).filter(|v| !v.is_empty())?;
-    let state = pairs.iter().find(|(k, _)| k == "state").map(|(_, v)| v.clone());
+    let pairs: Vec<(String, String)> =
+        url::form_urlencoded::parse(query.split('#').next().unwrap_or(query).as_bytes())
+            .into_owned()
+            .collect();
+    let code = pairs
+        .iter()
+        .find(|(k, _)| k == "code")
+        .map(|(_, v)| v.clone())
+        .filter(|v| !v.is_empty())?;
+    let state = pairs
+        .iter()
+        .find(|(k, _)| k == "state")
+        .map(|(_, v)| v.clone());
     Some((code, state))
 }
 
@@ -74,7 +89,14 @@ pub fn mal_status(kind: MediaKind, status: ListStatus) -> (&'static str, bool) {
     match status {
         ListStatus::Current => (if anime { "watching" } else { "reading" }, false),
         ListStatus::Repeating => (if anime { "watching" } else { "reading" }, true),
-        ListStatus::Planning => (if anime { "plan_to_watch" } else { "plan_to_read" }, false),
+        ListStatus::Planning => (
+            if anime {
+                "plan_to_watch"
+            } else {
+                "plan_to_read"
+            },
+            false,
+        ),
         ListStatus::Completed => ("completed", false),
         ListStatus::Paused => ("on_hold", false),
         ListStatus::Dropped => ("dropped", false),
@@ -95,7 +117,9 @@ pub fn from_mal_status(status: &str, repeating: bool) -> Option<ListStatus> {
 }
 
 pub fn mal_score(score: Option<f64>) -> Option<i64> {
-    score.filter(|s| s.is_finite() && *s > 0.0).map(|s| s.round().clamp(1.0, 10.0) as i64)
+    score
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(|s| s.round().clamp(1.0, 10.0) as i64)
 }
 
 pub fn parse_time(s: &str) -> Option<i64> {
@@ -106,7 +130,9 @@ pub fn parse_time(s: &str) -> Option<i64> {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "Z"),
     };
-    let mut t = time.split(':').map(|p| p.split('.').next().unwrap_or(p).parse::<i64>().ok());
+    let mut t = time
+        .split(':')
+        .map(|p| p.split('.').next().unwrap_or(p).parse::<i64>().ok());
     let (hh, mm, ss) = (t.next()??, t.next()??, t.next().flatten().unwrap_or(0));
     let off = match offset {
         "Z" | "" => 0,
@@ -129,7 +155,11 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 fn kind_path(kind: MediaKind) -> &'static str {
-    if kind == MediaKind::Anime { "anime" } else { "manga" }
+    if kind == MediaKind::Anime {
+        "anime"
+    } else {
+        "manga"
+    }
 }
 
 #[derive(Clone)]
@@ -144,8 +174,16 @@ impl Mal {
         Self::with_endpoints(http, AUTH_BASE, API_BASE)
     }
 
-    pub fn with_endpoints(http: reqwest::Client, auth_base: impl Into<String>, api_base: impl Into<String>) -> Self {
-        Self { http, auth_base: auth_base.into(), api_base: api_base.into() }
+    pub fn with_endpoints(
+        http: reqwest::Client,
+        auth_base: impl Into<String>,
+        api_base: impl Into<String>,
+    ) -> Self {
+        Self {
+            http,
+            auth_base: auth_base.into(),
+            api_base: api_base.into(),
+        }
     }
 
     async fn token(&self, form: &[(&str, &str)]) -> anyhow::Result<Tokens> {
@@ -160,20 +198,42 @@ impl Mal {
         let status = res.status();
         let v: Value = res.json().await.unwrap_or(Value::Null);
         if !status.is_success() {
-            let renewing = form.iter().any(|(k, v)| *k == "grant_type" && *v == "refresh_token");
-            if renewing && matches!(status.as_u16(), 400 | 401) && v["error"].as_str() == Some("invalid_grant") {
-                bail!("Your MyAnimeList login has expired. Log in to MyAnimeList again in Settings → Account.");
+            let renewing = form
+                .iter()
+                .any(|(k, v)| *k == "grant_type" && *v == "refresh_token");
+            if renewing
+                && matches!(status.as_u16(), 400 | 401)
+                && v["error"].as_str() == Some("invalid_grant")
+            {
+                bail!(
+                    "Your MyAnimeList login has expired. Log in to MyAnimeList again in Settings → Account."
+                );
             }
-            let msg = v["message"].as_str().or(v["hint"].as_str()).or(v["error"].as_str()).unwrap_or("login failed");
+            let msg = v["message"]
+                .as_str()
+                .or(v["hint"].as_str())
+                .or(v["error"].as_str())
+                .unwrap_or("login failed");
             bail!("MyAnimeList login failed (HTTP {}): {msg}", status.as_u16());
         }
-        let access = v["access_token"].as_str().context("MyAnimeList sent no access token")?;
+        let access = v["access_token"]
+            .as_str()
+            .context("MyAnimeList sent no access token")?;
         let refresh = v["refresh_token"].as_str().unwrap_or_default();
         let expires_in = v["expires_in"].as_i64().unwrap_or(3600);
-        Ok(Tokens { access: access.into(), refresh: refresh.into(), expires_at: now() + expires_in })
+        Ok(Tokens {
+            access: access.into(),
+            refresh: refresh.into(),
+            expires_at: now() + expires_in,
+        })
     }
 
-    pub async fn exchange(&self, client_id: &str, code: &str, verifier: &str) -> anyhow::Result<Tokens> {
+    pub async fn exchange(
+        &self,
+        client_id: &str,
+        code: &str,
+        verifier: &str,
+    ) -> anyhow::Result<Tokens> {
         self.token(&[
             ("client_id", client_id),
             ("grant_type", "authorization_code"),
@@ -185,7 +245,12 @@ impl Mal {
     }
 
     pub async fn refresh(&self, client_id: &str, refresh: &str) -> anyhow::Result<Tokens> {
-        self.token(&[("client_id", client_id), ("grant_type", "refresh_token"), ("refresh_token", refresh)]).await
+        self.token(&[
+            ("client_id", client_id),
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh),
+        ])
+        .await
     }
 
     async fn check(res: reqwest::Response) -> anyhow::Result<Value> {
@@ -195,8 +260,14 @@ impl Mal {
             bail!("MyAnimeList rejected the login. Log in to MyAnimeList again in Settings.");
         }
         if !status.is_success() {
-            let msg = v["message"].as_str().or(v["error"].as_str()).unwrap_or("request failed");
-            bail!("MyAnimeList refused the request (HTTP {}): {msg}", status.as_u16());
+            let msg = v["message"]
+                .as_str()
+                .or(v["error"].as_str())
+                .unwrap_or("request failed");
+            bail!(
+                "MyAnimeList refused the request (HTTP {}): {msg}",
+                status.as_u16()
+            );
         }
         Ok(v)
     }
@@ -241,7 +312,11 @@ impl Mal {
         }
         let res = self
             .http
-            .patch(format!("{}/{}/{mal_id}/my_list_status", self.api_base, kind_path(kind)))
+            .patch(format!(
+                "{}/{}/{mal_id}/my_list_status",
+                self.api_base,
+                kind_path(kind)
+            ))
             .bearer_auth(access)
             .form(&form)
             .timeout(Duration::from_secs(20))
@@ -288,9 +363,16 @@ impl Mal {
 fn to_entry(kind: MediaKind, item: &Value) -> Option<MalEntry> {
     let mal_id = item["node"]["id"].as_i64()?;
     let ls = &item["list_status"];
-    let repeating = ls["is_rewatching"].as_bool().or(ls["is_rereading"].as_bool()).unwrap_or(false);
+    let repeating = ls["is_rewatching"]
+        .as_bool()
+        .or(ls["is_rereading"].as_bool())
+        .unwrap_or(false);
     let status = from_mal_status(ls["status"].as_str()?, repeating)?;
-    let progress = if kind == MediaKind::Anime { &ls["num_episodes_watched"] } else { &ls["num_chapters_read"] };
+    let progress = if kind == MediaKind::Anime {
+        &ls["num_episodes_watched"]
+    } else {
+        &ls["num_chapters_read"]
+    };
     Some(MalEntry {
         mal_id,
         status,

@@ -30,7 +30,12 @@ pub fn similarity(a: &str, b: &str) -> f64 {
     2.0 * hits as f64 / total as f64
 }
 
-pub fn best_match(query: &str, season: Option<u32>, candidates: &[MediaSummary], synonyms: &[Vec<String>]) -> Option<(i64, f64)> {
+pub fn best_match(
+    query: &str,
+    season: Option<u32>,
+    candidates: &[MediaSummary],
+    synonyms: &[Vec<String>],
+) -> Option<(i64, f64)> {
     let wanted = match season {
         Some(n) if n > 1 => format!("{query} season {n}"),
         _ => query.to_string(),
@@ -39,13 +44,23 @@ pub fn best_match(query: &str, season: Option<u32>, candidates: &[MediaSummary],
         .iter()
         .enumerate()
         .map(|(i, m)| {
-            let mut names: Vec<&str> = [&m.title.romaji, &m.title.english, &m.title.native].into_iter().flatten().map(String::as_str).collect();
+            let mut names: Vec<&str> = [&m.title.romaji, &m.title.english, &m.title.native]
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
             if let Some(syn) = synonyms.get(i) {
                 names.extend(syn.iter().map(String::as_str));
             }
             let score = names
                 .iter()
-                .map(|n| similarity(&wanted, n).max(if season.is_none_or(|s| s <= 1) { similarity(query, n) } else { 0.0 }))
+                .map(|n| {
+                    similarity(&wanted, n).max(if season.is_none_or(|s| s <= 1) {
+                        similarity(query, n)
+                    } else {
+                        0.0
+                    })
+                })
                 .fold(0.0, f64::max);
             let rank_bonus = if i == 0 { 0.05 } else { 0.0 };
             (m.id, score + rank_bonus)

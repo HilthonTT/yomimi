@@ -9,8 +9,8 @@ use anyhow::{Context, bail};
 use bytes::Bytes;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ByteBufOwned, Magnet, ManagedTorrent, Session, SessionOptions,
-    SessionPersistenceConfig, TorrentStatsState, torrent_from_bytes,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ByteBufOwned, Magnet, ManagedTorrent,
+    Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState, torrent_from_bytes,
 };
 use yomimi_core::{TorrentFile, TorrentStatus};
 
@@ -34,7 +34,11 @@ pub struct FileEntry {
 
 impl FileEntry {
     pub fn new(name: impl Into<String>, len: u64) -> Self {
-        Self { name: name.into(), len, padding: false }
+        Self {
+            name: name.into(),
+            len,
+            padding: false,
+        }
     }
 
     fn is_playable(&self) -> bool {
@@ -73,7 +77,10 @@ enum Source {
 impl Source {
     fn known_hash(&self) -> Option<TorrentIdOrHash> {
         match self {
-            Source::Link(url) => Magnet::parse(url).ok()?.as_id20().map(TorrentIdOrHash::Hash),
+            Source::Link(url) => Magnet::parse(url)
+                .ok()?
+                .as_id20()
+                .map(TorrentIdOrHash::Hash),
             Source::File(_, hash) => Some(*hash),
         }
     }
@@ -88,18 +95,28 @@ impl Source {
 
 enum Resolved {
     Managed(Handle),
-    Listed { files: Vec<FileEntry>, bytes: Bytes, peers: Vec<SocketAddr> },
+    Listed {
+        files: Vec<FileEntry>,
+        bytes: Bytes,
+        peers: Vec<SocketAddr>,
+    },
 }
 
 impl TorrentEngine {
-    pub async fn new(dir: PathBuf, state_dir: PathBuf, http: reqwest::Client) -> anyhow::Result<Self> {
+    pub async fn new(
+        dir: PathBuf,
+        state_dir: PathBuf,
+        http: reqwest::Client,
+    ) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)?;
         std::fs::create_dir_all(&state_dir)?;
         let session = Session::new_with_opts(
             dir.clone(),
             SessionOptions {
                 fastresume: true,
-                persistence: Some(SessionPersistenceConfig::Json { folder: Some(state_dir) }),
+                persistence: Some(SessionPersistenceConfig::Json {
+                    folder: Some(state_dir),
+                }),
                 listen_port_range: Some(42_070..42_090),
                 enable_upnp_port_forwarding: true,
                 ..Default::default()
@@ -107,7 +124,13 @@ impl TorrentEngine {
         )
         .await
         .context("starting torrent session")?;
-        Ok(Self { session, dir, http, resolved: Default::default(), watched: Default::default() })
+        Ok(Self {
+            session,
+            dir,
+            http,
+            resolved: Default::default(),
+            watched: Default::default(),
+        })
     }
 
     pub fn set_limits(&self, upload_kbps: Option<u32>, download_kbps: Option<u32>) {
@@ -121,7 +144,8 @@ impl TorrentEngine {
             Resolved::Managed(handle) => managed_files(&handle)?,
             Resolved::Listed { files, .. } => files,
         };
-        let mut playable: Vec<FileEntry> = files.into_iter().filter(FileEntry::is_playable).collect();
+        let mut playable: Vec<FileEntry> =
+            files.into_iter().filter(FileEntry::is_playable).collect();
         if playable.is_empty() {
             bail!("No video file found in this torrent.");
         }
@@ -132,7 +156,11 @@ impl TorrentEngine {
     pub async fn add(&self, url: &str, want: Want<'_>) -> anyhow::Result<Added> {
         let (files, bytes, peers) = match self.resolve(url).await? {
             Resolved::Managed(handle) => return self.reuse(handle, want).await,
-            Resolved::Listed { files, bytes, peers } => (files, bytes, peers),
+            Resolved::Listed {
+                files,
+                bytes,
+                peers,
+            } => (files, bytes, peers),
         };
         let file = pick_file(&files, want)?;
         self.ensure_space(&self.dir, files[file].len)?;
@@ -155,7 +183,11 @@ impl TorrentEngine {
         };
         self.forget(url);
         handle.wait_until_initialized().await?;
-        Ok(Added { file_name: files[file].name.clone(), handle, file })
+        Ok(Added {
+            file_name: files[file].name.clone(),
+            handle,
+            file,
+        })
     }
 
     async fn resolve(&self, url: &str) -> anyhow::Result<Resolved> {
@@ -177,21 +209,31 @@ impl TorrentEngine {
         )
         .await
         .context("Couldn't get this torrent's file list within 90 seconds. It probably has no seeders right now; try a release with more seeders")??;
-        let AddTorrentResponse::ListOnly(list) = listed else { bail!("Couldn't add this torrent. Try again.") };
+        let AddTorrentResponse::ListOnly(list) = listed else {
+            bail!("Couldn't add this torrent. Try again.")
+        };
         if let Some(handle) = self.session.get(TorrentIdOrHash::Hash(list.info_hash)) {
             return Ok(Resolved::Managed(handle));
         }
         let files = list
             .info
             .iter_file_details()?
-            .map(|f| FileEntry { name: f.filename.to_string().unwrap_or_default(), len: f.len, padding: f.attrs().padding })
+            .map(|f| FileEntry {
+                name: f.filename.to_string().unwrap_or_default(),
+                len: f.len,
+                padding: f.attrs().padding,
+            })
             .collect();
         let mut cache = self.resolved.lock().unwrap();
         if cache.len() >= RESOLVED_CACHE {
             cache.clear();
         }
         cache.insert(url.to_string(), list.torrent_bytes.clone());
-        Ok(Resolved::Listed { files, bytes: list.torrent_bytes, peers: list.seen_peers })
+        Ok(Resolved::Listed {
+            files,
+            bytes: list.torrent_bytes,
+            peers: list.seen_peers,
+        })
     }
 
     fn forget(&self, url: &str) {
@@ -203,7 +245,11 @@ impl TorrentEngine {
         let files = managed_files(&handle)?;
         let file = pick_file(&files, want)?;
         let handle = self.want(handle, file).await?;
-        Ok(Added { file_name: files[file].name.clone(), handle, file })
+        Ok(Added {
+            file_name: files[file].name.clone(),
+            handle,
+            file,
+        })
     }
 
     pub async fn select(&self, id: usize, file: usize) -> anyhow::Result<Handle> {
@@ -223,7 +269,9 @@ impl TorrentEngine {
         if let Some(only) = handle.only_files()
             && !only.contains(&file)
         {
-            let len = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?.context("file not found")?;
+            let len = handle
+                .with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?
+                .context("file not found")?;
             let done = handle.stats().file_progress.get(file).copied().unwrap_or(0);
             self.ensure_space(&self.folder(&handle)?, len.saturating_sub(done))?;
             let mut only: HashSet<usize> = only.into_iter().collect();
@@ -237,7 +285,9 @@ impl TorrentEngine {
     }
 
     fn ensure_space(&self, dir: &Path, needed: u64) -> anyhow::Result<()> {
-        let Ok(free) = fs4::available_space(dir) else { return Ok(()) };
+        let Ok(free) = fs4::available_space(dir) else {
+            return Ok(());
+        };
         if free < needed.saturating_add(SPACE_MARGIN) {
             bail!(
                 "Not enough disk space: this needs {} but only {} is free in {}.",
@@ -251,7 +301,9 @@ impl TorrentEngine {
 
     fn missing_files(&self, handle: &Handle) -> Vec<usize> {
         let progress = handle.stats().file_progress;
-        let (Ok(files), Ok(folder)) = (managed_files(handle), self.folder(handle)) else { return Vec::new() };
+        let (Ok(files), Ok(folder)) = (managed_files(handle), self.folder(handle)) else {
+            return Vec::new();
+        };
         let only = handle.only_files();
         files
             .iter()
@@ -276,13 +328,22 @@ impl TorrentEngine {
         let only = handle.only_files();
         // A folder that's gone for good, like on a drive that was unplugged, is replaced by the current one.
         let folder = self.folder(handle)?;
-        let output_folder = std::fs::create_dir_all(&folder).is_ok().then(|| folder.to_string_lossy().into_owned());
-        self.session.delete(TorrentIdOrHash::Id(handle.id()), false).await?;
+        let output_folder = std::fs::create_dir_all(&folder)
+            .is_ok()
+            .then(|| folder.to_string_lossy().into_owned());
+        self.session
+            .delete(TorrentIdOrHash::Id(handle.id()), false)
+            .await?;
         let res = self
             .session
             .add_torrent(
                 AddTorrent::TorrentFileBytes(bytes),
-                Some(AddTorrentOptions { only_files: only, overwrite: true, output_folder, ..Default::default() }),
+                Some(AddTorrentOptions {
+                    only_files: only,
+                    overwrite: true,
+                    output_folder,
+                    ..Default::default()
+                }),
             )
             .await?;
         let fresh = res.into_handle().context("torrent was not added back")?;
@@ -291,7 +352,13 @@ impl TorrentEngine {
     }
 
     async fn fetch_torrent(&self, url: &str) -> anyhow::Result<Source> {
-        let mut res = match self.http.get(url).timeout(Duration::from_secs(30)).send().await {
+        let mut res = match self
+            .http
+            .get(url)
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+        {
             Ok(res) => res,
             Err(e) => match e.url().filter(|u| u.scheme() == "magnet") {
                 Some(magnet) => return Ok(Source::Link(magnet.to_string())),
@@ -302,30 +369,41 @@ impl TorrentEngine {
         if !status.is_success() {
             bail!("downloading the .torrent file failed: {status}");
         }
-        if res.content_length().is_some_and(|n| n > MAX_TORRENT_BYTES as u64) {
+        if res
+            .content_length()
+            .is_some_and(|n| n > MAX_TORRENT_BYTES as u64)
+        {
             bail!("the link returned a file too large to be a .torrent");
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = res.chunk().await.context("couldn't download the .torrent file")? {
+        while let Some(chunk) = res
+            .chunk()
+            .await
+            .context("couldn't download the .torrent file")?
+        {
             if bytes.len() + chunk.len() > MAX_TORRENT_BYTES {
                 bail!("the link returned a file too large to be a .torrent");
             }
             bytes.extend_from_slice(&chunk);
         }
-        let hash = torrent_info_hash(&bytes)
-            .context("the link didn't return a .torrent file (the site may have shown a web page instead)")?;
+        let hash = torrent_info_hash(&bytes).context(
+            "the link didn't return a .torrent file (the site may have shown a web page instead)",
+        )?;
         Ok(Source::File(bytes.into(), hash))
     }
 
     pub fn get(&self, id: usize) -> anyhow::Result<Handle> {
-        self.session.get(TorrentIdOrHash::Id(id)).context("torrent not found")
+        self.session
+            .get(TorrentIdOrHash::Id(id))
+            .context("torrent not found")
     }
 
     pub fn stream(
         &self,
         id: usize,
         file: usize,
-    ) -> anyhow::Result<impl tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send + 'static> {
+    ) -> anyhow::Result<impl tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send + 'static>
+    {
         self.get(id)?.stream(file)
     }
 
@@ -334,13 +412,15 @@ impl TorrentEngine {
     }
 
     fn path_of(&self, handle: &Handle, file: usize) -> anyhow::Result<PathBuf> {
-        let rel = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.relative_filename.clone()))?;
+        let rel = handle
+            .with_metadata(|m| m.file_infos.get(file).map(|f| f.relative_filename.clone()))?;
         Ok(self.folder(handle)?.join(rel.context("file not found")?))
     }
 
     /// Where this torrent's files are. It stays the same when the download folder is changed.
     fn folder(&self, handle: &Handle) -> anyhow::Result<PathBuf> {
-        let details = librqbit::Api::new(self.session.clone(), None).api_torrent_details(TorrentIdOrHash::Id(handle.id()))?;
+        let details = librqbit::Api::new(self.session.clone(), None)
+            .api_torrent_details(TorrentIdOrHash::Id(handle.id()))?;
         Ok(details.output_folder.into())
     }
 
@@ -358,7 +438,8 @@ impl TorrentEngine {
     }
 
     fn handles(&self) -> Vec<Handle> {
-        self.session.with_torrents(|it| it.map(|(_, h)| h.clone()).collect())
+        self.session
+            .with_torrents(|it| it.map(|(_, h)| h.clone()).collect())
     }
 
     pub async fn pause(&self, id: usize) -> anyhow::Result<()> {
@@ -367,7 +448,9 @@ impl TorrentEngine {
 
     pub async fn resume(&self, id: usize) -> anyhow::Result<()> {
         let handle = self.get(id)?;
-        if !matches!(handle.stats().state, TorrentStatsState::Initializing) && self.repair(&handle).await?.is_some() {
+        if !matches!(handle.stats().state, TorrentStatsState::Initializing)
+            && self.repair(&handle).await?.is_some()
+        {
             return Ok(());
         }
         self.session.unpause(&handle).await
@@ -398,9 +481,14 @@ impl TorrentEngine {
 
     pub async fn remove(&self, id: usize, delete_files: bool) -> anyhow::Result<()> {
         if let Ok(handle) = self.get(id) {
-            self.watched.lock().unwrap().remove(&handle.info_hash().as_string());
+            self.watched
+                .lock()
+                .unwrap()
+                .remove(&handle.info_hash().as_string());
         }
-        self.session.delete(TorrentIdOrHash::Id(id), delete_files).await
+        self.session
+            .delete(TorrentIdOrHash::Id(id), delete_files)
+            .await
     }
 
     /// Pauses every running torrent except those `in_use` and adds what it paused to `held`, so
@@ -434,7 +522,9 @@ impl TorrentEngine {
         let handles = self.handles();
         let mut waiting = vec![];
         for hash in held.drain(..) {
-            let Some(h) = handles.iter().find(|h| h.info_hash().as_string() == hash) else { continue };
+            let Some(h) = handles.iter().find(|h| h.info_hash().as_string() == hash) else {
+                continue;
+            };
             match h.stats().state {
                 TorrentStatsState::Initializing => waiting.push(hash),
                 TorrentStatsState::Paused => {
@@ -452,7 +542,9 @@ impl TorrentEngine {
     pub async fn downloaded(&self, id: usize, file: usize) -> anyhow::Result<Handle> {
         let handle = self.get(id)?;
         handle.wait_until_initialized().await?;
-        let size = handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?.context("file not found")?;
+        let size = handle
+            .with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?
+            .context("file not found")?;
         let done = handle.stats().file_progress.get(file).copied().unwrap_or(0);
         if done < size || !self.path_of(&handle, file)?.exists() {
             bail!("This file isn't fully downloaded and offline mode is on.");
@@ -463,7 +555,9 @@ impl TorrentEngine {
     pub async fn pause_finished(&self, min_ratio: Option<f64>) {
         for h in self.handles() {
             let s = h.stats();
-            let reached = min_ratio.is_none_or(|r| s.total_bytes > 0 && s.uploaded_bytes as f64 >= r * s.total_bytes as f64);
+            let reached = min_ratio.is_none_or(|r| {
+                s.total_bytes > 0 && s.uploaded_bytes as f64 >= r * s.total_bytes as f64
+            });
             if s.finished
                 && reached
                 && matches!(s.state, TorrentStatsState::Live)
@@ -475,11 +569,16 @@ impl TorrentEngine {
     }
 }
 
-const MISSING_FILES: &str = "Downloaded files are missing from disk. Resume or play to download them again.";
+const MISSING_FILES: &str =
+    "Downloaded files are missing from disk. Resume or play to download them again.";
 
 fn fmt_size(bytes: u64) -> String {
     let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
-    if gib >= 1.0 { format!("{gib:.1} GB") } else { format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0)) }
+    if gib >= 1.0 {
+        format!("{gib:.1} GB")
+    } else {
+        format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0))
+    }
 }
 
 fn is_http(url: &str) -> bool {
@@ -491,7 +590,9 @@ fn torrent_info_hash(bytes: &[u8]) -> anyhow::Result<TorrentIdOrHash> {
     if bytes.first() != Some(&b'd') {
         bail!("not a bencoded dictionary");
     }
-    Ok(TorrentIdOrHash::Hash(torrent_from_bytes::<ByteBufOwned>(bytes)?.info_hash))
+    Ok(TorrentIdOrHash::Hash(
+        torrent_from_bytes::<ByteBufOwned>(bytes)?.info_hash,
+    ))
 }
 
 fn managed_files(h: &Handle) -> anyhow::Result<Vec<FileEntry>> {
@@ -553,7 +654,9 @@ pub fn status(h: &Handle) -> TorrentStatus {
 }
 
 pub fn pick_file(files: &[FileEntry], want: Want<'_>) -> anyhow::Result<usize> {
-    let videos: Vec<usize> = (0..files.len()).filter(|&i| files[i].is_playable()).collect();
+    let videos: Vec<usize> = (0..files.len())
+        .filter(|&i| files[i].is_playable())
+        .collect();
     let largest = |set: &[usize]| set.iter().copied().max_by_key(|&i| files[i].len);
     if videos.is_empty() {
         bail!("No video file found in this torrent.");
@@ -561,18 +664,28 @@ pub fn pick_file(files: &[FileEntry], want: Want<'_>) -> anyhow::Result<usize> {
     if let Some(h) = want.hint.map(str::trim).filter(|h| !h.is_empty()) {
         let h = h.to_lowercase();
         let exact = videos.iter().find(|&&i| files[i].name.to_lowercase() == h);
-        if let Some(&i) = exact.or_else(|| videos.iter().find(|&&i| files[i].name.to_lowercase().contains(&h))) {
+        if let Some(&i) = exact.or_else(|| {
+            videos
+                .iter()
+                .find(|&&i| files[i].name.to_lowercase().contains(&h))
+        }) {
             return Ok(i);
         }
     }
-    let main: Vec<usize> = videos.iter().copied().filter(|&i| !is_extra(&files[i].name)).collect();
+    let main: Vec<usize> = videos
+        .iter()
+        .copied()
+        .filter(|&i| !is_extra(&files[i].name))
+        .collect();
     let main = if main.is_empty() { videos } else { main };
     let Some(ep) = want.episode.filter(|_| main.len() > 1) else {
         return largest(&main).context("No video file found in this torrent.");
     };
     let mut numbered: Vec<(usize, Option<u32>, f64)> = main
         .iter()
-        .filter_map(|&i| episode_in_name(&files[i].name).map(|n| (i, season_in_name(&files[i].name), n)))
+        .filter_map(|&i| {
+            episode_in_name(&files[i].name).map(|n| (i, season_in_name(&files[i].name), n))
+        })
         .collect();
     if numbered.is_empty() {
         return largest(&main).context("No video file found in this torrent.");
@@ -600,14 +713,21 @@ pub fn pick_file(files: &[FileEntry], want: Want<'_>) -> anyhow::Result<usize> {
             );
         }
     }
-    let first = numbered.iter().map(|e| e.2).filter(|e| e.fract() == 0.0).fold(f64::INFINITY, f64::min);
+    let first = numbered
+        .iter()
+        .map(|e| e.2)
+        .filter(|e| e.fract() == 0.0)
+        .fold(f64::INFINITY, f64::min);
     if first.is_finite()
         && first > 1.0
         && let [one] = matching(first + ep - 1.0).as_slice()
     {
         return Ok(one.0);
     }
-    let last = numbered.iter().map(|e| e.2).fold(f64::NEG_INFINITY, f64::max);
+    let last = numbered
+        .iter()
+        .map(|e| e.2)
+        .fold(f64::NEG_INFINITY, f64::max);
     let lowest = numbered.iter().map(|e| e.2).fold(f64::INFINITY, f64::min);
     bail!(
         "Episode {} isn't in this torrent (it has episodes {}–{}). Choose the file yourself.",
@@ -619,7 +739,10 @@ pub fn pick_file(files: &[FileEntry], want: Want<'_>) -> anyhow::Result<usize> {
 
 pub fn season_in_name(name: &str) -> Option<u32> {
     let lower = name.to_lowercase();
-    let tokens: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|t| !t.is_empty()).collect();
+    let tokens: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
     for (i, t) in tokens.iter().enumerate() {
         if let Some(rest) = t.strip_prefix('s') {
             let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
@@ -634,7 +757,10 @@ pub fn season_in_name(name: &str) -> Option<u32> {
             return Some(n);
         }
         if tokens.get(i + 1) == Some(&"season")
-            && let Some(n) = ["st", "nd", "rd", "th"].iter().find_map(|s| t.strip_suffix(s)).and_then(|n| n.parse().ok())
+            && let Some(n) = ["st", "nd", "rd", "th"]
+                .iter()
+                .find_map(|s| t.strip_suffix(s))
+                .and_then(|n| n.parse().ok())
         {
             return Some(n);
         }
@@ -643,18 +769,40 @@ pub fn season_in_name(name: &str) -> Option<u32> {
 }
 
 const EXTRA_WORDS: &[&str] = &[
-    "nc", "ncop", "nced", "creditless", "extra", "extras", "special", "specials", "bonus", "menu", "menus", "trailer",
-    "trailers", "pv", "cm", "preview", "previews", "sp", "sample", "samples",
+    "nc",
+    "ncop",
+    "nced",
+    "creditless",
+    "extra",
+    "extras",
+    "special",
+    "specials",
+    "bonus",
+    "menu",
+    "menus",
+    "trailer",
+    "trailers",
+    "pv",
+    "cm",
+    "preview",
+    "previews",
+    "sp",
+    "sample",
+    "samples",
 ];
 
 fn is_extra(name: &str) -> bool {
-    name.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).any(|t| {
-        let word = t.trim_end_matches(|c: char| c.is_ascii_digit());
-        !word.is_empty() && EXTRA_WORDS.contains(&word)
-    })
+    name.to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|t| {
+            let word = t.trim_end_matches(|c: char| c.is_ascii_digit());
+            !word.is_empty() && EXTRA_WORDS.contains(&word)
+        })
 }
 
-const AUDIO_WORDS: &[&str] = &["aac", "ac3", "eac3", "dd", "ddp", "dts", "flac", "opus", "truehd", "atmos", "mp3"];
+const AUDIO_WORDS: &[&str] = &[
+    "aac", "ac3", "eac3", "dd", "ddp", "dts", "flac", "opus", "truehd", "atmos", "mp3",
+];
 
 pub fn episode_in_name(name: &str) -> Option<f64> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
@@ -670,8 +818,14 @@ pub fn episode_in_name(name: &str) -> Option<f64> {
         }
     }
     let lower = clean.to_lowercase();
-    for (i, _) in lower.match_indices('e').filter(|&(i, _)| i > 0 && lower.as_bytes()[i - 1].is_ascii_digit()) {
-        let digits: String = lower[i + 1..].chars().take_while(|c| c.is_ascii_digit()).collect();
+    for (i, _) in lower
+        .match_indices('e')
+        .filter(|&(i, _)| i > 0 && lower.as_bytes()[i - 1].is_ascii_digit())
+    {
+        let digits: String = lower[i + 1..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         if !digits.is_empty() {
             return digits.parse().ok();
         }
@@ -686,7 +840,8 @@ pub fn episode_in_name(name: &str) -> Option<f64> {
             return None;
         }
         // "H.264" is split into "h" and "264".
-        if i > 0 && matches!(tokens[i - 1], "h" | "x") && matches!(tokens[i], "264" | "265" | "266") {
+        if i > 0 && matches!(tokens[i - 1], "h" | "x") && matches!(tokens[i], "264" | "265" | "266")
+        {
             return None;
         }
         if tokens.get(i + 1).is_some_and(|n| n.starts_with("bit")) {
@@ -701,7 +856,10 @@ pub fn episode_in_name(name: &str) -> Option<f64> {
         {
             return ep.parse().ok();
         }
-        let t = t.strip_prefix("ep").or_else(|| t.strip_prefix('e')).unwrap_or(t);
+        let t = t
+            .strip_prefix("ep")
+            .or_else(|| t.strip_prefix('e'))
+            .unwrap_or(t);
         let t = t.split('v').next().unwrap_or(t);
         let looks_like_year = t.len() == 4 && (t.starts_with("19") || t.starts_with("20"));
         let is_res = matches!(t, "480" | "720" | "1080" | "2160");
@@ -718,7 +876,10 @@ fn split_dotted(t: &str) -> Vec<&str> {
     let mut start = 0;
     for (i, _) in t.match_indices('.') {
         let next = t[i + 1..].split('.').next().unwrap_or("");
-        let decimal = i > 0 && b[i - 1].is_ascii_digit() && next.len() == 1 && next.as_bytes()[0].is_ascii_digit();
+        let decimal = i > 0
+            && b[i - 1].is_ascii_digit()
+            && next.len() == 1
+            && next.as_bytes()[0].is_ascii_digit();
         if !decimal {
             out.push(&t[start..i]);
             start = i + 1;
@@ -743,18 +904,33 @@ mod tests {
 
     #[test]
     fn episode_numbers() {
-        assert_eq!(episode_in_name("[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234].mkv"), Some(5.0));
-        assert_eq!(episode_in_name("Show/Season 1/Show S01E12 1080p.mkv"), Some(12.0));
+        assert_eq!(
+            episode_in_name("[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234].mkv"),
+            Some(5.0)
+        );
+        assert_eq!(
+            episode_in_name("Show/Season 1/Show S01E12 1080p.mkv"),
+            Some(12.0)
+        );
         assert_eq!(episode_in_name("[Grp] Show - 07v2 [720p].mkv"), Some(7.0));
         assert_eq!(episode_in_name("[Grp] Show 2024 - 13.5.mkv"), Some(13.5));
         assert_eq!(episode_in_name("Show.mkv"), None);
-        assert_eq!(episode_in_name("The Eminence in Shadow S02E07 1080p.mkv"), Some(7.0));
-        assert_eq!(episode_in_name("[Grp] Show - 05 HEVC 10-bit.mkv"), Some(5.0));
+        assert_eq!(
+            episode_in_name("The Eminence in Shadow S02E07 1080p.mkv"),
+            Some(7.0)
+        );
+        assert_eq!(
+            episode_in_name("[Grp] Show - 05 HEVC 10-bit.mkv"),
+            Some(5.0)
+        );
         assert_eq!(episode_in_name("[Grp] Show - 05 AAC 5.1.mkv"), Some(5.0));
         assert_eq!(episode_in_name("[Grp] Show - 05 WEB DDP5.1.mkv"), Some(5.0));
         assert_eq!(episode_in_name("Show.05.1080p.WEB.mkv"), Some(5.0));
         assert_eq!(episode_in_name("Show.05.1080p.WEB.H.264.mkv"), Some(5.0));
-        assert_eq!(episode_in_name("[Grp] Show - 05 AAC2.0 H 265.mkv"), Some(5.0));
+        assert_eq!(
+            episode_in_name("[Grp] Show - 05 AAC2.0 H 265.mkv"),
+            Some(5.0)
+        );
         assert_eq!(episode_in_name("Show.13.5.1080p.mkv"), Some(13.5));
         assert_eq!(episode_in_name("Show 1x05 1920x1080.mkv"), Some(5.0));
         assert_eq!(episode_in_name("Show - E05 END.mkv"), Some(5.0));
@@ -773,7 +949,9 @@ mod tests {
     fn hashes_magnets() {
         let hash = "cab507494d02ebb1178b38f2e9d7be299c86b862";
         let magnet = Source::Link(format!("magnet:?xt=urn:btih:{hash}&dn=x"));
-        assert!(matches!(magnet.known_hash(), Some(TorrentIdOrHash::Hash(h)) if h.as_string() == hash));
+        assert!(
+            matches!(magnet.known_hash(), Some(TorrentIdOrHash::Hash(h)) if h.as_string() == hash)
+        );
         assert!(Source::Link("not a link".into()).known_hash().is_none());
     }
 
@@ -782,18 +960,46 @@ mod tests {
         let files = vec![
             FileEntry::new("Show - 01.mkv", 900),
             FileEntry::new("Show - 02.mkv", 1000),
-            FileEntry { name: "_____padding".into(), len: 5000, padding: true },
+            FileEntry {
+                name: "_____padding".into(),
+                len: 5000,
+                padding: true,
+            },
             FileEntry::new("extras.txt", 9999),
         ];
         assert_eq!(pick_file(&files, ep(1.0)).unwrap(), 0);
         assert_eq!(pick_file(&files, Want::default()).unwrap(), 1);
-        assert_eq!(pick_file(&files, Want { hint: Some("- 01"), episode: Some(2.0), season: None }).unwrap(), 0);
-        assert_eq!(pick_file(&files, Want { hint: Some("show - 02.mkv"), ..ep(1.0) }).unwrap(), 1);
+        assert_eq!(
+            pick_file(
+                &files,
+                Want {
+                    hint: Some("- 01"),
+                    episode: Some(2.0),
+                    season: None
+                }
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            pick_file(
+                &files,
+                Want {
+                    hint: Some("show - 02.mkv"),
+                    ..ep(1.0)
+                }
+            )
+            .unwrap(),
+            1
+        );
         assert!(pick_file(&files[2..], Want::default()).is_err());
     }
 
     fn ep(n: f64) -> Want<'static> {
-        Want { episode: Some(n), ..Default::default() }
+        Want {
+            episode: Some(n),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -804,10 +1010,28 @@ mod tests {
             FileEntry::new("Show/Season 2/Show S02E05.mkv", 900),
             FileEntry::new("Show/Season 2/Show S02E06.mkv", 900),
         ];
-        assert_eq!(pick_file(&batch, Want { season: Some(2), ..ep(5.0) }).unwrap(), 2);
+        assert_eq!(
+            pick_file(
+                &batch,
+                Want {
+                    season: Some(2),
+                    ..ep(5.0)
+                }
+            )
+            .unwrap(),
+            2
+        );
         assert_eq!(pick_file(&batch, ep(5.0)).unwrap(), 0);
-        let unlabeled = vec![FileEntry::new("A/Show - 05.mkv", 900), FileEntry::new("B/Show - 05.mkv", 900)];
-        assert!(pick_file(&unlabeled, ep(5.0)).unwrap_err().to_string().contains("matches 2 files"));
+        let unlabeled = vec![
+            FileEntry::new("A/Show - 05.mkv", 900),
+            FileEntry::new("B/Show - 05.mkv", 900),
+        ];
+        assert!(
+            pick_file(&unlabeled, ep(5.0))
+                .unwrap_err()
+                .to_string()
+                .contains("matches 2 files")
+        );
         assert_eq!(season_in_name("Sousou no Frieren 2nd Season"), Some(2));
         assert_eq!(season_in_name("Attack on Titan Season 3"), Some(3));
         assert_eq!(season_in_name("Show S02E05 1080p.mkv"), Some(2));
@@ -828,7 +1052,11 @@ mod tests {
         let err = pick_file(&batch, ep(7.0)).unwrap_err().to_string();
         assert!(err.contains("Episode 7") && err.contains("1–3"), "{err}");
 
-        let sampled = vec![FileEntry::new("Show - 01 Sample.mkv", 50), FileEntry::new("Show - 01.mkv", 900), FileEntry::new("Show - 02.mkv", 900)];
+        let sampled = vec![
+            FileEntry::new("Show - 01 Sample.mkv", 50),
+            FileEntry::new("Show - 01.mkv", 900),
+            FileEntry::new("Show - 02.mkv", 900),
+        ];
         assert_eq!(pick_file(&sampled, ep(1.0)).unwrap(), 1);
 
         let season2 = vec![
@@ -840,29 +1068,71 @@ mod tests {
         assert_eq!(pick_file(&season2, ep(14.0)).unwrap(), 1);
         assert!(pick_file(&season2, ep(9.0)).is_err());
 
-        let single = vec![FileEntry::new("[Grp] Show - 13.mkv", 900), FileEntry::new("[Grp] Show - NCED.mkv", 200)];
+        let single = vec![
+            FileEntry::new("[Grp] Show - 13.mkv", 900),
+            FileEntry::new("[Grp] Show - NCED.mkv", 200),
+        ];
         assert_eq!(pick_file(&single, ep(1.0)).unwrap(), 0);
 
-        let unnumbered = vec![FileEntry::new("Show Movie.mkv", 900), FileEntry::new("Show Movie Part B.mkv", 1200)];
+        let unnumbered = vec![
+            FileEntry::new("Show Movie.mkv", 900),
+            FileEntry::new("Show Movie Part B.mkv", 1200),
+        ];
         assert_eq!(pick_file(&unnumbered, ep(1.0)).unwrap(), 1);
     }
 
     /// An engine that never leaves this computer.
     async fn offline_engine(dir: &std::path::Path) -> TorrentEngine {
-        let options = SessionOptions { disable_dht: true, ..Default::default() };
-        let session = Session::new_with_opts(dir.to_path_buf(), options).await.unwrap();
-        TorrentEngine { session, dir: dir.to_path_buf(), http: reqwest::Client::new(), resolved: Default::default(), watched: Default::default() }
+        let options = SessionOptions {
+            disable_dht: true,
+            ..Default::default()
+        };
+        let session = Session::new_with_opts(dir.to_path_buf(), options)
+            .await
+            .unwrap();
+        TorrentEngine {
+            session,
+            dir: dir.to_path_buf(),
+            http: reqwest::Client::new(),
+            resolved: Default::default(),
+            watched: Default::default(),
+        }
     }
 
     async fn add(engine: &TorrentEngine, name: &str, body: &[u8], paused: bool) -> Handle {
         std::fs::write(engine.dir.join(name), body).unwrap();
-        add_existing(engine, name, AddTorrentOptions { paused, ..Default::default() }).await
+        add_existing(
+            engine,
+            name,
+            AddTorrentOptions {
+                paused,
+                ..Default::default()
+            },
+        )
+        .await
     }
 
-    async fn add_existing(engine: &TorrentEngine, name: &str, options: AddTorrentOptions) -> Handle {
-        let bytes = librqbit::create_torrent(&engine.dir.join(name), Default::default()).await.unwrap().as_bytes().unwrap();
-        let options = AddTorrentOptions { overwrite: true, ..options };
-        let handle = engine.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.unwrap().into_handle().unwrap();
+    async fn add_existing(
+        engine: &TorrentEngine,
+        name: &str,
+        options: AddTorrentOptions,
+    ) -> Handle {
+        let bytes = librqbit::create_torrent(&engine.dir.join(name), Default::default())
+            .await
+            .unwrap()
+            .as_bytes()
+            .unwrap();
+        let options = AddTorrentOptions {
+            overwrite: true,
+            ..options
+        };
+        let handle = engine
+            .session
+            .add_torrent(AddTorrent::from_bytes(bytes), Some(options))
+            .await
+            .unwrap()
+            .into_handle()
+            .unwrap();
         handle.wait_until_initialized().await.unwrap();
         handle
     }
@@ -872,17 +1142,37 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yomimi-torrents-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("Show")).unwrap();
         for n in 1..=3 {
-            std::fs::write(dir.join(format!("Show/Show - 0{n}.mkv")), format!("episode {n}")).unwrap();
+            std::fs::write(
+                dir.join(format!("Show/Show - 0{n}.mkv")),
+                format!("episode {n}"),
+            )
+            .unwrap();
         }
         let engine = offline_engine(&dir).await;
         let all = add_existing(&engine, "Show", Default::default()).await;
-        let names: Vec<String> = managed_files(&all).unwrap().into_iter().map(|f| f.name).collect();
-        let index = |n: usize| names.iter().position(|x| x.ends_with(&format!("0{n}.mkv"))).unwrap();
+        let names: Vec<String> = managed_files(&all)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        let index = |n: usize| {
+            names
+                .iter()
+                .position(|x| x.ends_with(&format!("0{n}.mkv")))
+                .unwrap()
+        };
         let on_disk = |n: usize| dir.join(format!("Show/Show - 0{n}.mkv")).exists();
-        engine.session.update_only_files(&all, &HashSet::from([index(1), index(2)])).await.unwrap();
+        engine
+            .session
+            .update_only_files(&all, &HashSet::from([index(1), index(2)]))
+            .await
+            .unwrap();
 
         engine.finish(all.id(), index(1), false).await.unwrap();
-        assert!(engine.get(all.id()).is_ok() && on_disk(1) && on_disk(2), "episode 2 is still to be watched");
+        assert!(
+            engine.get(all.id()).is_ok() && on_disk(1) && on_disk(2),
+            "episode 2 is still to be watched"
+        );
         engine.finish(all.id(), index(2), true).await.unwrap();
         assert!(on_disk(2), "something still plays from it");
         engine.finish(all.id(), index(2), false).await.unwrap();
@@ -899,13 +1189,31 @@ mod tests {
         std::fs::create_dir_all(old.join("Show")).unwrap();
         std::fs::create_dir_all(&new).unwrap();
         for n in 1..=2 {
-            std::fs::write(old.join(format!("Show/Show - 0{n}.mkv")), format!("episode {n}")).unwrap();
+            std::fs::write(
+                old.join(format!("Show/Show - 0{n}.mkv")),
+                format!("episode {n}"),
+            )
+            .unwrap();
         }
         let engine = offline_engine(&new).await;
-        let bytes = librqbit::create_torrent(&old.join("Show"), Default::default()).await.unwrap().as_bytes().unwrap();
+        let bytes = librqbit::create_torrent(&old.join("Show"), Default::default())
+            .await
+            .unwrap()
+            .as_bytes()
+            .unwrap();
         let folder = old.join("Show").to_string_lossy().into_owned();
-        let options = AddTorrentOptions { overwrite: true, output_folder: Some(folder), ..Default::default() };
-        let show = engine.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.unwrap().into_handle().unwrap();
+        let options = AddTorrentOptions {
+            overwrite: true,
+            output_folder: Some(folder),
+            ..Default::default()
+        };
+        let show = engine
+            .session
+            .add_torrent(AddTorrent::from_bytes(bytes), Some(options))
+            .await
+            .unwrap()
+            .into_handle()
+            .unwrap();
         show.wait_until_initialized().await.unwrap();
 
         assert_eq!(engine.missing_files(&show), [] as [usize; 0]);
@@ -945,14 +1253,23 @@ mod tests {
         // What's on disk still plays, and playing it doesn't start the torrent.
         engine.downloaded(running.id(), 0).await.unwrap();
         let mut body = vec![];
-        engine.stream(running.id(), 0).unwrap().read_to_end(&mut body).await.unwrap();
+        engine
+            .stream(running.id(), 0)
+            .unwrap()
+            .read_to_end(&mut body)
+            .await
+            .unwrap();
         assert_eq!(body, b"running");
         assert!(!live(&running));
         std::fs::remove_file(dir.join("c.mkv")).unwrap();
         assert!(engine.downloaded(paused.id(), 0).await.is_err());
 
         engine.hold(&mut held, |_| false).await;
-        assert_eq!(held.len(), 2, "held once each, and not the one paused by hand");
+        assert_eq!(
+            held.len(),
+            2,
+            "held once each, and not the one paused by hand"
+        );
         held.push("removed since".into());
         engine.release(&mut held).await;
         assert!(held.is_empty());

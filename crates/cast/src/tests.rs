@@ -31,7 +31,12 @@ impl Source for Fake {
         (t - 2.0).max(0.0)
     }
 
-    async fn video(&self, session: &str, t: f64, audio: usize) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>> {
+    async fn video(
+        &self,
+        session: &str,
+        t: f64,
+        audio: usize,
+    ) -> anyhow::Result<BoxStream<'static, std::io::Result<Bytes>>> {
         self.videos.lock().unwrap().push((session.into(), t, audio));
         Ok(futures::stream::iter([Ok(Bytes::from_static(b"video"))]).boxed())
     }
@@ -61,11 +66,23 @@ impl Tv {
     }
 
     fn count(&self, kind: &str) -> usize {
-        self.seen.lock().unwrap().iter().filter(|v| v["type"] == kind).count()
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|v| v["type"] == kind)
+            .count()
     }
 
     fn last(&self, kind: &str) -> Value {
-        self.seen.lock().unwrap().iter().rev().find(|v| v["type"] == kind).cloned().unwrap_or_default()
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|v| v["type"] == kind)
+            .cloned()
+            .unwrap_or_default()
     }
 }
 
@@ -86,7 +103,10 @@ async fn tv() -> (SocketAddr, Arc<Tv>) {
     let t = tv.clone();
     tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let mut s = TlsAcceptor::from(Arc::new(config)).accept(tcp).await.unwrap();
+        let mut s = TlsAcceptor::from(Arc::new(config))
+            .accept(tcp)
+            .await
+            .unwrap();
         let mut tracks = json!([]);
         while let Ok(m) = Message::read(&mut s).await {
             let v: Value = serde_json::from_str(&m.payload).unwrap();
@@ -103,13 +123,18 @@ async fn tv() -> (SocketAddr, Arc<Tv>) {
             let mut answers = vec![];
             match (kind.as_str(), m.destination.as_str()) {
                 ("PING", _) => answers.push(json!({ "type": "PONG" })),
-                ("LAUNCH", _) => answers.extend([json!({ "type": "LAUNCH_STATUS", "status": "USER_ALLOWED" }), receiver(app)]),
+                ("LAUNCH", _) => answers.extend([
+                    json!({ "type": "LAUNCH_STATUS", "status": "USER_ALLOWED" }),
+                    receiver(app),
+                ]),
                 ("GET_STATUS" | "SET_VOLUME", "receiver-0") => answers.push(receiver(app)),
                 ("STOP", _) => answers.push(receiver(json!([]))),
                 ("LOAD", "T") => {
                     let id = t.media.fetch_add(1, Ordering::Relaxed) + 1;
                     tracks = v["media"]["tracks"].clone();
-                    let res = reqwest::get(v["media"]["contentId"].as_str().unwrap()).await.unwrap();
+                    let res = reqwest::get(v["media"]["contentId"].as_str().unwrap())
+                        .await
+                        .unwrap();
                     assert_eq!(res.headers()["access-control-allow-origin"], "*");
                     assert_eq!(res.text().await.unwrap(), "video");
                     t.play("PLAYING", "", 0.0);
@@ -127,13 +152,28 @@ async fn tv() -> (SocketAddr, Arc<Tv>) {
             }
             // Like a TV, it reads a subtitle file when its track is turned on.
             for id in v["activeTrackIds"].as_array().into_iter().flatten() {
-                let track = tracks.as_array().unwrap().iter().find(|x| x["trackId"] == *id).unwrap();
-                let body = reqwest::get(track["trackContentId"].as_str().unwrap()).await.unwrap().text().await.unwrap();
+                let track = tracks
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|x| x["trackId"] == *id)
+                    .unwrap();
+                let body = reqwest::get(track["trackContentId"].as_str().unwrap())
+                    .await
+                    .unwrap()
+                    .text()
+                    .await
+                    .unwrap();
                 t.subs.lock().unwrap().push(body);
             }
             for mut a in answers {
                 a["requestId"] = v["requestId"].clone();
-                let reply = Message { source: m.destination.clone(), destination: m.source.clone(), namespace: m.namespace.clone(), payload: a.to_string() };
+                let reply = Message {
+                    source: m.destination.clone(),
+                    destination: m.source.clone(),
+                    namespace: m.namespace.clone(),
+                    payload: a.to_string(),
+                };
                 s.write_all(&reply.encode().unwrap()).await.unwrap();
             }
             s.flush().await.unwrap();
@@ -151,15 +191,31 @@ struct Cast {
 
 async fn cast(item: Item, lines: Vec<String>, complete: bool) -> Cast {
     let (addr, tv) = tv().await;
-    let source = Arc::new(Fake { lines: Mutex::new((lines, complete)), videos: Mutex::default() });
+    let source = Arc::new(Fake {
+        lines: Mutex::new((lines, complete)),
+        videos: Mutex::default(),
+    });
     let (client, events) = Client::connect(addr).await.unwrap();
     client.launch().await.unwrap();
     let (tx, commands) = mpsc::unbounded_channel();
     let (up, updates) = mpsc::unbounded_channel();
-    let device = CastDevice { id: "1".into(), name: "TV".into(), model: String::new() };
+    let device = CastDevice {
+        id: "1".into(),
+        name: "TV".into(),
+        model: String::new(),
+    };
     let s = source.clone();
-    tokio::spawn(async move { run(client, events, s, device, item, commands, up).await.unwrap() });
-    Cast { tv, source, tx, updates }
+    tokio::spawn(async move {
+        run(client, events, s, device, item, commands, up)
+            .await
+            .unwrap()
+    });
+    Cast {
+        tv,
+        source,
+        tx,
+        updates,
+    }
 }
 
 impl Cast {
@@ -172,7 +228,9 @@ impl Cast {
                 }
             }
         };
-        tokio::time::timeout(Duration::from_secs(15), next).await.expect("no such update")
+        tokio::time::timeout(Duration::from_secs(15), next)
+            .await
+            .expect("no such update")
     }
 
     fn act(&self, a: CastAction) {
@@ -181,15 +239,26 @@ impl Cast {
 }
 
 fn item(session: &str, position: f64) -> Item {
-    Item { session: session.into(), title: "Ep 1".into(), duration: 1400.0, position, track: Some(1), ..Default::default() }
+    Item {
+        session: session.into(),
+        title: "Ep 1".into(),
+        duration: 1400.0,
+        position,
+        track: Some(1),
+        ..Default::default()
+    }
 }
 
 #[tokio::test]
 async fn plays_seeks_and_stops() {
     let mut c = cast(item("a", 10.0), vec![line(12, 14, "hello")], true).await;
-    c.until(|s| s.state == CastState::Playing && s.position == 8.0 && s.volume == 0.4).await;
+    c.until(|s| s.state == CastState::Playing && s.position == 8.0 && s.volume == 0.4)
+        .await;
     assert_eq!(c.tv.last("LOAD")["media"]["metadata"]["title"], "Ep 1");
-    assert_eq!(c.tv.subs.lock().unwrap()[0], "WEBVTT\n\n00:00:04.000 --> 00:00:06.000\nhello\n");
+    assert_eq!(
+        c.tv.subs.lock().unwrap()[0],
+        "WEBVTT\n\n00:00:04.000 --> 00:00:06.000\nhello\n"
+    );
 
     c.act(CastAction::Pause);
     c.until(|s| s.state == CastState::Paused).await;
@@ -198,10 +267,17 @@ async fn plays_seeks_and_stops() {
     assert_eq!(c.tv.last("LOAD")["autoplay"], false, "stays paused");
     c.act(CastAction::Play);
     c.act(CastAction::Audio { index: 1 });
-    c.until(|s| s.state == CastState::Playing && s.position == 596.0).await;
+    c.until(|s| s.state == CastState::Playing && s.position == 596.0)
+        .await;
     c.act(CastAction::Volume { level: 0.7 });
-    c.act(CastAction::Subtitles { track: None, delay: 0.0 });
-    c.act(CastAction::Subtitles { track: Some(2), delay: 1.0 });
+    c.act(CastAction::Subtitles {
+        track: None,
+        delay: 0.0,
+    });
+    c.act(CastAction::Subtitles {
+        track: Some(2),
+        delay: 1.0,
+    });
     c.until(|s| s.volume == 0.7).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         while c.tv.count("EDIT_TRACKS_INFO") < 2 {
@@ -213,12 +289,22 @@ async fn plays_seeks_and_stops() {
     assert_eq!(c.tv.last("EDIT_TRACKS_INFO")["activeTrackIds"], json!([2]));
 
     c.tx.send(Command::Open(item("b", 0.0))).unwrap();
-    c.until(|s| s.session == "b" && s.state == CastState::Playing).await;
+    c.until(|s| s.session == "b" && s.state == CastState::Playing)
+        .await;
     c.tx.send(Command::Stop).unwrap();
-    c.until(|s| s.state == CastState::Ended && s.session == "b").await;
+    c.until(|s| s.state == CastState::Ended && s.session == "b")
+        .await;
     assert_eq!(c.tv.count("STOP"), 1);
     let videos = c.source.videos.lock().unwrap().clone();
-    assert_eq!(videos, [("a".into(), 8.0, 0), ("a".into(), 598.0, 0), ("a".into(), 596.0, 1), ("b".into(), 0.0, 0)]);
+    assert_eq!(
+        videos,
+        [
+            ("a".into(), 8.0, 0),
+            ("a".into(), 598.0, 0),
+            ("a".into(), 596.0, 1),
+            ("b".into(), 0.0, 0)
+        ]
+    );
 }
 
 #[tokio::test]
@@ -244,14 +330,21 @@ async fn tells_the_end_from_a_break() {
     c.tv.play("PLAYING", "", 400.0);
     c.until(|s| s.position == 498.0).await;
     c.tv.play("IDLE", "ERROR", 0.0);
-    c.until(|s| s.state == CastState::Playing && s.position == 496.0).await;
+    c.until(|s| s.state == CastState::Playing && s.position == 496.0)
+        .await;
     c.tv.play("IDLE", "ERROR", 0.0);
     c.until(|s| s.state == CastState::Failed).await;
-    assert_eq!(c.tv.count("LOAD"), 2, "it doesn't keep trying what never played");
+    assert_eq!(
+        c.tv.count("LOAD"),
+        2,
+        "it doesn't keep trying what never played"
+    );
     c.act(CastAction::Seek { to: 1395.0 });
-    c.until(|s| s.position == 1393.0 && s.state == CastState::Playing).await;
+    c.until(|s| s.position == 1393.0 && s.state == CastState::Playing)
+        .await;
     c.tv.play("IDLE", "FINISHED", 0.0);
-    c.until(|s| s.state == CastState::Finished && s.position == 1400.0).await;
+    c.until(|s| s.state == CastState::Finished && s.position == 1400.0)
+        .await;
 }
 
 /// Needs multicast, which build machines may not have: `cargo test -p yomimi-cast -- --ignored`.
@@ -259,25 +352,70 @@ async fn tells_the_end_from_a_break() {
 #[ignore]
 async fn finds_screens_and_not_speakers() {
     let daemon = mdns_sd::ServiceDaemon::new().unwrap();
-    for (id, name, ca) in [("yomimi-test-tv", "Living room", "465413"), ("yomimi-test-speaker", "Kitchen", "199172")] {
+    for (id, name, ca) in [
+        ("yomimi-test-tv", "Living room", "465413"),
+        ("yomimi-test-speaker", "Kitchen", "199172"),
+    ] {
         let txt = [("id", id), ("fn", name), ("md", "Chromecast"), ("ca", ca)];
-        let info = mdns_sd::ServiceInfo::new("_googlecast._tcp.local.", id, &format!("{id}.local."), "", 8009, &txt[..]).unwrap().enable_addr_auto();
+        let info = mdns_sd::ServiceInfo::new(
+            "_googlecast._tcp.local.",
+            id,
+            &format!("{id}.local."),
+            "",
+            8009,
+            &txt[..],
+        )
+        .unwrap()
+        .enable_addr_auto();
         daemon.register(info).unwrap();
     }
     let found = crate::discover(Duration::from_secs(4)).await.unwrap();
-    let ours: Vec<_> = found.iter().filter(|f| f.device.id.starts_with("yomimi-test")).collect();
+    let ours: Vec<_> = found
+        .iter()
+        .filter(|f| f.device.id.starts_with("yomimi-test"))
+        .collect();
     assert_eq!(ours.len(), 1, "{found:?}");
-    assert_eq!((ours[0].device.name.as_str(), ours[0].addr.port()), ("Living room", 8009));
+    assert_eq!(
+        (ours[0].device.name.as_str(), ours[0].addr.port()),
+        ("Living room", 8009)
+    );
 }
 
 #[tokio::test]
 async fn only_the_tv_can_fetch() {
-    let source = Arc::new(Fake { lines: Mutex::default(), videos: Mutex::default() });
-    let s = crate::server::Server::start(source.clone(), "127.0.0.1".parse().unwrap(), "192.0.2.7".parse().unwrap()).await.unwrap();
+    let source = Arc::new(Fake {
+        lines: Mutex::default(),
+        videos: Mutex::default(),
+    });
+    let s = crate::server::Server::start(
+        source.clone(),
+        "127.0.0.1".parse().unwrap(),
+        "192.0.2.7".parse().unwrap(),
+    )
+    .await
+    .unwrap();
     assert_eq!(reqwest::get(s.video_url(0)).await.unwrap().status(), 403);
-    let s = crate::server::Server::start(source.clone(), "127.0.0.1".parse().unwrap(), "127.0.0.1".parse().unwrap()).await.unwrap();
-    assert_eq!(reqwest::get(s.video_url(7)).await.unwrap().status(), 404, "an old stream");
-    assert_eq!(reqwest::Client::new().head(s.video_url(0)).send().await.unwrap().status(), 200);
+    let s = crate::server::Server::start(
+        source.clone(),
+        "127.0.0.1".parse().unwrap(),
+        "127.0.0.1".parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        reqwest::get(s.video_url(7)).await.unwrap().status(),
+        404,
+        "an old stream"
+    );
+    assert_eq!(
+        reqwest::Client::new()
+            .head(s.video_url(0))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     assert!(source.videos.lock().unwrap().is_empty());
     assert_eq!(reqwest::get(s.video_url(0)).await.unwrap().status(), 200);
 }

@@ -10,7 +10,10 @@ pub struct RateLimiter {
 
 impl RateLimiter {
     pub fn new(interval: Duration) -> Self {
-        Self { interval, next: Mutex::new(Instant::now()) }
+        Self {
+            interval,
+            next: Mutex::new(Instant::now()),
+        }
     }
 
     pub async fn wait(&self) {
@@ -29,11 +32,19 @@ impl RateLimiter {
 }
 
 pub fn unix_now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 pub fn retry_delay(headers: &reqwest::header::HeaderMap, now: u64) -> Duration {
-    let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok());
+    let get = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok())
+    };
     let secs = get("retry-after")
         .or_else(|| get("x-ratelimit-retry-after").map(|at| at.saturating_sub(now)))
         .unwrap_or(5);

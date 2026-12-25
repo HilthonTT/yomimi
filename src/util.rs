@@ -4,7 +4,11 @@ pub fn fmt_time(secs: f64) -> String {
     }
     let s = secs as u64;
     let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 pub fn fmt_bytes(b: u64) -> String {
@@ -15,11 +19,19 @@ pub fn fmt_bytes(b: u64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if i == 0 { format!("{b} B") } else { format!("{v:.1} {}", units[i]) }
+    if i == 0 {
+        format!("{b} B")
+    } else {
+        format!("{v:.1} {}", units[i])
+    }
 }
 
 pub fn fmt_num(n: f64) -> String {
-    if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
+    if n.fract() == 0.0 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
 }
 
 pub fn pretty_enum(s: &str) -> String {
@@ -133,7 +145,9 @@ pub fn cover_src(base: &str, url: &str) -> String {
 }
 
 /// The title's cover for an `<img>`: the one the person picked, or AniList's. Empty when it has none.
-pub fn cover_of(media: &yomimi_core::MediaSummary) -> impl Fn() -> String + Clone + Send + Sync + use<> {
+pub fn cover_of(
+    media: &yomimi_core::MediaSummary,
+) -> impl Fn() -> String + Clone + Send + Sync + use<> {
     use leptos::prelude::*;
     let custom = expect_context::<crate::app::CustomCovers>().0;
     let base = expect_context::<crate::app::MediaBase>().0;
@@ -141,7 +155,9 @@ pub fn cover_of(media: &yomimi_core::MediaSummary) -> impl Fn() -> String + Clon
     move || {
         custom
             .with(|c| c.get(&id).cloned())
-            .and_then(|name| base.with(|b| (!b.is_empty()).then(|| format!("{b}/custom-cover/{name}"))))
+            .and_then(|name| {
+                base.with(|b| (!b.is_empty()).then(|| format!("{b}/custom-cover/{name}")))
+            })
             .unwrap_or_else(|| cover.clone())
     }
 }
@@ -152,8 +168,14 @@ mod tests {
 
     #[test]
     fn strips_anilist_markup() {
-        assert_eq!(plain_text("One.<br><br>Two &amp; <i>three</i>.<br>\n<br>\n(Source: X)"), "One.\n\nTwo & three.\n\n(Source: X)");
-        assert_eq!(plain_text("A &quot;quote&quot; &#039;here&#039;"), "A \"quote\" 'here'");
+        assert_eq!(
+            plain_text("One.<br><br>Two &amp; <i>three</i>.<br>\n<br>\n(Source: X)"),
+            "One.\n\nTwo & three.\n\n(Source: X)"
+        );
+        assert_eq!(
+            plain_text("A &quot;quote&quot; &#039;here&#039;"),
+            "A \"quote\" 'here'"
+        );
         assert_eq!(plain_text("no tags"), "no tags");
         assert_eq!(plain_text("broken <b"), "broken <b");
     }

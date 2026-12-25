@@ -38,7 +38,9 @@ fn check_image(bytes: &[u8]) -> anyhow::Result<()> {
         bail!("the site sent an empty page. Try again later");
     }
     if crate::cbz::looks_like_text(bytes) {
-        bail!("the site sent a web page instead of the image. It may be blocking requests; try again later");
+        bail!(
+            "the site sent a web page instead of the image. It may be blocking requests; try again later"
+        );
     }
     Ok(())
 }
@@ -49,7 +51,12 @@ impl PageCache {
     }
 
     pub fn new(dir: PathBuf, limit_bytes: u64, http: reqwest::Client) -> Self {
-        Self { dir, limit: RwLock::new(limit_bytes), http, chapters: Default::default() }
+        Self {
+            dir,
+            limit: RwLock::new(limit_bytes),
+            http,
+            chapters: Default::default(),
+        }
     }
 
     pub fn set_limit(&self, bytes: u64) {
@@ -57,7 +64,10 @@ impl PageCache {
     }
 
     pub fn register(&self, key: &str, source: PageSource, pages: usize) {
-        self.chapters.write().unwrap().insert(key.to_string(), (source, pages));
+        self.chapters
+            .write()
+            .unwrap()
+            .insert(key.to_string(), (source, pages));
     }
 
     pub fn pages(&self, key: &str) -> Option<usize> {
@@ -70,23 +80,36 @@ impl PageCache {
 
     /// Returns the image bytes for one page.
     pub async fn get(&self, key: &str, index: usize) -> anyhow::Result<Vec<u8>> {
-        let source = self.chapters.read().unwrap().get(key).map(|(s, _)| s.clone());
+        let source = self
+            .chapters
+            .read()
+            .unwrap()
+            .get(key)
+            .map(|(s, _)| s.clone());
         let source = source.context("unknown chapter; open it again")?;
         match source {
             PageSource::Cbz(path) => {
                 tokio::task::spawn_blocking(move || crate::cbz::read_page(&path, index)).await?
             }
             PageSource::CbzFolder(path, folder) => {
-                tokio::task::spawn_blocking(move || crate::cbz::read_folder_page(&path, &folder, index)).await?
+                tokio::task::spawn_blocking(move || {
+                    crate::cbz::read_folder_page(&path, &folder, index)
+                })
+                .await?
             }
-            PageSource::Dir(pages) => Ok(tokio::fs::read(pages.get(index).context("page out of range")?).await?),
+            PageSource::Dir(pages) => {
+                Ok(tokio::fs::read(pages.get(index).context("page out of range")?).await?)
+            }
             PageSource::Remote(pages) => {
                 let page = pages.get(index).context("page out of range")?.clone();
                 let path = self.cache_path(key, index);
                 if let Ok(bytes) = tokio::fs::read(&path).await
                     && check_image(&bytes).is_ok()
                 {
-                    let _ = std::fs::File::options().write(true).open(&path).and_then(|f| f.set_modified(SystemTime::now()));
+                    let _ = std::fs::File::options()
+                        .write(true)
+                        .open(&path)
+                        .and_then(|f| f.set_modified(SystemTime::now()));
                     return Ok(bytes);
                 }
                 let bytes = self.fetch(&page).await?;
@@ -124,12 +147,20 @@ impl PageCache {
             if attempt > 0 {
                 tokio::time::sleep(Duration::from_millis(500 * attempt)).await;
             }
-            match req.try_clone().context("request not clonable")?.send().await.and_then(|r| r.error_for_status()) {
+            match req
+                .try_clone()
+                .context("request not clonable")?
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+            {
                 Ok(res) => return Ok(res.bytes().await?.to_vec()),
                 Err(e) => last = Some(e),
             }
         }
-        Err(last.map(Into::into).unwrap_or_else(|| anyhow::anyhow!("fetch failed")))
+        Err(last
+            .map(Into::into)
+            .unwrap_or_else(|| anyhow::anyhow!("fetch failed")))
     }
 
     pub async fn fetch_once(&self, page: &PageUrl) -> anyhow::Result<Vec<u8>> {
@@ -142,13 +173,21 @@ impl PageCache {
         let limit = *self.limit.read().unwrap();
         let mut files = vec![];
         let mut total = 0u64;
-        let Ok(dirs) = std::fs::read_dir(&self.dir) else { return Ok(0) };
+        let Ok(dirs) = std::fs::read_dir(&self.dir) else {
+            return Ok(0);
+        };
         for d in dirs.flatten() {
-            let Ok(entries) = std::fs::read_dir(d.path()) else { continue };
+            let Ok(entries) = std::fs::read_dir(d.path()) else {
+                continue;
+            };
             for f in entries.flatten() {
                 let Ok(meta) = f.metadata() else { continue };
                 total += meta.len();
-                files.push((meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), f.path()));
+                files.push((
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    meta.len(),
+                    f.path(),
+                ));
             }
         }
         if total <= limit {
@@ -171,7 +210,9 @@ impl PageCache {
 
     /// Bytes currently used by cached pages.
     pub fn size(&self) -> u64 {
-        let Ok(dirs) = std::fs::read_dir(&self.dir) else { return 0 };
+        let Ok(dirs) = std::fs::read_dir(&self.dir) else {
+            return 0;
+        };
         dirs.flatten()
             .filter_map(|d| std::fs::read_dir(d.path()).ok())
             .flat_map(|e| e.flatten())
@@ -213,13 +254,26 @@ mod tests {
 
         let dir = std::env::temp_dir().join(format!("yomimi-pages-block-{}", std::process::id()));
         let cache = PageCache::new(dir, 1 << 20, reqwest::Client::new());
-        let page = |n: usize| PageUrl { url: format!("http://{addr}/{n}"), headers: Default::default() };
+        let page = |n: usize| PageUrl {
+            url: format!("http://{addr}/{n}"),
+            headers: Default::default(),
+        };
         cache.register("k", PageSource::Remote(Arc::new(vec![page(0), page(1)])), 2);
-        assert!(cache.get("k", 0).await.is_err(), "a web page isn't an image");
-        assert!(cache.get("k", 0).await.is_err(), "neither is an empty reply");
+        assert!(
+            cache.get("k", 0).await.is_err(),
+            "a web page isn't an image"
+        );
+        assert!(
+            cache.get("k", 0).await.is_err(),
+            "neither is an empty reply"
+        );
         assert_eq!(cache.get("k", 0).await.unwrap(), b"\xFF\xD8\xFFimage");
         assert_eq!(cache.get("k", 0).await.unwrap(), b"\xFF\xD8\xFFimage");
-        assert_eq!(hits.load(Ordering::SeqCst), 3, "the good page is served from the cache");
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            3,
+            "the good page is served from the cache"
+        );
 
         // Saved by a version that didn't check: fetched again.
         std::fs::write(cache.cache_path("k", 1), "<html>blocked</html>").unwrap();
@@ -236,7 +290,12 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(&p, [0u8; 100]).unwrap();
             let t = SystemTime::now() - Duration::from_secs(100 - i as u64);
-            std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
         }
         assert_eq!(cache.evict().unwrap(), 200);
         assert!(!cache.cache_path("abc", 0).exists());

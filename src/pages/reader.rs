@@ -5,7 +5,9 @@ use std::time::Duration;
 use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{ReaderChapter, ReaderFit, ReaderMode, ReaderPrefs, ReaderTone, ReadingDirection, ShortcutGroup};
+use yomimi_core::{
+    ReaderChapter, ReaderFit, ReaderMode, ReaderPrefs, ReaderTone, ReadingDirection, ShortcutGroup,
+};
 
 use crate::app::{AppSettings, Immersive, ReaderCtx, ReaderState};
 use crate::components::icons::Icon;
@@ -15,11 +17,18 @@ use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::fmt_num;
 
+/// Whether the reader fills the screen. It outlives the chapter's view.
+#[derive(Clone, Copy)]
+pub struct ReaderFullscreen(pub RwSignal<bool>);
+
 #[component]
 pub fn Reader() -> impl IntoView {
     let ctx = expect_context::<ReaderCtx>().0;
     let immersive = expect_context::<Immersive>().0;
     let navigate = use_navigate();
+    let fullscreen = RwSignal::new(false);
+    crate::util::track_fullscreen(fullscreen);
+    provide_context(ReaderFullscreen(fullscreen));
     immersive.set(true);
     on_cleanup(move || {
         immersive.set(false);
@@ -70,8 +79,10 @@ fn scroll_speed(level: u8) -> f64 {
 }
 
 const ZOOM_MAX: f64 = 4.0;
-const CHROME_BTN: &str = "grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20";
-const CHROME_BTN_ON: &str = "grid h-9 w-9 place-items-center rounded-lg bg-accent text-white hover:bg-accent-hi";
+const CHROME_BTN: &str =
+    "grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20";
+const CHROME_BTN_ON: &str =
+    "grid h-9 w-9 place-items-center rounded-lg bg-accent text-white hover:bg-accent-hi";
 
 #[component]
 fn ReaderView(state: ReaderState) -> impl IntoView {
@@ -110,7 +121,11 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     });
     let progress = LocalResource::new(move || async move {
         match media_id {
-            Some(m) => ipc::library_entry(m).await.ok().flatten().map(|e| e.progress),
+            Some(m) => ipc::library_entry(m)
+                .await
+                .ok()
+                .flatten()
+                .map(|e| e.progress),
             None => None,
         }
     });
@@ -121,9 +136,8 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     let pending_restore = StoredValue::new(None::<f64>);
     let at_end = RwSignal::new(false);
     let bar = RwSignal::new(true);
-    let fullscreen = RwSignal::new(false);
+    let fullscreen = expect_context::<ReaderFullscreen>().0;
     let progress_warned = StoredValue::new(false);
-    crate::util::track_fullscreen(fullscreen);
     let panel = RwSignal::new(false);
     let menu = RwSignal::new(false);
     let dims = RwSignal::new(HashMap::<usize, (u32, u32)>::new());
@@ -143,7 +157,10 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     let info = move || data.get().and_then(|r| r.ok());
     // The chapter can be shorter on another source. Starting on its last page would mark it read.
     Effect::new(move |_| {
-        if start > 0.0 && info().is_some_and(|c| start.floor() as usize + 1 >= c.pages) && page.get_untracked() == start.floor() as usize {
+        if start > 0.0
+            && info().is_some_and(|c| start.floor() as usize + 1 >= c.pages)
+            && page.get_untracked() == start.floor() as usize
+        {
             page.set(0);
             checkpoint.set(0.0);
         }
@@ -168,7 +185,10 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     };
     let has_next = index + 1 < state.chapters.len();
     let has_prev = index > 0;
-    let next_label = state.chapters.get(index + 1).map(|c| tf("reader.ch_n", &[&fmt_num(c.number)]));
+    let next_label = state
+        .chapters
+        .get(index + 1)
+        .map(|c| tf("reader.ch_n", &[&fmt_num(c.number)]));
 
     let poke_bar = move || {
         bar.set(true);
@@ -207,7 +227,9 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         let last = Cell::new(js_sys::Date::now());
         let carry = Cell::new(0.0f64);
         let tick = move || {
-            let Some(el) = scroller.get_untracked() else { return };
+            let Some(el) = scroller.get_untracked() else {
+                return;
+            };
             let now = js_sys::Date::now();
             let dt = ((now - last.get()) / 1000.0).clamp(0.0, 0.1);
             last.set(now);
@@ -226,7 +248,13 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             scroll_timer.set_value(Some(h));
         }
     };
-    let toggle_scroll = move || if autoscroll.get_untracked() { stop_scroll() } else { start_scroll() };
+    let toggle_scroll = move || {
+        if autoscroll.get_untracked() {
+            stop_scroll()
+        } else {
+            start_scroll()
+        }
+    };
     on_cleanup(stop_scroll);
 
     let groups = move || spreads(pages(), &dims.get());
@@ -266,12 +294,17 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             return;
         }
         let target = match prefs.get_untracked().mode {
-            ReaderMode::Double => groups().get(group_of(p).saturating_sub(1)).map(|g| g[0]).unwrap_or(0),
+            ReaderMode::Double => groups()
+                .get(group_of(p).saturating_sub(1))
+                .map(|g| g[0])
+                .unwrap_or(0),
             _ => p - 1,
         };
         page.set(target);
     };
-    let rtl = move || prefs.get().direction == ReadingDirection::Rtl && prefs.get().mode != ReaderMode::Strip;
+    let rtl = move || {
+        prefs.get().direction == ReadingDirection::Rtl && prefs.get().mode != ReaderMode::Strip
+    };
     let go_left = move || if rtl() { next() } else { prev() };
     let go_right = move || if rtl() { prev() } else { next() };
 
@@ -311,14 +344,23 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         (x.clamp(-mx, mx), y.clamp(-my, my))
     };
     let zoom_at = move |target: f64, cx: Option<(f64, f64)>| {
-        let Some(b) = paged_box.get_untracked() else { return };
+        let Some(b) = paged_box.get_untracked() else {
+            return;
+        };
         let z1 = target.clamp(1.0, ZOOM_MAX);
         if z1 <= 1.001 {
             reset_zoom();
             return;
         }
         let r = b.get_bounding_client_rect();
-        let (dx, dy) = cx.map(|(x, y)| (x - (r.left() + r.width() / 2.0), y - (r.top() + r.height() / 2.0))).unwrap_or_default();
+        let (dx, dy) = cx
+            .map(|(x, y)| {
+                (
+                    x - (r.left() + r.width() / 2.0),
+                    y - (r.top() + r.height() / 2.0),
+                )
+            })
+            .unwrap_or_default();
         let z0 = zoom.get_untracked();
         let (px, py) = pan.get_untracked();
         let nx = dx - (dx - px) / z0 * z1;
@@ -349,7 +391,10 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         let total = c.pages;
         let shown = if end { total.saturating_sub(1) } else { p };
         let last_in_view = match prefs.get_untracked().mode {
-            ReaderMode::Double => groups().get(group_of(shown)).and_then(|g| g.last().copied()).unwrap_or(shown),
+            ReaderMode::Double => groups()
+                .get(group_of(shown))
+                .and_then(|g| g.last().copied())
+                .unwrap_or(shown),
             _ => shown,
         };
         let saved = if end {
@@ -393,7 +438,9 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             return;
         }
         prefetched.set_value(true);
-        let Some(nc) = chapters.with_value(|l| l.get(index + 1).cloned()) else { return };
+        let Some(nc) = chapters.with_value(|l| l.get(index + 1).cloned()) else {
+            return;
+        };
         let src = prefetch_source.clone();
         leptos::task::spawn_local(async move {
             if let Ok(rc) = ipc::open_chapter(media_id, &src, &nc.id, nc.number).await {
@@ -428,7 +475,11 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         scrolled_to_start.set_value(true);
         let cp = checkpoint.get_untracked();
         let p = page.get_untracked();
-        let cp = if cp.floor() as usize == p { cp } else { p as f64 };
+        let cp = if cp.floor() as usize == p {
+            cp
+        } else {
+            p as f64
+        };
         request_animation_frame(move || {
             if let Some(el) = strip.get_untracked()
                 && let Some(child) = el.children().item(cp.floor() as u32)
@@ -461,7 +512,9 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     };
 
     let on_strip_scroll = move |_| {
-        let (Some(el), Some(sc)) = (strip.get_untracked(), scroller.get_untracked()) else { return };
+        let (Some(el), Some(sc)) = (strip.get_untracked(), scroller.get_untracked()) else {
+            return;
+        };
         let top = f64::from(sc.scroll_top());
         let dy = top - scroll_anchor.get_value();
         if dy > 48.0 {
@@ -485,7 +538,8 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             let r = k.get_bounding_client_rect();
             let i = i as usize;
             if cp.is_none() && i < n && r.bottom() > view_top {
-                cp = Some(i as f64 + ((view_top - r.top()) / r.height().max(1.0)).clamp(0.0, 0.999));
+                cp =
+                    Some(i as f64 + ((view_top - r.top()) / r.height().max(1.0)).clamp(0.0, 0.999));
             }
             if r.bottom() > mid {
                 if i < n && page.get_untracked() != i {
@@ -528,7 +582,9 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         if e.ctrl_key() || e.meta_key() || e.alt_key() {
             return;
         }
-        let target = e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok());
+        let target = e
+            .target()
+            .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok());
         if let Some(t) = &target
             && matches!(t.tag_name().as_str(), "INPUT" | "SELECT" | "TEXTAREA")
         {
@@ -539,7 +595,9 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             }
             return;
         }
-        let on_page = target.as_ref().is_none_or(|t| matches!(t.tag_name().as_str(), "BODY" | "HTML" | "MAIN"));
+        let on_page = target
+            .as_ref()
+            .is_none_or(|t| matches!(t.tag_name().as_str(), "BODY" | "HTML" | "MAIN"));
         let strip = strip_mode();
         let zoomed = zoom.get_untracked() > 1.0;
         if e.key() == "Escape" {
@@ -563,18 +621,48 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             action = Some("prev_page");
         }
         let handled = match action {
-            Some("left") if !strip => { go_left(); true }
-            Some("right") if !strip => { go_right(); true }
-            Some("next_page") if !strip => { next(); true }
-            Some("prev_page") if !strip => { prev(); true }
-            Some("next_page") => { interrupt(); scroll_by_view(0.9); true }
-            Some("prev_page") => { interrupt(); scroll_by_view(-0.9); true }
-            Some("scroll_down") if strip => { interrupt(); scroll_by_view(0.15); true }
-            Some("scroll_up") if strip => { interrupt(); scroll_by_view(-0.15); true }
+            Some("left") if !strip => {
+                go_left();
+                true
+            }
+            Some("right") if !strip => {
+                go_right();
+                true
+            }
+            Some("next_page") if !strip => {
+                next();
+                true
+            }
+            Some("prev_page") if !strip => {
+                prev();
+                true
+            }
+            Some("next_page") => {
+                interrupt();
+                scroll_by_view(0.9);
+                true
+            }
+            Some("prev_page") => {
+                interrupt();
+                scroll_by_view(-0.9);
+                true
+            }
+            Some("scroll_down") if strip => {
+                interrupt();
+                scroll_by_view(0.15);
+                true
+            }
+            Some("scroll_up") if strip => {
+                interrupt();
+                scroll_by_view(-0.15);
+                true
+            }
             Some("first_page") => {
                 interrupt();
                 if strip {
-                    if let Some(sc) = scroller.get_untracked() { sc.set_scroll_top(0); }
+                    if let Some(sc) = scroller.get_untracked() {
+                        sc.set_scroll_top(0);
+                    }
                 } else {
                     at_end.set(false);
                     page.set(0);
@@ -584,23 +672,63 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             Some("last_page") => {
                 interrupt();
                 if strip {
-                    if let Some(sc) = scroller.get_untracked() { sc.set_scroll_top(sc.scroll_height()); }
+                    if let Some(sc) = scroller.get_untracked() {
+                        sc.set_scroll_top(sc.scroll_height());
+                    }
                 } else {
                     at_end.set(false);
                     page.set(pages().saturating_sub(1));
                 }
                 true
             }
-            Some("zoom_in") => { if strip { change_speed(1) } else { zoom_at(zoom.get_untracked() * 1.25, None) }; true }
-            Some("zoom_out") => { if strip { change_speed(-1) } else { zoom_at(zoom.get_untracked() / 1.25, None) }; true }
-            Some("reset_zoom") if !strip => { reset_zoom(); true }
-            Some("autoscroll") if strip => { toggle_scroll(); true }
-            Some("chapters") => { panel.update(|v| *v = !*v); true }
-            Some("prev_chapter") if has_prev => { open_index(index - 1); true }
-            Some("next_chapter") if has_next => { open_index(index + 1); true }
-            Some("toggle_bar") if on_page => { pin_bar(!bar.get_untracked()); true }
-            Some("fullscreen") => { toggle_fullscreen(); true }
-            Some("reading_mode") => { cycle_mode(); true }
+            Some("zoom_in") => {
+                if strip {
+                    change_speed(1)
+                } else {
+                    zoom_at(zoom.get_untracked() * 1.25, None)
+                };
+                true
+            }
+            Some("zoom_out") => {
+                if strip {
+                    change_speed(-1)
+                } else {
+                    zoom_at(zoom.get_untracked() / 1.25, None)
+                };
+                true
+            }
+            Some("reset_zoom") if !strip => {
+                reset_zoom();
+                true
+            }
+            Some("autoscroll") if strip => {
+                toggle_scroll();
+                true
+            }
+            Some("chapters") => {
+                panel.update(|v| *v = !*v);
+                true
+            }
+            Some("prev_chapter") if has_prev => {
+                open_index(index - 1);
+                true
+            }
+            Some("next_chapter") if has_next => {
+                open_index(index + 1);
+                true
+            }
+            Some("toggle_bar") if on_page => {
+                pin_bar(!bar.get_untracked());
+                true
+            }
+            Some("fullscreen") => {
+                toggle_fullscreen();
+                true
+            }
+            Some("reading_mode") => {
+                cycle_mode();
+                true
+            }
             _ => false,
         };
         if handled {
@@ -630,11 +758,17 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
         if e.ctrl_key() {
             e.prevent_default();
             let factor = (1.0 - e.delta_y() * 0.002).clamp(0.5, 1.5);
-            zoom_at(zoom.get_untracked() * factor, Some((f64::from(e.client_x()), f64::from(e.client_y()))));
+            zoom_at(
+                zoom.get_untracked() * factor,
+                Some((f64::from(e.client_x()), f64::from(e.client_y()))),
+            );
         } else if zoom.get_untracked() > 1.0 {
             e.prevent_default();
             let (px, py) = pan.get_untracked();
-            pan.set(clamp_pan((px - e.delta_x(), py - e.delta_y()), zoom.get_untracked()));
+            pan.set(clamp_pan(
+                (px - e.delta_x(), py - e.delta_y()),
+                zoom.get_untracked(),
+            ));
         }
     };
     let end_drag = move |_: web_sys::PointerEvent| {
@@ -644,15 +778,26 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     let transform = move || {
         let (px, py) = pan.get();
         let z = zoom.get();
-        let ease = if dragging.get() { "none" } else { "transform 120ms ease-out" };
-        format!("transform: translate({px}px, {py}px) scale({z}); transition: {ease}; transform-origin: center")
+        let ease = if dragging.get() {
+            "none"
+        } else {
+            "transform 120ms ease-out"
+        };
+        format!(
+            "transform: translate({px}px, {py}px) scale({z}); transition: {ease}; transform-origin: center"
+        )
     };
 
     let title = state.title.clone();
     let chapter_label = format!(
         "{}{}",
         tf("reader.ch_n", &[&fmt_num(number)]),
-        chapter.title.clone().filter(|t| !t.is_empty()).map(|t| format!(" · {t}")).unwrap_or_default()
+        chapter
+            .title
+            .clone()
+            .filter(|t| !t.is_empty())
+            .map(|t| format!(" · {t}"))
+            .unwrap_or_default()
     );
     let chapter_end = move || {
         view! {
@@ -976,7 +1121,11 @@ fn ChapterEnd(
         }
         remaining.set(Some(3));
         let tick = move || {
-            let left = remaining.try_get_untracked().flatten().unwrap_or(0).saturating_sub(1);
+            let left = remaining
+                .try_get_untracked()
+                .flatten()
+                .unwrap_or(0)
+                .saturating_sub(1);
             if left == 0 {
                 stop();
                 on_next.run(());

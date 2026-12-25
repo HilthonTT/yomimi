@@ -36,7 +36,9 @@ pub async fn clear(state: &AppState) {
 }
 
 pub async fn has_client_secret(state: &AppState) -> bool {
-    token::load_secret(&state.paths.data, CLIENT_SECRET).await.is_some()
+    token::load_secret(&state.paths.data, CLIENT_SECRET)
+        .await
+        .is_some()
 }
 
 pub async fn set_client_secret(state: &AppState, secret: &str) -> anyhow::Result<()> {
@@ -48,11 +50,19 @@ pub async fn set_client_secret(state: &AppState, secret: &str) -> anyhow::Result
 }
 
 async fn client(state: &AppState) -> anyhow::Result<App> {
-    let id = state.settings().await.shikimori_client_id.trim().to_string();
+    let id = state
+        .settings()
+        .await
+        .shikimori_client_id
+        .trim()
+        .to_string();
     if id.is_empty() {
         bail!("Set your Shikimori client ID in Settings first.");
     }
-    Ok(App { id, secret: token::load_secret(&state.paths.data, CLIENT_SECRET).await })
+    Ok(App {
+        id,
+        secret: token::load_secret(&state.paths.data, CLIENT_SECRET).await,
+    })
 }
 
 /// Starts a login and returns the page where the person allows it.
@@ -74,7 +84,9 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<Shiki
         if let (Some(p), Some(r)) = (slot.as_ref(), returned.as_deref())
             && r != p.state
         {
-            bail!("This login link belongs to a different login attempt. Start again with \"Log in with Shikimori\".");
+            bail!(
+                "This login link belongs to a different login attempt. Start again with \"Log in with Shikimori\"."
+            );
         }
         slot.take()
     };
@@ -82,19 +94,37 @@ pub async fn finish_login(state: &AppState, input: &str) -> anyhow::Result<Shiki
         bail!("This login link has expired. Start again with \"Log in with Shikimori\".");
     };
     let app = client(state).await?;
-    let tokens = state.shikimori.exchange(&app, &code, &pending.verifier).await?;
+    let tokens = state
+        .shikimori
+        .exchange(&app, &code, &pending.verifier)
+        .await?;
     let user = state.shikimori.me(&tokens.access).await?;
     let _guard = state.shikimori_lock.lock().await;
-    state.store.account_connected(yomimi_store::ListService::Shikimori, &user.id.to_string()).await?;
-    save(state, &Session { tokens, user: user.clone() }).await?;
+    state
+        .store
+        .account_connected(yomimi_store::ListService::Shikimori, &user.id.to_string())
+        .await?;
+    save(
+        state,
+        &Session {
+            tokens,
+            user: user.clone(),
+        },
+    )
+    .await?;
     Ok(user)
 }
 
 /// The login, renewed when it's about to run out. Call with the lock held: a refresh token works once.
 async fn fresh(state: &AppState) -> anyhow::Result<Option<Session>> {
-    let Some(mut s) = session(state).await else { return Ok(None) };
+    let Some(mut s) = session(state).await else {
+        return Ok(None);
+    };
     if s.tokens.expiring() && !s.tokens.refresh.is_empty() {
-        s.tokens = state.shikimori.refresh(&client(state).await?, &s.tokens.refresh).await?;
+        s.tokens = state
+            .shikimori
+            .refresh(&client(state).await?, &s.tokens.refresh)
+            .await?;
         save(state, &s).await?;
     }
     Ok(Some(s))
@@ -116,7 +146,9 @@ async fn send(state: &AppState, limit: usize) -> anyhow::Result<Option<usize>> {
         return Ok(None);
     }
     let _guard = state.shikimori_lock.lock().await;
-    let Some(s) = fresh(state).await? else { return Ok(None) };
+    let Some(s) = fresh(state).await? else {
+        return Ok(None);
+    };
     let mut pending = state.store.shikimori_pending().await?;
     pending.truncate(limit);
     let ids: Vec<i64> = pending.iter().map(|e| e.media.id).collect();
@@ -137,7 +169,10 @@ async fn send(state: &AppState, limit: usize) -> anyhow::Result<Option<usize>> {
                     progress: e.progress,
                     score: score_to_send(e.score, scores.get(&id).copied().flatten()),
                 };
-                state.shikimori.update(&s.tokens.access, s.user.id, &change).await?
+                state
+                    .shikimori
+                    .update(&s.tokens.access, s.user.id, &change)
+                    .await?
             }
         };
         match outcome {

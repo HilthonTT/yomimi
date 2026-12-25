@@ -10,19 +10,32 @@ fn decode(id: i64, name: String, items: &str) -> Playlist {
         name,
         items: items
             .into_iter()
-            .map(|(media_id, episode)| PlaylistItem { media_id, episode, media: None, available: false })
+            .map(|(media_id, episode)| PlaylistItem {
+                media_id,
+                episode,
+                media: None,
+                available: false,
+            })
             .collect(),
     }
 }
 
 impl Store {
     pub async fn playlists(&self) -> anyhow::Result<Vec<Playlist>> {
-        let rows = sqlx::query("SELECT id, name, items FROM playlists ORDER BY updated_at DESC").fetch_all(&self.pool).await?;
-        Ok(rows.iter().map(|r| decode(r.get("id"), r.get("name"), r.get::<&str, _>("items"))).collect())
+        let rows = sqlx::query("SELECT id, name, items FROM playlists ORDER BY updated_at DESC")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| decode(r.get("id"), r.get("name"), r.get::<&str, _>("items")))
+            .collect())
     }
 
     pub async fn playlist(&self, id: i64) -> anyhow::Result<Option<Playlist>> {
-        let row = sqlx::query("SELECT id, name, items FROM playlists WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
+        let row = sqlx::query("SELECT id, name, items FROM playlists WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
         Ok(row.map(|r| decode(r.get("id"), r.get("name"), r.get::<&str, _>("items"))))
     }
 
@@ -39,16 +52,21 @@ impl Store {
                 .await?;
             return Ok(p.id);
         }
-        Ok(sqlx::query_scalar("INSERT INTO playlists (name, items, updated_at) VALUES (?, ?, ?) RETURNING id")
-            .bind(&p.name)
-            .bind(json)
-            .bind(now())
-            .fetch_one(&self.pool)
-            .await?)
+        Ok(sqlx::query_scalar(
+            "INSERT INTO playlists (name, items, updated_at) VALUES (?, ?, ?) RETURNING id",
+        )
+        .bind(&p.name)
+        .bind(json)
+        .bind(now())
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     pub async fn delete_playlist(&self, id: i64) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM playlists WHERE id = ?").bind(id).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM playlists WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 }

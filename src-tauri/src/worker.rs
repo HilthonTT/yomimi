@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use futures::{StreamExt, TryStreamExt};
 use tauri::{AppHandle, Emitter, Manager};
-use yomimi_core::{DownloadSettings, Grouping, JobItem, MangaSource, OutputFormat, PageUrl, num_str};
+use yomimi_core::{
+    DownloadSettings, Grouping, JobItem, MangaSource, OutputFormat, PageUrl, num_str,
+};
 use yomimi_media::book::{Book, BookChapter};
 use yomimi_media::cbz::{self, ComicInfo};
 use yomimi_media::epub::TextChapter;
@@ -38,7 +40,10 @@ impl Jobs {
     fn start(&self, id: &str) -> (u64, Arc<AtomicBool>) {
         let generation = self.generation.fetch_add(1, Ordering::Relaxed);
         let flag = Arc::new(AtomicBool::new(false));
-        self.running.lock().unwrap().insert(id.to_string(), (generation, flag.clone()));
+        self.running
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), (generation, flag.clone()));
         (generation, flag)
     }
 
@@ -81,9 +86,14 @@ pub fn spawn(app: AppHandle) {
         let state = app.state::<AppState>();
         match state.store.downloads().await {
             Ok(all) => {
-                let unfinished = all.into_iter().filter(|d| d.state != "done").map(|d| d.id).collect();
+                let unfinished = all
+                    .into_iter()
+                    .filter(|d| d.state != "done")
+                    .map(|d| d.id)
+                    .collect();
                 let downloads = state.paths.downloads.clone();
-                let _ = tokio::task::spawn_blocking(move || spool::sweep(&downloads, &unfinished)).await;
+                let _ = tokio::task::spawn_blocking(move || spool::sweep(&downloads, &unfinished))
+                    .await;
             }
             Err(e) => tracing::warn!("couldn't check for leftover pages: {e:#}"),
         }
@@ -95,7 +105,11 @@ pub fn spawn(app: AppHandle) {
             });
             let settings = state.settings().await;
             // In offline mode, the queue waits.
-            let limit = if settings.offline_mode { 0 } else { settings.downloads.clamped().chapter_concurrency as usize };
+            let limit = if settings.offline_mode {
+                0
+            } else {
+                settings.downloads.clamped().chapter_concurrency as usize
+            };
             let mut started = false;
             while state.jobs.count() < limit {
                 match state.store.next_queued().await {
@@ -103,7 +117,9 @@ pub fn spawn(app: AppHandle) {
                         started = true;
                         let (generation, cancel) = state.jobs.start(&job.download.id);
                         let app = app.clone();
-                        tauri::async_runtime::spawn(async move { run(app, job, generation, cancel).await });
+                        tauri::async_runtime::spawn(async move {
+                            run(app, job, generation, cancel).await
+                        });
                     }
                     Ok(None) => break,
                     Err(e) => {
@@ -131,18 +147,29 @@ pub fn spawn(app: AppHandle) {
 /// Pauses running torrents in offline mode and resumes the same ones afterwards. True when some
 /// need another try soon.
 async fn hold_torrents(state: &AppState) -> anyhow::Result<bool> {
-    let saved = state.store.get_value(HELD_TORRENTS_KEY).await?.unwrap_or_default();
+    let saved = state
+        .store
+        .get_value(HELD_TORRENTS_KEY)
+        .await?
+        .unwrap_or_default();
     let before: Vec<String> = serde_json::from_str(&saved).unwrap_or_default();
     let mut held = before.clone();
     let again = if state.settings().await.offline_mode {
         // An episode that's being watched keeps loading until it's closed.
-        state.hub.torrents.hold(&mut held, |id| state.torrent_in_use(id)).await
+        state
+            .hub
+            .torrents
+            .hold(&mut held, |id| state.torrent_in_use(id))
+            .await
     } else {
         state.hub.torrents.release(&mut held).await;
         !held.is_empty()
     };
     if held != before {
-        state.store.set_value(HELD_TORRENTS_KEY, &serde_json::to_string(&held)?).await?;
+        state
+            .store
+            .set_value(HELD_TORRENTS_KEY, &serde_json::to_string(&held)?)
+            .await?;
     }
     Ok(again)
 }
@@ -157,14 +184,22 @@ async fn run(app: AppHandle, job: DownloadJob, generation: u64, cancel: Arc<Atom
         Err(_) if cancel.load(Ordering::Relaxed) => Ok(()),
         Err(e) => {
             tracing::warn!("download {id} failed: {e:#}");
-            state.store.finish_job(&id, "failed", Some(&format!("{e:#}"))).await
+            state
+                .store
+                .finish_job(&id, "failed", Some(&format!("{e:#}")))
+                .await
         }
     };
     if let Err(e) = outcome {
         tracing::error!("download {id}: couldn't save its state: {e:#}");
     }
     // Failed and paused downloads keep their pages, to continue from there.
-    if let Ok(None) = state.store.download(&id).await.map(|d| d.filter(|d| d.state != "done")) {
+    if let Ok(None) = state
+        .store
+        .download(&id)
+        .await
+        .map(|d| d.filter(|d| d.state != "done"))
+    {
         Spool::new(&state.paths.downloads, &id).clear();
     }
     state.jobs.finish(&id, generation);
@@ -202,8 +237,17 @@ async fn after_download(app: &AppHandle, job: &DownloadJob) {
         Ok(Err(e)) => Some(format!("couldn't start: {e}")),
         Ok(Ok(out)) if !out.status.success() => {
             let err = String::from_utf8_lossy(&out.stderr);
-            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
-            Some(if last.is_empty() { format!("exited with {}", out.status) } else { format!("exited with {}: {last}", out.status) })
+            let last = err
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("")
+                .trim();
+            Some(if last.is_empty() {
+                format!("exited with {}", out.status)
+            } else {
+                format!("exited with {}: {last}", out.status)
+            })
         }
         Ok(Ok(_)) => None,
     };
@@ -244,7 +288,11 @@ fn stopped(cancel: &AtomicBool) -> anyhow::Result<()> {
 }
 
 async fn still_wanted(state: &AppState, id: &str, cancel: &AtomicBool) -> anyhow::Result<()> {
-    let active = state.store.download(id).await?.is_some_and(|d| d.state == "active");
+    let active = state
+        .store
+        .download(id)
+        .await?
+        .is_some_and(|d| d.state == "active");
     if !active {
         cancel.store(true, Ordering::Relaxed);
     }
@@ -256,7 +304,12 @@ async fn backoff(attempt: u32) {
 }
 
 /// Asks the source for something about a chapter, again when it fails.
-async fn ask<T, F>(item: &JobItem, retries: u8, cancel: &AtomicBool, request: impl Fn() -> F) -> anyhow::Result<T>
+async fn ask<T, F>(
+    item: &JobItem,
+    retries: u8,
+    cancel: &AtomicBool,
+    request: impl Fn() -> F,
+) -> anyhow::Result<T>
 where
     F: Future<Output = anyhow::Result<T>>,
 {
@@ -265,7 +318,9 @@ where
         stopped(cancel)?;
         match request().await {
             Ok(v) => return Ok(v),
-            Err(e) if attempt >= retries as u32 => return Err(e.context(format!("chapter {}", num_str(item.number)))),
+            Err(e) if attempt >= retries as u32 => {
+                return Err(e.context(format!("chapter {}", num_str(item.number))));
+            }
             Err(e) => tracing::debug!("the source failed, retrying: {e:#}"),
         }
         backoff(attempt).await;
@@ -273,10 +328,18 @@ where
     }
 }
 
-async fn chapter_pages(source: &dyn MangaSource, item: &JobItem, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<PageUrl>> {
+async fn chapter_pages(
+    source: &dyn MangaSource,
+    item: &JobItem,
+    retries: u8,
+    cancel: &AtomicBool,
+) -> anyhow::Result<Vec<PageUrl>> {
     let pages = ask(item, retries, cancel, || source.pages(&item.chapter_id)).await?;
     if pages.is_empty() {
-        bail!("the source returned no pages for chapter {}", num_str(item.number));
+        bail!(
+            "the source returned no pages for chapter {}",
+            num_str(item.number)
+        );
     }
     Ok(pages)
 }
@@ -291,48 +354,92 @@ async fn save_text(
     cancel: &AtomicBool,
     part: &Path,
 ) -> anyhow::Result<()> {
-    let text = ask(item, options.retries, cancel, || source.text(&item.chapter_id)).await?;
-    let (xhtml, images) = tokio::task::spawn_blocking(move || novel::web_to_xhtml(&text.html, text.url.as_deref())).await?;
+    let text = ask(item, options.retries, cancel, || {
+        source.text(&item.chapter_id)
+    })
+    .await?;
+    let (xhtml, images) =
+        tokio::task::spawn_blocking(move || novel::web_to_xhtml(&text.html, text.url.as_deref()))
+            .await?;
     if images.is_empty() && !novel::has_text(&xhtml) {
-        bail!("the source returned no text for chapter {}", num_str(item.number));
+        bail!(
+            "the source returned no text for chapter {}",
+            num_str(item.number)
+        );
     }
-    tokio::fs::write(Spool::page(part, 0), xhtml).await.context("couldn't save the text to the download folder")?;
-    let images = source.text_images(images).await;
-    futures::stream::iter(images.into_iter().enumerate().filter_map(|(n, p)| Some((n, p?))))
-        .map(|(n, p)| async move {
-            match fetch_page(pages, &p, options.retries, cancel).await {
-                Ok(bytes) => tokio::fs::write(Spool::page(part, n + 1), bytes).await.context("couldn't save an image to the download folder"),
-                Err(e) => {
-                    stopped(cancel)?;
-                    tracing::warn!("chapter {}: leaving out image {}: {e:#}", num_str(item.number), n + 1);
-                    Ok(())
-                }
-            }
-        })
-        .buffered(options.page_concurrency as usize)
-        .try_collect()
+    tokio::fs::write(Spool::page(part, 0), xhtml)
         .await
+        .context("couldn't save the text to the download folder")?;
+    let images = source.text_images(images).await;
+    futures::stream::iter(
+        images
+            .into_iter()
+            .enumerate()
+            .filter_map(|(n, p)| Some((n, p?))),
+    )
+    .map(|(n, p)| async move {
+        match fetch_page(pages, &p, options.retries, cancel).await {
+            Ok(bytes) => tokio::fs::write(Spool::page(part, n + 1), bytes)
+                .await
+                .context("couldn't save an image to the download folder"),
+            Err(e) => {
+                stopped(cancel)?;
+                tracing::warn!(
+                    "chapter {}: leaving out image {}: {e:#}",
+                    num_str(item.number),
+                    n + 1
+                );
+                Ok(())
+            }
+        }
+    })
+    .buffered(options.page_concurrency as usize)
+    .try_collect()
+    .await
 }
 
 /// The files `save_text` made, ready to go in a book.
 fn text_chapter(chapter: BookChapter<PathBuf>) -> anyhow::Result<TextChapter> {
     let mut files = chapter.pages.into_iter();
     let text = files.next().context("the saved text is missing")?;
-    let number = |p: &Path| p.file_name()?.to_str()?.parse::<usize>().ok()?.checked_sub(1);
+    let number = |p: &Path| {
+        p.file_name()?
+            .to_str()?
+            .parse::<usize>()
+            .ok()?
+            .checked_sub(1)
+    };
     let images = files.filter_map(|p| Some((number(&p)?, p))).collect();
-    Ok(TextChapter { title: chapter.title, text, images })
+    Ok(TextChapter {
+        title: chapter.title,
+        text,
+        images,
+    })
 }
 
-async fn fetch_page(pages: &PageCache, page: &PageUrl, retries: u8, cancel: &AtomicBool) -> anyhow::Result<Vec<u8>> {
+async fn fetch_page(
+    pages: &PageCache,
+    page: &PageUrl,
+    retries: u8,
+    cancel: &AtomicBool,
+) -> anyhow::Result<Vec<u8>> {
     let mut attempt = 0;
     loop {
         stopped(cancel)?;
         match pages.fetch_once(page).await {
-            Ok(bytes) if yomimi_media::cbz::looks_like_text(&bytes) && attempt >= retries as u32 => {
-                bail!("the site sent a web page instead of the image. It may be blocking downloads; try again later")
+            Ok(bytes)
+                if yomimi_media::cbz::looks_like_text(&bytes) && attempt >= retries as u32 =>
+            {
+                bail!(
+                    "the site sent a web page instead of the image. It may be blocking downloads; try again later"
+                )
             }
-            Ok(bytes) if !bytes.is_empty() && !yomimi_media::cbz::looks_like_text(&bytes) => return Ok(bytes),
-            Ok(_) if attempt >= retries as u32 => bail!("the site sent an empty page. Try again later"),
+            Ok(bytes) if !bytes.is_empty() && !yomimi_media::cbz::looks_like_text(&bytes) => {
+                return Ok(bytes);
+            }
+            Ok(_) if attempt >= retries as u32 => {
+                bail!("the site sent an empty page. Try again later")
+            }
             Err(e) if attempt >= retries as u32 => return Err(e),
             _ => {}
         }
@@ -359,22 +466,31 @@ async fn chapter_images(
     let retries = options.retries;
     let pages = chapter_pages(source, item, retries, cancel).await?;
     let total = pages.len() as i64;
-    state.store.set_job_progress(id, i as i64, Some(item.number), 0, Some(total)).await?;
+    state
+        .store
+        .set_job_progress(id, i as i64, Some(item.number), 0, Some(total))
+        .await?;
     let done = AtomicI64::new(0);
     futures::stream::iter(pages.into_iter().enumerate())
         .map(|(n, p)| async move {
             let save = async {
                 let bytes = fetch_page(&state.hub.pages, &p, retries, cancel).await?;
-                tokio::fs::write(Spool::page(part, n), bytes).await.context("couldn't save the page to the download folder")
+                tokio::fs::write(Spool::page(part, n), bytes)
+                    .await
+                    .context("couldn't save the page to the download folder")
             };
-            save.await.with_context(|| format!("chapter {}, page {}", num_str(item.number), n + 1))
+            save.await
+                .with_context(|| format!("chapter {}, page {}", num_str(item.number), n + 1))
         })
         .buffered(options.page_concurrency as usize)
         .try_for_each(|()| {
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
             async move {
                 if n == total || n % 3 == 0 {
-                    state.store.set_job_progress(id, i as i64, Some(item.number), n, Some(total)).await?;
+                    state
+                        .store
+                        .set_job_progress(id, i as i64, Some(item.number), n, Some(total))
+                        .await?;
                     state.jobs.emit_throttled(app);
                 }
                 Ok(())
@@ -383,7 +499,12 @@ async fn chapter_images(
         .await
 }
 
-async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: &AtomicBool) -> anyhow::Result<bool> {
+async fn download(
+    app: &AppHandle,
+    state: &AppState,
+    job: &DownloadJob,
+    cancel: &AtomicBool,
+) -> anyhow::Result<bool> {
     let d = &job.download;
     let path = PathBuf::from(&d.path);
     if job.options.skip_existing && path.exists() {
@@ -395,45 +516,93 @@ async fn download(app: &AppHandle, state: &AppState, job: &DownloadJob, cancel: 
     let mut chapters = Vec::with_capacity(job.items.len());
     for (i, item) in job.items.iter().enumerate() {
         still_wanted(state, &d.id, cancel).await?;
-        state.store.set_job_progress(&d.id, i as i64, Some(item.number), 0, None).await?;
+        state
+            .store
+            .set_job_progress(&d.id, i as i64, Some(item.number), 0, None)
+            .await?;
         state.jobs.emit_throttled(app);
         let pages = match spool.finished(i) {
             Some(pages) => pages,
             None => {
-                let part = spool.begin(i).context("couldn't create a folder for the pages")?;
-                let mut res = chapter_images(app, state, source.as_ref(), &d.id, i, item, &options, cancel, &part).await;
+                let part = spool
+                    .begin(i)
+                    .context("couldn't create a folder for the pages")?;
+                let mut res = chapter_images(
+                    app,
+                    state,
+                    source.as_ref(),
+                    &d.id,
+                    i,
+                    item,
+                    &options,
+                    cancel,
+                    &part,
+                )
+                .await;
                 if let Err(e) = &res
                     && !cancel.load(Ordering::Relaxed)
                 {
-                    tracing::debug!("chapter download failed, retrying with fresh page links: {e:#}");
+                    tracing::debug!(
+                        "chapter download failed, retrying with fresh page links: {e:#}"
+                    );
                     // The page list may have changed, so start from an empty folder.
                     let _ = tokio::fs::remove_dir_all(&part).await;
                     tokio::fs::create_dir_all(&part).await?;
-                    res = chapter_images(app, state, source.as_ref(), &d.id, i, item, &options, cancel, &part).await;
+                    res = chapter_images(
+                        app,
+                        state,
+                        source.as_ref(),
+                        &d.id,
+                        i,
+                        item,
+                        &options,
+                        cancel,
+                        &part,
+                    )
+                    .await;
                 }
                 if let Err(e) = res {
                     let _ = tokio::fs::remove_dir_all(&part).await;
                     return Err(e);
                 }
-                spool.commit(&part, i).context("couldn't keep the chapter's pages")?;
-                spool.finished(i).with_context(|| format!("chapter {}: the saved pages are missing", num_str(item.number)))?
+                spool
+                    .commit(&part, i)
+                    .context("couldn't keep the chapter's pages")?;
+                spool.finished(i).with_context(|| {
+                    format!(
+                        "chapter {}: the saved pages are missing",
+                        num_str(item.number)
+                    )
+                })?
             }
         };
-        chapters.push(BookChapter { title: chapter_title(item), pages });
+        chapters.push(BookChapter {
+            title: chapter_title(item),
+            pages,
+        });
     }
     still_wanted(state, &d.id, cancel).await?;
     write(state, job, chapters, source.is_novel()).await?;
     Ok(true)
 }
 
-async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<PathBuf>>, novel: bool) -> anyhow::Result<()> {
+async fn write(
+    state: &AppState,
+    job: &DownloadJob,
+    chapters: Vec<BookChapter<PathBuf>>,
+    novel: bool,
+) -> anyhow::Result<()> {
     let d = &job.download;
     let details = match d.media_id {
         Some(m) => state.store.cached_details(m).await?,
         None => None,
     };
     let series = d.series.clone().unwrap_or_else(|| d.title.clone());
-    let mut groups: Vec<&str> = job.items.iter().filter_map(|i| i.group.as_deref()).collect();
+    let mut groups: Vec<&str> = job
+        .items
+        .iter()
+        .filter_map(|i| i.group.as_deref())
+        .collect();
     groups.sort();
     groups.dedup();
     let translator = (!groups.is_empty()).then(|| groups.join(", "));
@@ -458,7 +627,11 @@ async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<Pa
         web: web.as_deref(),
         manga_rtl: rtl,
         translator: translator.as_deref(),
-        volume: job.volume.as_deref().or(first.volume.as_deref()).filter(|_| d.kind != Grouping::Bundle),
+        volume: job
+            .volume
+            .as_deref()
+            .or(first.volume.as_deref())
+            .filter(|_| d.kind != Grouping::Bundle),
     };
     let xml = info.to_xml();
     let path = PathBuf::from(&d.path);
@@ -471,7 +644,10 @@ async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<Pa
     if novel {
         let language = first.language.clone().unwrap_or_else(|| "und".into());
         return tokio::task::spawn_blocking(move || {
-            let chapters = chapters.into_iter().map(text_chapter).collect::<anyhow::Result<Vec<_>>>()?;
+            let chapters = chapters
+                .into_iter()
+                .map(text_chapter)
+                .collect::<anyhow::Result<Vec<_>>>()?;
             yomimi_media::epub::write_text_epub(&path, &book_title, &language, &chapters)
         })
         .await?;
@@ -479,7 +655,12 @@ async fn write(state: &AppState, job: &DownloadJob, chapters: Vec<BookChapter<Pa
     let language = first.language.clone().unwrap_or_else(|| "en".into());
     let format = d.format;
     tokio::task::spawn_blocking(move || {
-        let book = Book { title: &book_title, language: &language, rtl, chapters: &chapters };
+        let book = Book {
+            title: &book_title,
+            language: &language,
+            rtl,
+            chapters: &chapters,
+        };
         match format {
             OutputFormat::Cbz if single => cbz::write_cbz(&path, &chapters[0].pages, &xml),
             OutputFormat::Cbz => cbz::write_cbz_bundle(&path, &chapters, &xml),
@@ -525,11 +706,25 @@ mod tests {
             if self.asked.fetch_add(1, Ordering::Relaxed) == 0 {
                 bail!("busy");
             }
-            let html = if id == "empty" { "<div> <br></div>" } else { "<p>Hello<img src=/blocked.png><img src=/gone.png><img src=/a.png></p>" };
-            Ok(ChapterText { html: html.into(), url: Some(self.base.clone()) })
+            let html = if id == "empty" {
+                "<div> <br></div>"
+            } else {
+                "<p>Hello<img src=/blocked.png><img src=/gone.png><img src=/a.png></p>"
+            };
+            Ok(ChapterText {
+                html: html.into(),
+                url: Some(self.base.clone()),
+            })
         }
         async fn text_images(&self, urls: Vec<String>) -> Vec<Option<PageUrl>> {
-            urls.into_iter().map(|url| (!url.contains("blocked")).then(|| PageUrl { url, headers: Default::default() })).collect()
+            urls.into_iter()
+                .map(|url| {
+                    (!url.contains("blocked")).then(|| PageUrl {
+                        url,
+                        headers: Default::default(),
+                    })
+                })
+                .collect()
         }
     }
 
@@ -551,30 +746,63 @@ mod tests {
 
     #[tokio::test]
     async fn saves_novel_chapters_as_a_book() {
-        let dir = std::env::temp_dir().join(format!("yomimi-worker-{}", uuid::Uuid::new_v4().simple()));
-        let site = Site { base: image_server().await, asked: AtomicU64::new(0) };
+        let dir =
+            std::env::temp_dir().join(format!("yomimi-worker-{}", uuid::Uuid::new_v4().simple()));
+        let site = Site {
+            base: image_server().await,
+            asked: AtomicU64::new(0),
+        };
         let cache = PageCache::new(dir.join("cache"), 0, reqwest::Client::new());
-        let options = DownloadSettings { retries: 1, ..Default::default() };
+        let options = DownloadSettings {
+            retries: 1,
+            ..Default::default()
+        };
         let cancel = AtomicBool::new(false);
-        let mut item = JobItem { chapter_id: "1".into(), number: 1.0, title: None, group: None, volume: None, language: None };
+        let mut item = JobItem {
+            chapter_id: "1".into(),
+            number: 1.0,
+            title: None,
+            group: None,
+            volume: None,
+            language: None,
+        };
         let spool = Spool::new(&dir, "job");
         let part = spool.begin(0).unwrap();
-        save_text(&cache, &site, &item, &options, &cancel, &part).await.unwrap();
+        save_text(&cache, &site, &item, &options, &cancel, &part)
+            .await
+            .unwrap();
         spool.commit(&part, 0).unwrap();
 
-        let chapter = text_chapter(BookChapter { title: chapter_title(&item), pages: spool.finished(0).unwrap() }).unwrap();
-        assert_eq!(chapter.images.iter().map(|(n, _)| *n).collect::<Vec<_>>(), [2], "only the image that works, with its own number");
+        let chapter = text_chapter(BookChapter {
+            title: chapter_title(&item),
+            pages: spool.finished(0).unwrap(),
+        })
+        .unwrap();
+        assert_eq!(
+            chapter.images.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+            [2],
+            "only the image that works, with its own number"
+        );
         let path = dir.join("book.epub");
         yomimi_media::epub::write_text_epub(&path, "T", "en", &[chapter]).unwrap();
         let book = novel::open_book(&path).unwrap();
         let html = novel::chapter_html(&path, &book, 0, "/").unwrap();
-        assert!(html.contains("<p>Hello<img ") && html.matches("<img").count() == 1, "{html}");
+        assert!(
+            html.contains("<p>Hello<img ") && html.matches("<img").count() == 1,
+            "{html}"
+        );
 
         item.chapter_id = "empty".into();
-        let e = save_text(&cache, &site, &item, &options, &cancel, &part).await.unwrap_err();
+        let e = save_text(&cache, &site, &item, &options, &cancel, &part)
+            .await
+            .unwrap_err();
         assert!(e.to_string().contains("no text for chapter 1"), "{e:#}");
         cancel.store(true, Ordering::Relaxed);
-        assert!(save_text(&cache, &site, &item, &options, &cancel, &part).await.is_err());
+        assert!(
+            save_text(&cache, &site, &item, &options, &cancel, &part)
+                .await
+                .is_err()
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -604,7 +832,14 @@ mod tests {
 
     #[test]
     fn chapter_titles() {
-        let mut item = JobItem { chapter_id: "x".into(), number: 3.5, title: None, group: None, volume: None, language: None };
+        let mut item = JobItem {
+            chapter_id: "x".into(),
+            number: 3.5,
+            title: None,
+            group: None,
+            volume: None,
+            language: None,
+        };
         assert_eq!(chapter_title(&item), "Chapter 3.5");
         item.title = Some(" Hi ".into());
         assert_eq!(chapter_title(&item), "Chapter 3.5: Hi");

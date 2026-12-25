@@ -7,7 +7,10 @@ use super::*;
 pub(super) enum Sleep {
     EndOfEpisode,
     /// At a `Date.now()` time, set for a number of minutes.
-    At { deadline: f64, minutes: u32 },
+    At {
+        deadline: f64,
+        minutes: u32,
+    },
 }
 
 pub(super) const SLEEP_MINUTES: &[u32] = &[15, 30, 45, 60, 90];
@@ -25,7 +28,12 @@ pub(super) struct SleepTimer(pub(super) RwSignal<Option<Sleep>>);
 
 pub(super) fn sleep_choices() -> Vec<Option<Sleep>> {
     let mut v = vec![None, Some(Sleep::EndOfEpisode)];
-    v.extend(SLEEP_MINUTES.iter().map(|m| Some(Sleep::At { deadline: 0.0, minutes: *m })));
+    v.extend(SLEEP_MINUTES.iter().map(|m| {
+        Some(Sleep::At {
+            deadline: 0.0,
+            minutes: *m,
+        })
+    }));
     v
 }
 
@@ -58,10 +66,22 @@ mod tests {
 
     #[test]
     fn same_choice_ignores_the_deadline() {
-        let a = Some(Sleep::At { deadline: 1.0, minutes: 30 });
-        let b = Some(Sleep::At { deadline: 999.0, minutes: 30 });
+        let a = Some(Sleep::At {
+            deadline: 1.0,
+            minutes: 30,
+        });
+        let b = Some(Sleep::At {
+            deadline: 999.0,
+            minutes: 30,
+        });
         assert!(same_choice(a, b));
-        assert!(!same_choice(a, Some(Sleep::At { deadline: 1.0, minutes: 45 })));
+        assert!(!same_choice(
+            a,
+            Some(Sleep::At {
+                deadline: 1.0,
+                minutes: 45
+            })
+        ));
         assert!(!same_choice(a, Some(Sleep::EndOfEpisode)));
         assert!(same_choice(None, None));
     }

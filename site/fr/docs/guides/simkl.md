@@ -35,7 +35,7 @@ Se connecter ne change encore rien sur Simkl. Seuls les changements que vous fai
 - Les changements sont envoyés en arrière-plan avec votre synchronisation AniList, selon l'**Intervalle de synchronisation**, et quand vous fermez yomimi. **Synchroniser** les envoie immédiatement.
 - La carte indique combien d'animés sont encore en attente.
 - Les titres sont trouvés sur Simkl grâce à leur ID AniList et leur ID MyAnimeList. Les titres absents de Simkl sont ignorés.
-- La progression est envoyée sous forme d'épisodes vus : passer de l'épisode 3 au 5 marque les épisodes 4 et 5. Baisser la progression retire les épisodes suivants.
+- La progression est envoyée sous forme d'épisodes vus : passer de l'épisode 3 au 5 marque les épisodes 4 et 5. Baisser la progression retire les épisodes suivants. La première fois que vous modifiez un animé que vous aviez avant de vous connecter, tous les épisodes vus sont marqués. Revoir un animé ne retire pas les marques sur Simkl.
 - Les notes sont arrondies sur l'échelle de 1 à 10 de Simkl. Effacer une note retire la note sur Simkl. **En revisionnage** est envoyé comme **Watching**, et **En pause** comme **On hold**.
 - Simkl accepte environ une demande de modification par seconde, donc yomimi envoie les changements par lots de 100 animés au plus.
 

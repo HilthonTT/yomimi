@@ -27,7 +27,11 @@ pub struct Lock {
 impl Lock {
     /// Starts locked when a password is set.
     pub fn new(data: &Path) -> Self {
-        let lock = Self { file: data.join(FILE), locked: AtomicBool::new(false), checking: Default::default() };
+        let lock = Self {
+            file: data.join(FILE),
+            locked: AtomicBool::new(false),
+            checking: Default::default(),
+        };
         lock.lock();
         lock
     }
@@ -39,7 +43,10 @@ impl Lock {
 
     pub fn status(&self) -> LockStatus {
         let enabled = self.enabled();
-        LockStatus { enabled, locked: enabled && self.locked.load(Ordering::SeqCst) }
+        LockStatus {
+            enabled,
+            locked: enabled && self.locked.load(Ordering::SeqCst),
+        }
     }
 
     /// Returns whether it's locked now, which takes a password.
@@ -53,7 +60,9 @@ impl Lock {
         if !self.enabled() {
             return Ok(());
         }
-        let stored = tokio::fs::read_to_string(&self.file).await.context("Couldn't read the lock password")?;
+        let stored = tokio::fs::read_to_string(&self.file)
+            .await
+            .context("Couldn't read the lock password")?;
         if !verify_password(stored, password.to_string()).await.0 {
             // Slows down guessing.
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -75,7 +84,9 @@ impl Lock {
         self.check(current).await?;
         let Some(new) = new else {
             return match tokio::fs::remove_file(&self.file).await {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).context("Couldn't remove the lock password"),
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(e).context("Couldn't remove the lock password")
+                }
                 _ => Ok(()),
             };
         };
@@ -85,8 +96,12 @@ impl Lock {
         let hash = hash_password(new.to_string()).await?;
         // A half-written file would lock the owner out.
         let partial = self.file.with_extension("part");
-        tokio::fs::write(&partial, hash).await.context("Couldn't save the lock password")?;
-        tokio::fs::rename(&partial, &self.file).await.context("Couldn't save the lock password")
+        tokio::fs::write(&partial, hash)
+            .await
+            .context("Couldn't save the lock password")?;
+        tokio::fs::rename(&partial, &self.file)
+            .await
+            .context("Couldn't save the lock password")
     }
 }
 
@@ -109,20 +124,38 @@ mod tests {
         assert_eq!(lock.status(), LockStatus::default());
         assert!(!lock.lock(), "nothing to lock without a password");
 
-        assert!(lock.set_password("", Some("123")).await.is_err(), "too short");
+        assert!(
+            lock.set_password("", Some("123")).await.is_err(),
+            "too short"
+        );
         lock.set_password("", Some("1234")).await.unwrap();
-        assert!(!std::fs::read_to_string(dir.join(FILE)).unwrap().contains("1234"));
-        assert_eq!(lock.status(), LockStatus { enabled: true, locked: false });
+        assert!(
+            !std::fs::read_to_string(dir.join(FILE))
+                .unwrap()
+                .contains("1234")
+        );
+        assert_eq!(
+            lock.status(),
+            LockStatus {
+                enabled: true,
+                locked: false
+            }
+        );
 
         let lock = Lock::new(&dir);
         assert!(lock.status().locked, "locked after a restart");
         assert!(lock.unlock("4321").await.is_err());
-        assert!(lock.set_password("4321", None).await.is_err(), "removing it takes the password");
+        assert!(
+            lock.set_password("4321", None).await.is_err(),
+            "removing it takes the password"
+        );
         assert!(lock.status().locked);
         lock.unlock("1234").await.unwrap();
         assert!(!lock.status().locked);
 
-        lock.set_password("1234", Some("open sesame")).await.unwrap();
+        lock.set_password("1234", Some("open sesame"))
+            .await
+            .unwrap();
         assert!(lock.lock());
         assert!(lock.unlock("1234").await.is_err());
         lock.unlock("open sesame").await.unwrap();
@@ -135,7 +168,10 @@ mod tests {
     async fn deleting_the_file_clears_a_forgotten_password() {
         let dir = std::env::temp_dir().join(format!("yomimi-lock-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        Lock::new(&dir).set_password("", Some("forgotten")).await.unwrap();
+        Lock::new(&dir)
+            .set_password("", Some("forgotten"))
+            .await
+            .unwrap();
         let lock = Lock::new(&dir);
         assert!(lock.status().locked);
         std::fs::remove_file(dir.join(FILE)).unwrap();

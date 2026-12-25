@@ -63,11 +63,18 @@ pub fn AloudBar(
     chrome: Signal<String>,
     button: Signal<String>,
 ) -> impl IntoView {
-    let round = "grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors duration-150";
+    let round =
+        "grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors duration-150";
     let select = "h-9 rounded-full border-0 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent";
     let voices: Vec<Voice> = serde_wasm_bindgen::from_value(voices_js(&lang)).unwrap_or_default();
     let playing = move || state.get() == Aloud::Playing;
-    let toggle_label = move || if playing() { t("novel.aloud_pause") } else { t("novel.aloud_resume") };
+    let toggle_label = move || {
+        if playing() {
+            t("novel.aloud_pause")
+        } else {
+            t("novel.aloud_resume")
+        }
+    };
     // Options are drawn by the system, which needs solid colours.
     let option = "background:#fff;color:#111;";
     view! {

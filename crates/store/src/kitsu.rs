@@ -13,7 +13,8 @@ impl Store {
         let mut out = HashMap::new();
         for chunk in ids.chunks(400) {
             let marks = vec!["?"; chunk.len()].join(",");
-            let sql = format!("SELECT media_id, kitsu_id FROM kitsu_ids WHERE media_id IN ({marks})");
+            let sql =
+                format!("SELECT media_id, kitsu_id FROM kitsu_ids WHERE media_id IN ({marks})");
             let mut q = sqlx::query(&sql);
             for id in chunk {
                 q = q.bind(id);
@@ -41,7 +42,9 @@ impl Store {
     }
 
     pub async fn kitsu_pending_count(&self) -> anyhow::Result<i64> {
-        let (n,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM library l {PENDING}")).fetch_one(&self.pool).await?;
+        let (n,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM library l {PENDING}"))
+            .fetch_one(&self.pool)
+            .await?;
         Ok(n)
     }
 
@@ -71,7 +74,9 @@ impl Store {
     }
 
     pub async fn kitsu_reset(&self) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM kitsu_sync").execute(&self.pool).await?;
+        sqlx::query("DELETE FROM kitsu_sync")
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 }

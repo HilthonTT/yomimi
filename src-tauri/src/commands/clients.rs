@@ -14,7 +14,9 @@ pub async fn test_torrent_client(client: TorrentClient) -> Result<String> {
 
 #[tauri::command]
 pub async fn client_torrents(state: State<'_, AppState>) -> Result<Vec<ClientTorrent>> {
-    let Some(c) = crate::clients::client(&state).await? else { return Ok(vec![]) };
+    let Some(c) = crate::clients::client(&state).await? else {
+        return Ok(vec![]);
+    };
     let category = state.settings().await.torrent_client.category;
     Ok(c.list(category.trim()).await?)
 }
@@ -36,7 +38,12 @@ pub async fn send_to_client(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn client_action(app: AppHandle, state: State<'_, AppState>, hash: String, action: String) -> Result<()> {
+pub async fn client_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    hash: String,
+    action: String,
+) -> Result<()> {
     let Some(c) = crate::clients::client(&state).await? else {
         return err("No torrent client is set up.");
     };

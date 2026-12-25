@@ -25,26 +25,33 @@ pub fn Home() -> impl IntoView {
                 .and_then(|r| r.ok())
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|e| e.media.kind == kind && matches!(e.status, ListStatus::Current | ListStatus::Repeating))
+                .filter(|e| {
+                    e.media.kind == kind
+                        && matches!(e.status, ListStatus::Current | ListStatus::Repeating)
+                })
                 .take(20)
                 .collect();
-            (!entries.is_empty()).then(|| view! {
-                <Shelf title=t(title).to_string()>
-                    {entries
-                        .into_iter()
-                        .map(|e| {
-                            let p = entry_progress(&e).unwrap_or(0.0);
-                            let sub = entry_subtitle(&e);
-                            view! { <MediaCard media=e.media progress=p subtitle=sub/> }
-                        })
-                        .collect_view()}
-                </Shelf>
+            (!entries.is_empty()).then(|| {
+                view! {
+                    <Shelf title=t(title).to_string()>
+                        {entries
+                            .into_iter()
+                            .map(|e| {
+                                let p = entry_progress(&e).unwrap_or(0.0);
+                                let sub = entry_subtitle(&e);
+                                view! { <MediaCard media=e.media progress=p subtitle=sub/> }
+                            })
+                            .collect_view()}
+                    </Shelf>
+                }
             })
         }
     };
 
-    let remote_row = move |res: LocalResource<Result<Vec<yomimi_core::MediaSummary>, String>>, title: &'static str| {
-        move || match res.get() {
+    let remote_row = move |res: LocalResource<Result<Vec<yomimi_core::MediaSummary>, String>>,
+                           title: &'static str| {
+        move || {
+            match res.get() {
             None => view! {
                 <section class="mb-10 px-10">
                     <h2 class="mb-4 text-lg font-semibold tracking-tight">{t(title)}</h2>
@@ -59,6 +66,7 @@ pub fn Home() -> impl IntoView {
                 </Shelf>
             }
             .into_any(),
+        }
         }
     };
 

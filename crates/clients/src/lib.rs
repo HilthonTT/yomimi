@@ -21,7 +21,10 @@ pub enum Client {
 pub fn magnet_hash(url: &str) -> Option<String> {
     let lower = url.to_ascii_lowercase();
     let start = lower.find("xt=urn:btih:")? + "xt=urn:btih:".len();
-    let hash: String = lower[start..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+    let hash: String = lower[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
     match hash.len() {
         40 if hash.chars().all(|c| c.is_ascii_hexdigit()) => Some(hash),
         32 => {
@@ -48,8 +51,16 @@ pub fn magnet_hash(url: &str) -> Option<String> {
 
 fn base(url: &str, kind: &str) -> String {
     let url = url.trim();
-    let url = if url.is_empty() { TorrentClient::default_url(kind) } else { url };
-    let url = if url.contains("://") { url.to_string() } else { format!("http://{url}") };
+    let url = if url.is_empty() {
+        TorrentClient::default_url(kind)
+    } else {
+        url
+    };
+    let url = if url.contains("://") {
+        url.to_string()
+    } else {
+        format!("http://{url}")
+    };
     url.trim_end_matches('/').to_string()
 }
 
@@ -61,8 +72,18 @@ impl Client {
             .connect_timeout(Duration::from_secs(5))
             .build()?;
         Ok(match cfg.kind.as_str() {
-            "qbittorrent" => Self::Qbittorrent(Qbittorrent::new(http, base(&cfg.url, &cfg.kind), &cfg.username, &cfg.password)),
-            "transmission" => Self::Transmission(Transmission::new(http, base(&cfg.url, &cfg.kind), &cfg.username, &cfg.password)),
+            "qbittorrent" => Self::Qbittorrent(Qbittorrent::new(
+                http,
+                base(&cfg.url, &cfg.kind),
+                &cfg.username,
+                &cfg.password,
+            )),
+            "transmission" => Self::Transmission(Transmission::new(
+                http,
+                base(&cfg.url, &cfg.kind),
+                &cfg.username,
+                &cfg.password,
+            )),
             other => anyhow::bail!("Unknown torrent client: {other}"),
         })
     }
@@ -81,7 +102,12 @@ impl Client {
         }
     }
 
-    pub async fn add(&self, url: &str, category: &str, save_path: &str) -> anyhow::Result<Option<String>> {
+    pub async fn add(
+        &self,
+        url: &str,
+        category: &str,
+        save_path: &str,
+    ) -> anyhow::Result<Option<String>> {
         match self {
             Self::Qbittorrent(c) => c.add(url, category, save_path).await,
             Self::Transmission(c) => c.add(url, category, save_path).await,
@@ -98,14 +124,20 @@ impl Client {
     pub async fn pause(&self, hash: &str) -> anyhow::Result<()> {
         match self {
             Self::Qbittorrent(c) => c.pause(hash).await,
-            Self::Transmission(c) => c.call("torrent-stop", serde_json::json!({ "ids": [hash] })).await.map(|_| ()),
+            Self::Transmission(c) => c
+                .call("torrent-stop", serde_json::json!({ "ids": [hash] }))
+                .await
+                .map(|_| ()),
         }
     }
 
     pub async fn resume(&self, hash: &str) -> anyhow::Result<()> {
         match self {
             Self::Qbittorrent(c) => c.resume(hash).await,
-            Self::Transmission(c) => c.call("torrent-start", serde_json::json!({ "ids": [hash] })).await.map(|_| ()),
+            Self::Transmission(c) => c
+                .call("torrent-start", serde_json::json!({ "ids": [hash] }))
+                .await
+                .map(|_| ()),
         }
     }
 
@@ -113,7 +145,10 @@ impl Client {
         match self {
             Self::Qbittorrent(c) => c.remove(hash, delete_files).await,
             Self::Transmission(c) => c
-                .call("torrent-remove", serde_json::json!({ "ids": [hash], "delete-local-data": delete_files }))
+                .call(
+                    "torrent-remove",
+                    serde_json::json!({ "ids": [hash], "delete-local-data": delete_files }),
+                )
                 .await
                 .map(|_| ()),
         }

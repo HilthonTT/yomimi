@@ -23,7 +23,7 @@ pub(super) fn ExtensionsSection() -> impl IntoView {
         index_loading.set(true);
         leptos::task::spawn_local(async move {
             let found = ipc::repo_index(None).await;
-            if index_request.get_value() == request {
+            if index_request.try_get_value() == Some(request) {
                 index.set(Some(found));
                 index_loading.set(false);
             }
@@ -139,7 +139,10 @@ pub(super) fn resolve(index_url: &str, file: &str) -> String {
     if file.starts_with("http://") || file.starts_with("https://") {
         file.to_string()
     } else {
-        let base = index_url.rsplit_once('/').map(|(b, _)| b).unwrap_or(index_url);
+        let base = index_url
+            .rsplit_once('/')
+            .map(|(b, _)| b)
+            .unwrap_or(index_url);
         format!("{base}/{}", file.trim_start_matches("./"))
     }
 }

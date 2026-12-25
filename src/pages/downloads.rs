@@ -4,12 +4,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
-use yomimi_core::{ClientTorrent, DebridFile, DebridTorrent, Grouping, MangaDownload, TorrentStatus};
+use yomimi_core::{
+    ClientTorrent, DebridFile, DebridTorrent, Grouping, MangaDownload, TorrentStatus,
+};
 
 use crate::app::{AppSettings, Playback};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN, BTN_DANGER, BTN_GHOST, Empty, ErrorBox, Loading, PageHeader, Spinner, Tabs};
+use crate::components::ui::{
+    BTN, BTN_DANGER, BTN_GHOST, Empty, ErrorBox, Loading, PageHeader, Spinner, Tabs,
+};
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{fmt_bytes, fmt_num};
@@ -81,11 +85,19 @@ pub fn Downloads() -> impl IntoView {
     let refresh = move || leptos::task::spawn_local(load());
     let busy = move || match tab.get_untracked() {
         Tab::Torrents => torrents.with_untracked(|l| {
-            l.as_ref().is_some_and(|l| l.iter().any(|t| !t.finished && t.error.is_none() && t.state != "paused"))
+            l.as_ref().is_some_and(|l| {
+                l.iter()
+                    .any(|t| !t.finished && t.error.is_none() && t.state != "paused")
+            })
         }),
-        Tab::Manga => manga.with_untracked(|l| l.as_ref().is_some_and(|l| l.iter().any(|d| d.state == "queued" || d.state == "active"))),
+        Tab::Manga => manga.with_untracked(|l| {
+            l.as_ref()
+                .is_some_and(|l| l.iter().any(|d| d.state == "queued" || d.state == "active"))
+        }),
         Tab::Debrid => debrid.with_untracked(|l| {
-            l.as_ref().and_then(|l| l.as_ref().ok()).is_some_and(|l| l.iter().any(|d| d.error.is_none() && !d.ready()))
+            l.as_ref()
+                .and_then(|l| l.as_ref().ok())
+                .is_some_and(|l| l.iter().any(|d| d.error.is_none() && !d.ready()))
         }),
         Tab::Client => false,
     };
@@ -154,7 +166,11 @@ pub fn Downloads() -> impl IntoView {
 }
 
 #[component]
-fn TorrentList(list: RwSignal<Option<Vec<TorrentStatus>>>, error: RwSignal<Option<String>>, refresh: Callback<()>) -> impl IntoView {
+fn TorrentList(
+    list: RwSignal<Option<Vec<TorrentStatus>>>,
+    error: RwSignal<Option<String>>,
+    refresh: Callback<()>,
+) -> impl IntoView {
     let settings = expect_context::<AppSettings>().0;
     let offline = move || settings.get().is_some_and(|s| s.offline_mode);
     let seeding = move || !offline() && settings.get().is_some_and(|s| s.seeding_enabled);
@@ -207,11 +223,19 @@ fn speed(mbps: f64) -> String {
 }
 
 fn peers(n: usize) -> String {
-    if n == 1 { t("dl.peer").to_string() } else { tf("dl.peers", &[&n.to_string()]) }
+    if n == 1 {
+        t("dl.peer").to_string()
+    } else {
+        tf("dl.peers", &[&n.to_string()])
+    }
 }
 
 fn percent(done: u64, total: u64) -> f64 {
-    if total > 0 { (done as f64 / total as f64 * 100.0).clamp(0.0, 100.0) } else { 0.0 }
+    if total > 0 {
+        (done as f64 / total as f64 * 100.0).clamp(0.0, 100.0)
+    } else {
+        0.0
+    }
 }
 
 fn torrent_status(t: &TorrentStatus) -> (String, &'static str) {
@@ -222,17 +246,41 @@ fn torrent_status(t: &TorrentStatus) -> (String, &'static str) {
     match (t.state.as_str(), t.finished) {
         ("initializing", _) => (crate::i18n::t("dl.checking").to_string(), "text-muted"),
         ("live", true) => (
-            tf("dl.seeding_status", &[&speed(t.up_mbps), &fmt_bytes(t.uploaded_bytes), &peers(t.peers)]),
+            tf(
+                "dl.seeding_status",
+                &[
+                    &speed(t.up_mbps),
+                    &fmt_bytes(t.uploaded_bytes),
+                    &peers(t.peers),
+                ],
+            ),
             "text-muted",
         ),
-        (_, true) => (tf("dl.done_status", &[&fmt_bytes(t.uploaded_bytes)]), "text-success"),
-        ("paused", false) => (tf("dl.paused_status", &[&pct, &fmt_bytes(t.total_bytes)]), "text-muted"),
+        (_, true) => (
+            tf("dl.done_status", &[&fmt_bytes(t.uploaded_bytes)]),
+            "text-success",
+        ),
+        ("paused", false) => (
+            tf("dl.paused_status", &[&pct, &fmt_bytes(t.total_bytes)]),
+            "text-muted",
+        ),
         _ if t.down_mbps < 0.01 && t.peers == 0 => (tf("dl.looking", &[&pct]), "text-muted"),
         _ => {
             let left = t.total_bytes.saturating_sub(t.progress_bytes) as f64;
             let bps = t.down_mbps * 1024.0 * 1024.0;
-            let eta = if bps > 1.0 { tf("dl.left", &[&fmt_eta((left / bps) as i64)]) } else { String::new() };
-            (format!("{pct}% · ↓ {}{eta} · {}", speed(t.down_mbps), peers(t.peers)), "text-muted")
+            let eta = if bps > 1.0 {
+                tf("dl.left", &[&fmt_eta((left / bps) as i64)])
+            } else {
+                String::new()
+            };
+            (
+                format!(
+                    "{pct}% · ↓ {}{eta} · {}",
+                    speed(t.down_mbps),
+                    peers(t.peers)
+                ),
+                "text-muted",
+            )
         }
     }
 }
@@ -280,19 +328,33 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
         });
     });
 
-    let videos = Memo::new(move |_| status.with(|t| t.files.iter().filter(|f| f.is_video).cloned().collect::<Vec<_>>()));
+    let videos = Memo::new(move |_| {
+        status.with(|t| {
+            t.files
+                .iter()
+                .filter(|f| f.is_video)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
     let pct = move || status.with(|t| percent(t.progress_bytes, t.total_bytes));
     let shape = Memo::new(move |_| videos.with(|v| (v.len(), v.first().map(|f| f.index))));
-    let state = Memo::new(move |_| status.with(|t| (t.state.clone(), t.finished, t.error.is_some())));
+    let state =
+        Memo::new(move |_| status.with(|t| (t.state.clone(), t.finished, t.error.is_some())));
     let bar = move || match state.get() {
         (_, _, true) => "h-full rounded-full bg-danger transition-[width] duration-500",
         (_, true, _) => "h-full rounded-full bg-success transition-[width] duration-500",
-        (s, _, _) if s == "paused" => "h-full rounded-full bg-active transition-[width] duration-500",
+        (s, _, _) if s == "paused" => {
+            "h-full rounded-full bg-active transition-[width] duration-500"
+        }
         _ => "h-full rounded-full bg-accent transition-[width] duration-500",
     };
     let subtitle = move || {
         status.with(|t| match t.episode {
-            Some(ep) => tf("dl.episode_size", &[&fmt_num(ep), &fmt_bytes(t.total_bytes)]),
+            Some(ep) => tf(
+                "dl.episode_size",
+                &[&fmt_num(ep), &fmt_bytes(t.total_bytes)],
+            ),
             None => fmt_bytes(t.total_bytes),
         })
     };
@@ -397,7 +459,10 @@ fn TorrentRow(status: Signal<TorrentStatus>, refresh: Callback<()>) -> impl Into
 }
 
 #[component]
-fn ClientList(list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>, refresh: Callback<()>) -> impl IntoView {
+fn ClientList(
+    list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>,
+    refresh: Callback<()>,
+) -> impl IntoView {
     let phase = Memo::new(move |_| {
         list.with(|l| match l {
             None => None,
@@ -433,7 +498,10 @@ fn ClientList(list: RwSignal<Option<Result<Vec<ClientTorrent>, String>>>, refres
 fn debrid_status(d: &DebridTorrent) -> (String, &'static str) {
     if let Some(e) = &d.error {
         let mut c = e.chars();
-        let text = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+        let text = c
+            .next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or_default();
         return (text, "text-danger");
     }
     if d.ready() {
@@ -454,7 +522,11 @@ fn debrid_status(d: &DebridTorrent) -> (String, &'static str) {
 }
 
 #[component]
-fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, service: &'static str, refresh: Callback<()>) -> impl IntoView {
+fn DebridList(
+    list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>,
+    service: &'static str,
+    refresh: Callback<()>,
+) -> impl IntoView {
     let toast = toasts();
     let playback = expect_context::<Playback>().0;
     let navigate = use_navigate();
@@ -511,7 +583,11 @@ fn DebridList(list: RwSignal<Option<Result<Vec<DebridTorrent>, String>>>, servic
             b.insert(id.clone());
         });
         leptos::task::spawn_local(async move {
-            let res = if delete { ipc::debrid_delete(&id).await } else { ipc::debrid_fetch(&id).await };
+            let res = if delete {
+                ipc::debrid_delete(&id).await
+            } else {
+                ipc::debrid_fetch(&id).await
+            };
             match res {
                 Ok(()) if delete => refresh.run(()),
                 Ok(()) => toast.info(t("dl.debrid_fetching")),
@@ -641,10 +717,20 @@ fn client_status(c: &ClientTorrent) -> String {
     let pct = c.progress * 100.0;
     match &c.error {
         Some(e) => e.clone(),
-        None if c.finished() => format!("{} · ↑ {}/s", pretty_state(&c.state), fmt_bytes(c.up_speed)),
+        None if c.finished() => {
+            format!("{} · ↑ {}/s", pretty_state(&c.state), fmt_bytes(c.up_speed))
+        }
         None => {
-            let eta = c.eta.map(|e| tf("dl.left", &[&fmt_eta(e)])).unwrap_or_default();
-            format!("{pct:.0}% · {} · ↓ {}/s · ↑ {}/s{eta}", pretty_state(&c.state), fmt_bytes(c.down_speed), fmt_bytes(c.up_speed))
+            let eta = c
+                .eta
+                .map(|e| tf("dl.left", &[&fmt_eta(e)]))
+                .unwrap_or_default();
+            format!(
+                "{pct:.0}% · {} · ↓ {}/s · ↑ {}/s{eta}",
+                pretty_state(&c.state),
+                fmt_bytes(c.down_speed),
+                fmt_bytes(c.up_speed)
+            )
         }
     }
 }
@@ -721,9 +807,21 @@ fn pretty_state(s: &str) -> String {
 }
 
 #[component]
-fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, error: RwSignal<Option<String>>, refresh: Callback<()>) -> impl IntoView {
+fn MangaList(
+    list: RwSignal<Option<Vec<MangaDownload>>>,
+    error: RwSignal<Option<String>>,
+    refresh: Callback<()>,
+) -> impl IntoView {
     let phase = Memo::new(move |_| list.with(|l| l.as_ref().map(|l| l.is_empty())));
-    let active = Memo::new(move |_| list.with(|l| l.as_ref().map_or(0, |l| l.iter().filter(|d| d.state == "queued" || d.state == "active").count())));
+    let active = Memo::new(move |_| {
+        list.with(|l| {
+            l.as_ref().map_or(0, |l| {
+                l.iter()
+                    .filter(|d| d.state == "queued" || d.state == "active")
+                    .count()
+            })
+        })
+    });
     view! {
         {move || match phase.get() {
             None if error.get().is_some() => view! {
@@ -756,7 +854,11 @@ fn MangaList(list: RwSignal<Option<Vec<MangaDownload>>>, error: RwSignal<Option<
 fn manga_progress(d: &MangaDownload) -> f64 {
     let total = d.pages_total.unwrap_or(0);
     let items = d.items.max(1);
-    let page_part = if total > 0 { d.pages_done as f64 / total as f64 } else { 0.0 };
+    let page_part = if total > 0 {
+        d.pages_done as f64 / total as f64
+    } else {
+        0.0
+    };
     ((d.items_done as f64 + page_part) / items as f64 * 100.0).clamp(0.0, 100.0)
 }
 
@@ -765,16 +867,30 @@ fn manga_status(d: &MangaDownload) -> (String, &'static str) {
     let items = d.items.max(1);
     match d.state.as_str() {
         "done" => (t("dl.downloaded").to_string(), "text-success"),
-        "failed" => (d.error.clone().unwrap_or_else(|| t("dl.failed").into()), "text-danger"),
+        "failed" => (
+            d.error.clone().unwrap_or_else(|| t("dl.failed").into()),
+            "text-danger",
+        ),
         "active" if items > 1 => {
-            let current = d.current.map(|c| tf("dl.chapter_prefix", &[&fmt_num(c)])).unwrap_or_default();
+            let current = d
+                .current
+                .map(|c| tf("dl.chapter_prefix", &[&fmt_num(c)]))
+                .unwrap_or_default();
             let progress = tf(
                 "dl.chapters_progress",
-                &[&(d.items_done + 1).min(items).to_string(), &items.to_string(), &d.pages_done.to_string(), &total],
+                &[
+                    &(d.items_done + 1).min(items).to_string(),
+                    &items.to_string(),
+                    &d.pages_done.to_string(),
+                    &total,
+                ],
             );
             (format!("{current}{progress}"), "text-accent-fg")
         }
-        "active" => (tf("dl.pages", &[&d.pages_done.to_string(), &total]), "text-accent-fg"),
+        "active" => (
+            tf("dl.pages", &[&d.pages_done.to_string(), &total]),
+            "text-accent-fg",
+        ),
         "paused" => (t("dl.state_paused").to_string(), "text-muted"),
         _ => (t("dl.queued").to_string(), "text-muted"),
     }
@@ -811,7 +927,13 @@ fn MangaRow(item: Signal<MangaDownload>, refresh: Callback<()>) -> impl IntoView
             }
         });
     };
-    let delete = move |_| if state.get_untracked() == "done" { confirm.set(true) } else { act("delete") };
+    let delete = move |_| {
+        if state.get_untracked() == "done" {
+            confirm.set(true)
+        } else {
+            act("delete")
+        }
+    };
 
     view! {
         <div class="px-4 py-3">
@@ -894,24 +1016,65 @@ mod tests {
 
     #[test]
     fn describes_torrents() {
-        assert_eq!(torrent_status(&torrent()).0, "50% · ↓ 2.0 MB/s · 4m left · 1 peer");
-        let looking = TorrentStatus { down_mbps: 0.0, peers: 0, ..torrent() };
+        assert_eq!(
+            torrent_status(&torrent()).0,
+            "50% · ↓ 2.0 MB/s · 4m left · 1 peer"
+        );
+        let looking = TorrentStatus {
+            down_mbps: 0.0,
+            peers: 0,
+            ..torrent()
+        };
         assert_eq!(torrent_status(&looking).0, "50% · Looking for peers…");
-        let paused = TorrentStatus { state: "paused".into(), ..torrent() };
+        let paused = TorrentStatus {
+            state: "paused".into(),
+            ..torrent()
+        };
         assert_eq!(torrent_status(&paused).0, "Paused · 50% of 1.0 GB");
-        let seeding = TorrentStatus { finished: true, up_mbps: 1.0, peers: 3, uploaded_bytes: 2048, ..torrent() };
-        assert_eq!(torrent_status(&seeding).0, "Seeding · ↑ 1.0 MB/s · 2.0 KB uploaded · 3 peers");
-        let stopped = TorrentStatus { state: "paused".into(), ..seeding };
-        assert_eq!(torrent_status(&stopped), ("Downloaded · 2.0 KB uploaded".to_string(), "text-success"));
-        let checking = TorrentStatus { state: "initializing".into(), ..torrent() };
+        let seeding = TorrentStatus {
+            finished: true,
+            up_mbps: 1.0,
+            peers: 3,
+            uploaded_bytes: 2048,
+            ..torrent()
+        };
+        assert_eq!(
+            torrent_status(&seeding).0,
+            "Seeding · ↑ 1.0 MB/s · 2.0 KB uploaded · 3 peers"
+        );
+        let stopped = TorrentStatus {
+            state: "paused".into(),
+            ..seeding
+        };
+        assert_eq!(
+            torrent_status(&stopped),
+            ("Downloaded · 2.0 KB uploaded".to_string(), "text-success")
+        );
+        let checking = TorrentStatus {
+            state: "initializing".into(),
+            ..torrent()
+        };
         assert_eq!(torrent_status(&checking).0, "Checking files…");
-        let broken = TorrentStatus { error: Some("disk full".into()), ..torrent() };
-        assert_eq!(torrent_status(&broken), ("disk full".to_string(), "text-danger"));
+        let broken = TorrentStatus {
+            error: Some("disk full".into()),
+            ..torrent()
+        };
+        assert_eq!(
+            torrent_status(&broken),
+            ("disk full".to_string(), "text-danger")
+        );
     }
 
     #[test]
     fn describes_files() {
-        let file = |progress, selected| TorrentFile { index: 0, name: "a.mkv".into(), size: 200, progress, is_video: true, selected };
+        let file = |progress, selected| TorrentFile {
+            index: 0,
+            name: "a.mkv".into(),
+            size: 200,
+            progress,
+            is_video: true,
+            selected,
+        };
         assert_eq!(file_status(&file(0, false)).0, "Not downloaded");
         assert_eq!(file_status(&file(200, true)).0, "Downloaded");
         assert_eq!(file_status(&file(50, true)).0, "25%");

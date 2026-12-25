@@ -1,25 +1,41 @@
 use tauri::State;
-use yomimi_core::{AiringEpisode, AutoHistory, AutoRule, AutoRuleView, BehindEntry, ListStatus, MediaKind};
+use yomimi_core::{
+    AiringEpisode, AutoHistory, AutoRule, AutoRuleView, BehindEntry, ListStatus, MediaKind,
+};
 
 use crate::AppState;
 use crate::error::{Result, err};
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn airing_schedule(state: State<'_, AppState>, from: i64, to: i64) -> Result<Vec<AiringEpisode>> {
+pub async fn airing_schedule(
+    state: State<'_, AppState>,
+    from: i64,
+    to: i64,
+) -> Result<Vec<AiringEpisode>> {
     let settings = state.settings().await;
     if settings.offline_mode {
         return err("Offline mode is on. Turn it off in Settings to load the schedule.");
     }
-    Ok(state.anilist.schedule(from, to, settings.show_adult).await?)
+    Ok(state
+        .anilist
+        .schedule(from, to, settings.show_adult)
+        .await?)
 }
 
 #[tauri::command]
 pub async fn behind_list(state: State<'_, AppState>) -> Result<Vec<BehindEntry>> {
     let library = state.store.library(Some(MediaKind::Anime)).await?;
-    let watching: Vec<_> = library.into_iter().filter(|e| matches!(e.status, ListStatus::Current | ListStatus::Repeating)).collect();
+    let watching: Vec<_> = library
+        .into_iter()
+        .filter(|e| matches!(e.status, ListStatus::Current | ListStatus::Repeating))
+        .collect();
     let missing: Vec<i64> = {
         let known = state.airing.read().await;
-        watching.iter().map(|e| e.media.id).filter(|id| !known.contains_key(id)).collect()
+        watching
+            .iter()
+            .map(|e| e.media.id)
+            .filter(|id| !known.contains_key(id))
+            .collect()
     };
     if !missing.is_empty() && !state.settings().await.offline_mode {
         match state.anilist.airing(&missing).await {
@@ -37,7 +53,11 @@ pub async fn behind_list(state: State<'_, AppState>) -> Result<Vec<BehindEntry>>
         .into_iter()
         .filter_map(|e| {
             let latest = known.get(&e.media.id)?.latest_aired?;
-            (latest as f64 > e.progress).then_some(BehindEntry { media: e.media, progress: e.progress, latest_aired: latest })
+            (latest as f64 > e.progress).then_some(BehindEntry {
+                media: e.media,
+                progress: e.progress,
+                latest_aired: latest,
+            })
         })
         .collect();
     out.sort_by_key(|b| std::cmp::Reverse(b.latest_aired - b.progress as i64));
@@ -50,7 +70,11 @@ pub async fn auto_rules(state: State<'_, AppState>) -> Result<Vec<AutoRuleView>>
     for rule in state.store.auto_rules().await? {
         let media = state.store.cached_media(rule.media_id).await?;
         let last_episode = state.store.last_auto_episode(rule.media_id).await?;
-        out.push(AutoRuleView { rule, media, last_episode });
+        out.push(AutoRuleView {
+            rule,
+            media,
+            last_episode,
+        });
     }
     Ok(out)
 }

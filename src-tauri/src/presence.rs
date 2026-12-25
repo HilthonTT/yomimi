@@ -26,20 +26,32 @@ pub struct Presence {
 }
 
 fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn client_id(settings: &Settings) -> Option<String> {
     let id = settings.discord.client_id.trim();
-    let id = if id.is_empty() { option_env!("YOMIMI_DISCORD_CLIENT_ID").unwrap_or("") } else { id };
+    let id = if id.is_empty() {
+        option_env!("YOMIMI_DISCORD_CLIENT_ID").unwrap_or("")
+    } else {
+        id
+    };
     (settings.discord.enabled && !settings.incognito && !id.is_empty()).then(|| id.to_string())
 }
 
 impl Presence {
     pub fn new() -> Self {
         let (tx, rx) = channel();
-        std::thread::Builder::new().name("discord-rpc".into()).spawn(move || run(rx)).ok();
-        Self { tx: std::sync::Mutex::new(tx) }
+        std::thread::Builder::new()
+            .name("discord-rpc".into())
+            .spawn(move || run(rx))
+            .ok();
+        Self {
+            tx: std::sync::Mutex::new(tx),
+        }
     }
 
     fn send(&self, msg: Msg) {
@@ -50,9 +62,22 @@ impl Presence {
         self.send(Msg::Clear);
     }
 
-    pub fn watching(&self, settings: &Settings, media: &MediaSummary, episode: f64, position: f64, duration: f64, paused: bool) {
-        let Some(client_id) = client_id(settings) else { return self.clear() };
-        let total = media.episodes.map(|n| format!(" of {n}")).unwrap_or_default();
+    pub fn watching(
+        &self,
+        settings: &Settings,
+        media: &MediaSummary,
+        episode: f64,
+        position: f64,
+        duration: f64,
+        paused: bool,
+    ) {
+        let Some(client_id) = client_id(settings) else {
+            return self.clear();
+        };
+        let total = media
+            .episodes
+            .map(|n| format!(" of {n}"))
+            .unwrap_or_default();
         let ep = yomimi_media::cbz::trim_num(episode);
         let (start, end) = if paused || duration <= 0.0 {
             (None, None)
@@ -63,7 +88,11 @@ impl Presence {
         self.send(Msg::Set(Box::new(Status {
             client_id,
             details: media.title.display(),
-            state: if paused { format!("Episode {ep}{total} · paused") } else { format!("Episode {ep}{total}") },
+            state: if paused {
+                format!("Episode {ep}{total} · paused")
+            } else {
+                format!("Episode {ep}{total}")
+            },
             image: media.cover.clone(),
             url: format!("https://anilist.co/anime/{}", media.id),
             kind: MediaKind::Anime,
@@ -72,12 +101,25 @@ impl Presence {
         })));
     }
 
-    pub fn reading(&self, settings: &Settings, media: &MediaSummary, chapter: f64, page: usize, pages: usize) {
-        let Some(client_id) = client_id(settings).filter(|_| settings.discord.show_reading) else { return self.clear() };
+    pub fn reading(
+        &self,
+        settings: &Settings,
+        media: &MediaSummary,
+        chapter: f64,
+        page: usize,
+        pages: usize,
+    ) {
+        let Some(client_id) = client_id(settings).filter(|_| settings.discord.show_reading) else {
+            return self.clear();
+        };
         self.send(Msg::Set(Box::new(Status {
             client_id,
             details: media.title.display(),
-            state: format!("Chapter {} · page {} of {pages}", yomimi_media::cbz::trim_num(chapter), page + 1),
+            state: format!(
+                "Chapter {} · page {} of {pages}",
+                yomimi_media::cbz::trim_num(chapter),
+                page + 1
+            ),
             image: media.cover.clone(),
             url: format!("https://anilist.co/manga/{}", media.id),
             kind: MediaKind::Manga,
@@ -103,7 +145,9 @@ fn run(rx: Receiver<Msg>) {
                 }
             }
             Msg::Set(status) => {
-                if client.as_ref().is_some_and(|(id, _)| *id != status.client_id)
+                if client
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id != status.client_id)
                     && let Some((_, mut c)) = client.take()
                 {
                     let _ = c.close();
@@ -139,15 +183,25 @@ fn run(rx: Receiver<Msg>) {
                 if let Some(img) = status.image.as_deref() {
                     assets = assets.large_image(img);
                 }
-                let label = if status.kind == MediaKind::Anime { "View anime" } else { "View manga" };
+                let label = if status.kind == MediaKind::Anime {
+                    "View anime"
+                } else {
+                    "View manga"
+                };
                 let activity = Activity::new()
-                    .activity_type(if status.kind == MediaKind::Anime { ActivityType::Watching } else { ActivityType::Playing })
+                    .activity_type(if status.kind == MediaKind::Anime {
+                        ActivityType::Watching
+                    } else {
+                        ActivityType::Playing
+                    })
                     .details(status.details.as_str())
                     .state(status.state.as_str())
                     .assets(assets)
                     .timestamps(timestamps)
                     .buttons(vec![Button::new(label, status.url.as_str())]);
-                let ok = client.as_mut().is_some_and(|(_, c)| c.set_activity(activity).is_ok());
+                let ok = client
+                    .as_mut()
+                    .is_some_and(|(_, c)| c.set_activity(activity).is_ok());
                 if !ok {
                     client = None;
                 }

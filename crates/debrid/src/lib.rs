@@ -51,7 +51,9 @@ fn http() -> anyhow::Result<reqwest::Client> {
 
 fn unreachable(e: reqwest::Error, service: &str) -> anyhow::Error {
     if e.is_timeout() {
-        anyhow::anyhow!("{service} took too long to answer. Check your internet connection and try again.")
+        anyhow::anyhow!(
+            "{service} took too long to answer. Check your internet connection and try again."
+        )
     } else {
         anyhow::anyhow!("Couldn't reach {service}. Check your internet connection and try again.")
     }
@@ -81,9 +83,15 @@ async fn send(req: reqwest::RequestBuilder, service: &str) -> anyhow::Result<req
     }
 }
 
-async fn body(res: reqwest::Response, service: &str) -> anyhow::Result<(reqwest::StatusCode, Value)> {
+async fn body(
+    res: reqwest::Response,
+    service: &str,
+) -> anyhow::Result<(reqwest::StatusCode, Value)> {
     let status = res.status();
-    let text = res.text().await.map_err(|_| anyhow::anyhow!("The connection to {service} dropped. Try again."))?;
+    let text = res
+        .text()
+        .await
+        .map_err(|_| anyhow::anyhow!("The connection to {service} dropped. Try again."))?;
     Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
 
@@ -118,7 +126,10 @@ impl Debrid {
 
     pub fn with_base(provider: &str, key: &str, base: Option<&str>) -> anyhow::Result<Self> {
         if key.trim().is_empty() {
-            bail!("Add your {} API key in Settings first.", provider_name(provider));
+            bail!(
+                "Add your {} API key in Settings first.",
+                provider_name(provider)
+            );
         }
         let http = http()?;
         let key = key.trim().to_string();

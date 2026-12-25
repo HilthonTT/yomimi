@@ -40,8 +40,15 @@ pub async fn encoder_works(ffmpeg: &Path, encoder: &str) -> bool {
         args.extend(["-vaapi_device".into(), VAAPI_DEVICE.into()]);
     }
     args.extend(
-        ["-f", "lavfi", "-i", "color=c=black:s=320x240:d=0.2", "-frames:v", "3"]
-            .map(String::from),
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=320x240:d=0.2",
+            "-frames:v",
+            "3",
+        ]
+        .map(String::from),
     );
     args.extend(video_encode_args(encoder));
     args.extend(["-f", "null", "-"].map(String::from));
@@ -68,11 +75,38 @@ pub async fn detect_encoder(ffmpeg: &Path) -> Option<String> {
 
 fn video_encode_args(encoder: &str) -> Vec<String> {
     let a: &[&str] = match encoder {
-        "h264_vaapi" => &["-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-b:v", "6M"],
+        "h264_vaapi" => &[
+            "-vf",
+            "format=nv12,hwupload",
+            "-c:v",
+            "h264_vaapi",
+            "-b:v",
+            "6M",
+        ],
         "h264_qsv" => &["-pix_fmt", "nv12", "-c:v", "h264_qsv", "-b:v", "6M"],
-        "h264_nvenc" => &["-pix_fmt", "yuv420p", "-c:v", "h264_nvenc", "-preset", "p4", "-b:v", "6M"],
-        "libx264" => &["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20"],
-        other => return vec!["-pix_fmt".into(), "yuv420p".into(), "-c:v".into(), other.into(), "-b:v".into(), "6M".into()],
+        "h264_nvenc" => &[
+            "-pix_fmt",
+            "yuv420p",
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p4",
+            "-b:v",
+            "6M",
+        ],
+        "libx264" => &[
+            "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        ],
+        other => {
+            return vec![
+                "-pix_fmt".into(),
+                "yuv420p".into(),
+                "-c:v".into(),
+                other.into(),
+                "-b:v".into(),
+                "6M".into(),
+            ];
+        }
     };
     a.iter().map(|s| s.to_string()).collect()
 }
@@ -116,9 +150,16 @@ pub fn ffmpeg_args(p: &PlayArgs) -> Vec<String> {
     }
     a.extend(
         [
-            "-c:a", "aac", "-ac", "2", "-b:a", "192k",
-            "-f", "mp4",
-            "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+            "-c:a",
+            "aac",
+            "-ac",
+            "2",
+            "-b:a",
+            "192k",
+            "-f",
+            "mp4",
+            "-movflags",
+            "frag_keyframe+empty_moov+default_base_moof",
             "pipe:1",
         ]
         .map(String::from),
@@ -130,11 +171,18 @@ fn header_args(headers: &BTreeMap<String, String>) -> Vec<String> {
     if headers.is_empty() {
         return vec![];
     }
-    let h: String = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
+    let h: String = headers
+        .iter()
+        .map(|(k, v)| format!("{k}: {v}\r\n"))
+        .collect();
     vec!["-headers".into(), h]
 }
 
-pub async fn probe(ffprobe: &Path, input: &str, headers: &BTreeMap<String, String>) -> anyhow::Result<ProbeInfo> {
+pub async fn probe(
+    ffprobe: &Path,
+    input: &str,
+    headers: &BTreeMap<String, String>,
+) -> anyhow::Result<ProbeInfo> {
     let mut args = vec!["-v".to_string(), "error".into()];
     args.extend(header_args(headers));
     args.extend(["-print_format", "json", "-show_format", "-show_streams"].map(String::from));
@@ -146,14 +194,21 @@ pub async fn probe(ffprobe: &Path, input: &str, headers: &BTreeMap<String, Strin
     .await
     .context("The video didn't start within 2 minutes. If it's a torrent, it may have no seeders right now; try another release")??;
     if !out.status.success() {
-        tracing::warn!("ffprobe failed: {}", String::from_utf8_lossy(&out.stderr).trim());
-        bail!("This video couldn't be opened. The file may be incomplete, damaged or in a format yomimi can't play.");
+        tracing::warn!(
+            "ffprobe failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        bail!(
+            "This video couldn't be opened. The file may be incomplete, damaged or in a format yomimi can't play."
+        );
     }
     parse_probe(&serde_json::from_slice(&out.stdout)?)
 }
 
 pub fn parse_probe(v: &Value) -> anyhow::Result<ProbeInfo> {
-    let streams = v["streams"].as_array().context("ffprobe output has no streams")?;
+    let streams = v["streams"]
+        .as_array()
+        .context("ffprobe output has no streams")?;
     let video = streams.iter().find(|s| {
         s["codec_type"] == "video" && s["disposition"]["attached_pic"].as_i64().unwrap_or(0) == 0
     });
@@ -169,14 +224,18 @@ pub fn parse_probe(v: &Value) -> anyhow::Result<ProbeInfo> {
             channels: s["channels"].as_i64(),
         })
         .collect();
-    let codec = video.and_then(|s| s["codec_name"].as_str()).map(String::from);
+    let codec = video
+        .and_then(|s| s["codec_name"].as_str())
+        .map(String::from);
     let pix_fmt = video.and_then(|s| s["pix_fmt"].as_str()).map(String::from);
     let profile = video.and_then(|s| s["profile"].as_str()).unwrap_or("");
     let copy_video = codec.as_deref() == Some("h264")
         && matches!(pix_fmt.as_deref(), Some("yuv420p" | "yuvj420p"))
         && !profile.contains("10");
     Ok(ProbeInfo {
-        duration: v["format"]["duration"].as_str().and_then(|d| d.parse().ok()),
+        duration: v["format"]["duration"]
+            .as_str()
+            .and_then(|d| d.parse().ok()),
         video_codec: codec,
         pix_fmt,
         width: video.and_then(|s| s["width"].as_i64()),
@@ -188,7 +247,12 @@ pub fn parse_probe(v: &Value) -> anyhow::Result<ProbeInfo> {
 
 /// With `-c:v copy` the output can only start on a keyframe. Find the last one at or
 /// before `t` so audio, video and the UI offset all agree.
-pub async fn keyframe_before(ffprobe: &Path, input: &str, headers: &BTreeMap<String, String>, t: f64) -> f64 {
+pub async fn keyframe_before(
+    ffprobe: &Path,
+    input: &str,
+    headers: &BTreeMap<String, String>,
+    t: f64,
+) -> f64 {
     if t <= 0.0 {
         return 0.0;
     }
@@ -208,13 +272,19 @@ pub async fn keyframe_before(ffprobe: &Path, input: &str, headers: &BTreeMap<Str
         "csv=p=0".into(),
         input.into(),
     ]);
-    let out = tokio::time::timeout(std::time::Duration::from_secs(30), command(ffprobe).args(&args).output()).await;
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        command(ffprobe).args(&args).output(),
+    )
+    .await;
     let Ok(Ok(out)) = out else { return t };
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| l.split(',').find_map(|f| f.trim().parse::<f64>().ok()))
         .filter(|k| *k <= t + 0.001)
-        .fold(None, |acc: Option<f64>, k| Some(acc.map_or(k, |a| a.max(k))))
+        .fold(None, |acc: Option<f64>, k| {
+            Some(acc.map_or(k, |a| a.max(k)))
+        })
         .unwrap_or(t)
 }
 
@@ -237,20 +307,42 @@ mod tests {
         assert_eq!(p.duration, Some(1420.5));
         assert_eq!(p.audio.len(), 2);
         assert_eq!(p.audio[1].language.as_deref(), Some("eng"));
-        assert!(!parse_probe(&mk("h264", "yuv420p10le", "High 10")).unwrap().copy_video);
-        assert!(!parse_probe(&mk("hevc", "yuv420p", "Main")).unwrap().copy_video);
+        assert!(
+            !parse_probe(&mk("h264", "yuv420p10le", "High 10"))
+                .unwrap()
+                .copy_video
+        );
+        assert!(
+            !parse_probe(&mk("hevc", "yuv420p", "Main"))
+                .unwrap()
+                .copy_video
+        );
     }
 
     #[test]
     fn args_for_copy_and_transcode() {
         let h = BTreeMap::new();
-        let a = ffmpeg_args(&PlayArgs { input: "http://x", headers: &h, start: 12.5, copy_video: true, encoder: "libx264", audio: 1 });
+        let a = ffmpeg_args(&PlayArgs {
+            input: "http://x",
+            headers: &h,
+            start: 12.5,
+            copy_video: true,
+            encoder: "libx264",
+            audio: 1,
+        });
         let s = a.join(" ");
         assert!(s.contains("-ss 12.500 -i http://x"));
         assert!(s.contains("-map 0:a:1?"));
         assert!(s.contains("-c:v copy"));
         assert!(s.ends_with("frag_keyframe+empty_moov+default_base_moof pipe:1"));
-        let a = ffmpeg_args(&PlayArgs { input: "/f.mkv", headers: &h, start: 0.0, copy_video: false, encoder: "h264_vaapi", audio: 0 });
+        let a = ffmpeg_args(&PlayArgs {
+            input: "/f.mkv",
+            headers: &h,
+            start: 0.0,
+            copy_video: false,
+            encoder: "h264_vaapi",
+            audio: 0,
+        });
         let s = a.join(" ");
         assert!(s.starts_with("-hide_banner -loglevel error -vaapi_device"));
         assert!(s.contains("hwupload -c:v h264_vaapi"));

@@ -16,7 +16,12 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [OutputFormat; 4] = [OutputFormat::Cbz, OutputFormat::Epub, OutputFormat::Pdf, OutputFormat::Raw];
+    pub const ALL: [OutputFormat; 4] = [
+        OutputFormat::Cbz,
+        OutputFormat::Epub,
+        OutputFormat::Pdf,
+        OutputFormat::Raw,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -149,7 +154,10 @@ pub struct MangaDexSettings {
 
 impl Default for MangaDexSettings {
     fn default() -> Self {
-        Self { languages: "en".into(), data_saver: false }
+        Self {
+            languages: "en".into(),
+            data_saver: false,
+        }
     }
 }
 
@@ -237,7 +245,11 @@ pub struct DownloadPreview {
 }
 
 pub fn num_str(n: f64) -> String {
-    if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
+    if n.fract() == 0.0 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
 }
 
 pub fn padded_number(n: f64) -> String {
@@ -261,7 +273,11 @@ pub fn range_label(numbers: &[f64]) -> String {
     if !lo.is_finite() {
         return String::new();
     }
-    if lo == hi { num_str(lo) } else { format!("{}-{}", num_str(lo), num_str(hi)) }
+    if lo == hi {
+        num_str(lo)
+    } else {
+        format!("{}-{}", num_str(lo), num_str(hi))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -288,7 +304,9 @@ impl TemplateVars {
                 _ => None,
             },
             group: (groups.len() == 1).then(|| groups[0].to_string()),
-            volume: volume.map(str::to_string).or_else(|| first.and_then(|i| i.volume.clone())),
+            volume: volume
+                .map(str::to_string)
+                .or_else(|| first.and_then(|i| i.volume.clone())),
             range: range_label(&numbers),
         }
     }
@@ -316,20 +334,71 @@ fn tidy(s: &str) -> String {
         }
         out = out.split_whitespace().collect::<Vec<_>>().join(" ");
         out = out.replace(" - - ", " - ");
-        out = out.trim_matches(|c: char| c == '-' || c == '_' || c.is_whitespace()).to_string();
+        out = out
+            .trim_matches(|c: char| c == '-' || c == '_' || c.is_whitespace())
+            .to_string();
         if out == before {
             return out;
         }
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DownloadedChapter {
+    pub number: f64,
+    pub source_id: String,
+    pub chapter_id: String,
+}
+
+impl DownloadedChapter {
+    /// Whether this is the given chapter, maybe from another source. Chapters without a number all
+    /// have number 0, so those have to be the very same one.
+    pub fn is(&self, number: f64, source_id: &str, chapter_id: &str) -> bool {
+        self.number == number
+            && (number != 0.0 || (self.source_id == source_id && self.chapter_id == chapter_id))
+    }
+}
+
 /// The most characters in a file or folder name, without its number or extension.
 const MAX_NAME: usize = 120;
+/// The most bytes. File systems on Linux stop at 255, and a number and extension are added.
+const MAX_NAME_BYTES: usize = 220;
 
+/// The start of `s` that's at most `chars` characters and `bytes` bytes long.
+fn cut(s: &str, chars: usize, bytes: usize) -> &str {
+    let end = s
+        .char_indices()
+        .take(chars)
+        .map(|(i, c)| i + c.len_utf8())
+        .take_while(|end| *end <= bytes)
+        .last();
+    &s[..end.unwrap_or(0)]
+}
+
+fn too_long(s: &str) -> bool {
+    s.chars().count() > MAX_NAME || s.len() > MAX_NAME_BYTES
+}
+
+/// `s` as the name of a file or folder on any system.
 pub fn safe_name(s: &str) -> String {
+    clean_name(s, MAX_NAME_BYTES)
+}
+
+/// `s` as the name of a folder inside an archive, where only the characters count.
+pub fn archive_name(s: &str) -> String {
+    clean_name(s, usize::MAX)
+}
+
+fn clean_name(s: &str, bytes: usize) -> String {
     let cleaned: String = s
         .chars()
-        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = cleaned.trim().trim_end_matches('.');
     let ext = trimmed
@@ -337,14 +406,15 @@ pub fn safe_name(s: &str) -> String {
         .map(|(_, e)| e)
         .filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()));
     let mut out = match ext {
-        Some(ext) if trimmed.chars().count() > MAX_NAME => {
-            let stem: String = trimmed.chars().take(MAX_NAME - ext.len() - 1).collect();
+        Some(ext) if trimmed.chars().count() > MAX_NAME || trimmed.len() > bytes => {
+            let stem = cut(trimmed, MAX_NAME - ext.len() - 1, bytes - ext.len() - 1);
             format!("{}.{ext}", stem.trim_end().trim_end_matches('.').trim_end())
         }
-        _ => {
-            let cut: String = trimmed.chars().take(MAX_NAME).collect();
-            cut.trim_end().trim_end_matches('.').trim_end().to_string()
-        }
+        _ => cut(trimmed, MAX_NAME, bytes)
+            .trim_end()
+            .trim_end_matches('.')
+            .trim_end()
+            .to_string(),
     };
     if out.is_empty() {
         out = "untitled".into();
@@ -357,15 +427,30 @@ pub fn output_name(options: &DownloadSettings, kind: Grouping, vars: &TemplateVa
     let mut vars = vars.clone();
     // Cutting the end off a long name could cut the chapter number, so the title and series give way.
     let mut stem = render_template(template, &vars);
-    while stem.chars().count() > MAX_NAME {
-        let over = stem.chars().count() - MAX_NAME;
-        let long_title = vars.title.as_ref().is_some_and(|t| !t.is_empty()) && template.contains("{title}");
-        let field = if long_title { vars.title.get_or_insert_default() } else { &mut vars.series };
+    while too_long(&stem) {
+        // At least one character. When only the bytes are over, each character has up to four.
+        let over = stem
+            .chars()
+            .count()
+            .saturating_sub(MAX_NAME)
+            .max(stem.len().saturating_sub(MAX_NAME_BYTES).div_ceil(4));
+        let long_title =
+            vars.title.as_ref().is_some_and(|t| !t.is_empty()) && template.contains("{title}");
+        let field = if long_title {
+            vars.title.get_or_insert_default()
+        } else {
+            &mut vars.series
+        };
         let keep = field.chars().count().saturating_sub(over);
         if field.is_empty() || (!long_title && keep == 0) {
             break;
         }
-        *field = field.chars().take(keep).collect::<String>().trim_end().to_string();
+        *field = field
+            .chars()
+            .take(keep)
+            .collect::<String>()
+            .trim_end()
+            .to_string();
         stem = render_template(template, &vars);
     }
     let stem = safe_name(&stem);
@@ -377,7 +462,10 @@ pub fn output_name(options: &DownloadSettings, kind: Grouping, vars: &TemplateVa
 
 /// `name`, numbered like "Name (2).cbz" while `taken` says another file has it.
 pub fn unique_name(name: String, format: OutputFormat, taken: impl Fn(&str) -> bool) -> String {
-    let ext = format.extension().map(|e| format!(".{e}")).unwrap_or_default();
+    let ext = format
+        .extension()
+        .map(|e| format!(".{e}"))
+        .unwrap_or_default();
     let stem = name.strip_suffix(&ext).unwrap_or(&name).to_string();
     let mut unique = name;
     let mut n = 2;
@@ -411,7 +499,10 @@ pub fn dedupe_chapters(chapters: &[Chapter], group: Option<&str>) -> Vec<Chapter
             }
         }
     }
-    let mut out: Vec<Chapter> = order.into_iter().filter_map(|k| by_number.remove(&k)).collect();
+    let mut out: Vec<Chapter> = order
+        .into_iter()
+        .filter_map(|k| by_number.remove(&k))
+        .collect();
     out.sort_by(|a, b| a.number.total_cmp(&b.number));
     out
 }
@@ -424,7 +515,9 @@ pub fn select_chapters(
 ) -> Vec<Chapter> {
     let filtered: Vec<Chapter> = chapters
         .iter()
-        .filter(|c| language.is_none_or(|l| l.is_empty() || c.language.as_deref().is_none_or(|cl| cl == l)))
+        .filter(|c| {
+            language.is_none_or(|l| l.is_empty() || c.language.as_deref().is_none_or(|cl| cl == l))
+        })
         .filter(|c| ranges.contains(c.number))
         .cloned()
         .collect();
@@ -438,10 +531,18 @@ fn volume_key(v: &str) -> (u8, f64, String) {
     }
 }
 
-pub fn plan_jobs(chapters: &[Chapter], grouping: Grouping, volume_ranges: &str) -> Result<Vec<PlannedJob>, RangeError> {
+pub fn plan_jobs(
+    chapters: &[Chapter],
+    grouping: Grouping,
+    volume_ranges: &str,
+) -> Result<Vec<PlannedJob>, RangeError> {
     let mut sorted: Vec<&Chapter> = chapters.iter().collect();
     sorted.sort_by(|a, b| a.number.total_cmp(&b.number));
-    let single = |c: &Chapter| PlannedJob { kind: Grouping::Chapter, volume: None, items: vec![JobItem::from(c)] };
+    let single = |c: &Chapter| PlannedJob {
+        kind: Grouping::Chapter,
+        volume: None,
+        items: vec![JobItem::from(c)],
+    };
     Ok(match grouping {
         Grouping::Chapter => sorted.into_iter().map(single).collect(),
         Grouping::Bundle if sorted.is_empty() => vec![],
@@ -456,11 +557,24 @@ pub fn plan_jobs(chapters: &[Chapter], grouping: Grouping, volume_ranges: &str) 
                 .iter()
                 .enumerate()
                 .filter_map(|(i, r)| {
-                    let items: Vec<JobItem> = sorted.iter().filter(|c| r.contains(c.number)).map(|c| JobItem::from(*c)).collect();
-                    (!items.is_empty()).then(|| PlannedJob { kind: Grouping::Volume, volume: Some((i + 1).to_string()), items })
+                    let items: Vec<JobItem> = sorted
+                        .iter()
+                        .filter(|c| r.contains(c.number))
+                        .map(|c| JobItem::from(*c))
+                        .collect();
+                    (!items.is_empty()).then(|| PlannedJob {
+                        kind: Grouping::Volume,
+                        volume: Some((i + 1).to_string()),
+                        items,
+                    })
                 })
                 .collect();
-            jobs.extend(sorted.iter().filter(|c| !groups.iter().any(|r| r.contains(c.number))).map(|c| single(c)));
+            jobs.extend(
+                sorted
+                    .iter()
+                    .filter(|c| !groups.iter().any(|r| r.contains(c.number)))
+                    .map(|c| single(c)),
+            );
             jobs
         }
         Grouping::Volume => {
@@ -477,11 +591,17 @@ pub fn plan_jobs(chapters: &[Chapter], grouping: Grouping, volume_ranges: &str) 
             }
             volumes.sort_by(|a, b| {
                 let (ka, kb) = (volume_key(&a.0), volume_key(&b.0));
-                ka.0.cmp(&kb.0).then(ka.1.total_cmp(&kb.1)).then(ka.2.cmp(&kb.2))
+                ka.0.cmp(&kb.0)
+                    .then(ka.1.total_cmp(&kb.1))
+                    .then(ka.2.cmp(&kb.2))
             });
             volumes
                 .into_iter()
-                .map(|(v, items)| PlannedJob { kind: Grouping::Volume, volume: Some(v), items })
+                .map(|(v, items)| PlannedJob {
+                    kind: Grouping::Volume,
+                    volume: Some(v),
+                    items,
+                })
                 .chain(loose)
                 .collect()
         }
@@ -507,42 +627,127 @@ mod tests {
 
     #[test]
     fn templates_render_and_pad() {
-        let v = TemplateVars { series: "Dr. Stone".into(), number: Some(7.0), ..Default::default() };
-        assert_eq!(render_template("{series} - Ch {number}", &v), "Dr. Stone - Ch 0007");
-        let v = TemplateVars { series: "A".into(), number: Some(10.5), ..Default::default() };
-        assert_eq!(render_template("{series} - Ch {number}", &v), "A - Ch 0010.5");
-        let v = TemplateVars { series: "A".into(), volume: Some("3".into()), ..Default::default() };
+        let v = TemplateVars {
+            series: "Dr. Stone".into(),
+            number: Some(7.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            render_template("{series} - Ch {number}", &v),
+            "Dr. Stone - Ch 0007"
+        );
+        let v = TemplateVars {
+            series: "A".into(),
+            number: Some(10.5),
+            ..Default::default()
+        };
+        assert_eq!(
+            render_template("{series} - Ch {number}", &v),
+            "A - Ch 0010.5"
+        );
+        let v = TemplateVars {
+            series: "A".into(),
+            volume: Some("3".into()),
+            ..Default::default()
+        };
         assert_eq!(render_template("{series} Vol. {volume}", &v), "A Vol. 03");
-        let v = TemplateVars { series: "A".into(), range: "1-10".into(), ..Default::default() };
+        let v = TemplateVars {
+            series: "A".into(),
+            range: "1-10".into(),
+            ..Default::default()
+        };
         assert_eq!(render_template("{series} - {range}", &v), "A - 1-10");
     }
 
     #[test]
     fn empty_placeholders_are_tidied() {
-        let v = TemplateVars { series: "A".into(), number: Some(1.0), ..Default::default() };
-        assert_eq!(render_template("{series} - Ch {number} - {title} [{group}]", &v), "A - Ch 0001");
+        let v = TemplateVars {
+            series: "A".into(),
+            number: Some(1.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            render_template("{series} - Ch {number} - {title} [{group}]", &v),
+            "A - Ch 0001"
+        );
     }
 
     #[test]
     fn output_names_are_safe() {
         let o = DownloadSettings::default();
-        let v = TemplateVars { series: "What?/Why".into(), number: Some(1.0), ..Default::default() };
-        assert_eq!(output_name(&o, Grouping::Chapter, &v), "What__Why - Ch 0001.cbz");
-        let o = DownloadSettings { format: OutputFormat::Raw, ..Default::default() };
-        assert_eq!(output_name(&o, Grouping::Chapter, &v), "What__Why - Ch 0001");
+        let v = TemplateVars {
+            series: "What?/Why".into(),
+            number: Some(1.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            output_name(&o, Grouping::Chapter, &v),
+            "What__Why - Ch 0001.cbz"
+        );
+        let o = DownloadSettings {
+            format: OutputFormat::Raw,
+            ..Default::default()
+        };
+        assert_eq!(
+            output_name(&o, Grouping::Chapter, &v),
+            "What__Why - Ch 0001"
+        );
     }
 
     #[test]
     fn long_names_keep_their_number() {
-        let o = DownloadSettings { chapter_template: "{series} - {title} - Ch {number}".into(), ..Default::default() };
-        let v = TemplateVars { series: "S".repeat(100), title: Some("T".repeat(300)), number: Some(12.0), ..Default::default() };
+        let o = DownloadSettings {
+            chapter_template: "{series} - {title} - Ch {number}".into(),
+            ..Default::default()
+        };
+        let v = TemplateVars {
+            series: "S".repeat(100),
+            title: Some("T".repeat(300)),
+            number: Some(12.0),
+            ..Default::default()
+        };
         let name = output_name(&o, Grouping::Chapter, &v);
-        assert!(name.starts_with(&"S".repeat(100)) && name.ends_with(" - Ch 0012.cbz"), "{name}");
-        let v = TemplateVars { series: "S".repeat(300), ..v };
+        assert!(
+            name.starts_with(&"S".repeat(100)) && name.ends_with(" - Ch 0012.cbz"),
+            "{name}"
+        );
+        let v = TemplateVars {
+            series: "S".repeat(300),
+            ..v
+        };
         let name = output_name(&o, Grouping::Chapter, &v);
         assert_eq!(name, format!("{} - Ch 0012.cbz", "S".repeat(110)));
-        let o = DownloadSettings { chapter_template: "x".repeat(200), ..o };
+        let o = DownloadSettings {
+            chapter_template: "x".repeat(200),
+            ..o
+        };
         assert_eq!(output_name(&o, Grouping::Chapter, &v).len(), 124);
+    }
+
+    #[test]
+    fn long_names_fit_in_bytes_too() {
+        let title = "転生したらスライムだった件".repeat(20);
+        let name = safe_name(&title);
+        assert!(
+            name.len() <= MAX_NAME_BYTES && title.starts_with(&name) && name.chars().count() > 70,
+            "{name}"
+        );
+        assert_eq!(archive_name(&title).chars().count(), MAX_NAME);
+        assert!(safe_name(&format!("{title}.mkv")).ends_with(".mkv"));
+        let v = TemplateVars {
+            series: title,
+            number: Some(12.0),
+            ..Default::default()
+        };
+        let o = DownloadSettings {
+            chapter_template: "{series} - Ch {number}".into(),
+            ..Default::default()
+        };
+        let name = output_name(&o, Grouping::Chapter, &v);
+        assert!(
+            name.len() <= MAX_NAME_BYTES + 4 && name.ends_with(" - Ch 0012.cbz"),
+            "{name}"
+        );
     }
 
     #[test]
@@ -553,16 +758,34 @@ mod tests {
             used.insert(name.to_lowercase());
             name
         };
-        assert_eq!(name("A - Ch 0000.cbz", OutputFormat::Cbz), "A - Ch 0000.cbz");
-        assert_eq!(name("A - Ch 0000.cbz", OutputFormat::Cbz), "A - Ch 0000 (2).cbz");
-        assert_eq!(name("a - ch 0000.cbz", OutputFormat::Cbz), "a - ch 0000 (3).cbz");
+        assert_eq!(
+            name("A - Ch 0000.cbz", OutputFormat::Cbz),
+            "A - Ch 0000.cbz"
+        );
+        assert_eq!(
+            name("A - Ch 0000.cbz", OutputFormat::Cbz),
+            "A - Ch 0000 (2).cbz"
+        );
+        assert_eq!(
+            name("a - ch 0000.cbz", OutputFormat::Cbz),
+            "a - ch 0000 (3).cbz"
+        );
         assert_eq!(name("A - Ch 0010.5", OutputFormat::Raw), "A - Ch 0010.5");
-        assert_eq!(name("A - Ch 0010.5", OutputFormat::Raw), "A - Ch 0010.5 (2)");
+        assert_eq!(
+            name("A - Ch 0010.5", OutputFormat::Raw),
+            "A - Ch 0010.5 (2)"
+        );
     }
 
     #[test]
     fn job_vars() {
-        let items: Vec<JobItem> = [ch("a", 3.0, Some("1"), Some("G")), ch("b", 1.0, Some("1"), Some("G"))].iter().map(JobItem::from).collect();
+        let items: Vec<JobItem> = [
+            ch("a", 3.0, Some("1"), Some("G")),
+            ch("b", 1.0, Some("1"), Some("G")),
+        ]
+        .iter()
+        .map(JobItem::from)
+        .collect();
         let v = TemplateVars::for_job("S", Grouping::Bundle, None, &items);
         assert_eq!(v.range, "1-3");
         assert_eq!(v.group.as_deref(), Some("G"));
@@ -571,31 +794,55 @@ mod tests {
 
     #[test]
     fn dedupe_prefers_group() {
-        let list = vec![ch("a", 1.0, None, Some("X")), ch("b", 1.0, None, Some("Y")), ch("c", 2.0, None, Some("X"))];
+        let list = vec![
+            ch("a", 1.0, None, Some("X")),
+            ch("b", 1.0, None, Some("Y")),
+            ch("c", 2.0, None, Some("X")),
+        ];
         let out = dedupe_chapters(&list, Some("Y"));
-        assert_eq!(out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+        assert_eq!(
+            out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            ["b", "c"]
+        );
         let out = dedupe_chapters(&list, None);
-        assert_eq!(out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(
+            out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            ["a", "c"]
+        );
     }
 
     #[test]
     fn dedupe_keeps_unnumbered_chapters_apart() {
-        let mut list = vec![ch("a", 0.0, None, Some("X")), ch("b", 0.0, None, Some("X")), ch("c", 0.0, None, Some("Y"))];
+        let mut list = vec![
+            ch("a", 0.0, None, Some("X")),
+            ch("b", 0.0, None, Some("X")),
+            ch("c", 0.0, None, Some("Y")),
+        ];
         list[0].title = Some("Spring story".into());
         list[1].title = Some("Summer story".into());
         list[2].title = Some("spring story".into());
         let out = dedupe_chapters(&list, Some("Y"));
-        assert_eq!(out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c", "b"]);
+        assert_eq!(
+            out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            ["c", "b"]
+        );
         let untitled = vec![ch("d", 0.0, None, None), ch("e", 0.0, None, None)];
         assert_eq!(dedupe_chapters(&untitled, None).len(), 2);
     }
 
     #[test]
     fn select_by_range_and_language() {
-        let mut list = vec![ch("a", 1.0, None, None), ch("b", 2.0, None, None), ch("c", 10.5, None, None)];
+        let mut list = vec![
+            ch("a", 1.0, None, None),
+            ch("b", 2.0, None, None),
+            ch("c", 10.5, None, None),
+        ];
         list[1].language = Some("fr".into());
         let out = select_chapters(&list, &parse_ranges("1-11").unwrap(), Some("en"), None);
-        assert_eq!(out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(
+            out.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            ["a", "c"]
+        );
     }
 
     #[test]
@@ -613,16 +860,25 @@ mod tests {
 
         let jobs = plan_jobs(&list, Grouping::Bundle, "").unwrap();
         assert_eq!(jobs.len(), 1);
-        assert_eq!(jobs[0].items.iter().map(|i| i.number).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0, 10.0]);
+        assert_eq!(
+            jobs[0].items.iter().map(|i| i.number).collect::<Vec<_>>(),
+            [1.0, 2.0, 3.0, 4.0, 10.0]
+        );
 
         let jobs = plan_jobs(&list, Grouping::Volume, "").unwrap();
-        let shape: Vec<(Grouping, Option<String>, usize)> = jobs.iter().map(|j| (j.kind, j.volume.clone(), j.items.len())).collect();
-        assert_eq!(shape, vec![
-            (Grouping::Volume, Some("1".into()), 2),
-            (Grouping::Volume, Some("2".into()), 1),
-            (Grouping::Volume, Some("10".into()), 1),
-            (Grouping::Chapter, None, 1),
-        ]);
+        let shape: Vec<(Grouping, Option<String>, usize)> = jobs
+            .iter()
+            .map(|j| (j.kind, j.volume.clone(), j.items.len()))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (Grouping::Volume, Some("1".into()), 2),
+                (Grouping::Volume, Some("2".into()), 1),
+                (Grouping::Volume, Some("10".into()), 1),
+                (Grouping::Chapter, None, 1),
+            ]
+        );
 
         let jobs = plan_jobs(&list, Grouping::Volume, "1-2/3-4").unwrap();
         assert_eq!(jobs.len(), 3);
@@ -638,7 +894,16 @@ mod tests {
         assert_eq!(s.format, OutputFormat::Pdf);
         assert_eq!(s.page_concurrency, 6);
         assert!(s.skip_existing && s.series_folder);
-        let c = DownloadSettings { chapter_concurrency: 50, page_concurrency: 0, retries: 99, ..Default::default() }.clamped();
-        assert_eq!((c.chapter_concurrency, c.page_concurrency, c.retries), (5, 1, 10));
+        let c = DownloadSettings {
+            chapter_concurrency: 50,
+            page_concurrency: 0,
+            retries: 99,
+            ..Default::default()
+        }
+        .clamped();
+        assert_eq!(
+            (c.chapter_concurrency, c.page_concurrency, c.retries),
+            (5, 1, 10)
+        );
     }
 }

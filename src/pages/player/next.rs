@@ -34,6 +34,16 @@ pub(super) fn next_episode(session: &PlaybackSession) -> NextEpisode {
     let last_in_playlist = t("player.last_in_playlist");
     let last_episode = t("player.last_episode");
     let no_streams = t("details.no_streams");
+    // The person may have left the player, or started something else, while it was opening.
+    let show = move |new: PlaybackSession| {
+        if next_loading.try_set(false).is_none() {
+            playback.set(Some(new));
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            let _ = ipc::close_session(&new.id, 0.0).await;
+        });
+    };
     let next_episode = {
         let s = session.clone();
         Callback::new(move |_: ()| {
@@ -44,16 +54,18 @@ pub(super) fn next_episode(session: &PlaybackSession) -> NextEpisode {
                 next_loading.set(true);
                 leptos::task::spawn_local(async move {
                     let res = ipc::playlist_next().await;
-                    next_loading.set(false);
                     match res {
-                        Ok(Some(new)) => playback.set(Some(new)),
+                        Ok(Some(new)) => return show(new),
                         Ok(None) => toast.info(last_in_playlist),
                         Err(e) => toast.error(e),
                     }
+                    next_loading.try_set(false);
                 });
                 return;
             }
-            let (Some(media), Some(ep)) = (s.media_id, s.episode) else { return };
+            let (Some(media), Some(ep)) = (s.media_id, s.episode) else {
+                return;
+            };
             if total_eps.get_untracked().is_some_and(|t| ep >= t as f64) {
                 toast.info(last_episode);
                 return;
@@ -63,7 +75,9 @@ pub(super) fn next_episode(session: &PlaybackSession) -> NextEpisode {
                 .get_untracked()
                 .map(|s| yomimi_core::ReleasePrefs::new(&s.preferred_resolution, &s.torrent_search))
                 .unwrap_or_default();
-            let prefer_local = settings.get_untracked().is_none_or(|s| s.local.prefer_local);
+            let prefer_local = settings
+                .get_untracked()
+                .is_none_or(|s| s.local.prefer_local);
             let skip_filler = settings.get_untracked().is_some_and(|s| s.skip_filler);
             let next = fillers
                 .get_value()
@@ -74,7 +88,11 @@ pub(super) fn next_episode(session: &PlaybackSession) -> NextEpisode {
                 toast.info(skipped_filler.replace("{0}", &(next - ep - 1.0).to_string()));
             }
             leptos::task::spawn_local(async move {
-                let local = if prefer_local { ipc::play_local_episode(media, next).await.ok() } else { None };
+                let local = if prefer_local {
+                    ipc::play_local_episode(media, next).await.ok()
+                } else {
+                    None
+                };
                 let res = match local {
                     Some(s) => Ok(s),
                     None => match ipc::find_streams(media, next).await {
@@ -85,10 +103,12 @@ pub(super) fn next_episode(session: &PlaybackSession) -> NextEpisode {
                         Err(e) => Err(e),
                     },
                 };
-                next_loading.set(false);
                 match res {
-                    Ok(new) => playback.set(Some(new)),
-                    Err(e) => toast.error(e),
+                    Ok(new) => show(new),
+                    Err(e) => {
+                        next_loading.try_set(false);
+                        toast.error(e);
+                    }
                 }
             });
         })
@@ -96,7 +116,13 @@ pub(super) fn next_episode(session: &PlaybackSession) -> NextEpisode {
     let playlist_next = session.playlist.as_ref().map(|p| p.index + 1 < p.total);
     let episode_now = session.episode.filter(|_| session.media_id.is_some());
     let has_next = Memo::new(move |_| {
-        playlist_next.unwrap_or_else(|| episode_now.is_some_and(|ep| total_eps.get().is_none_or(|t| ep < t as f64)))
+        playlist_next.unwrap_or_else(|| {
+            episode_now.is_some_and(|ep| total_eps.get().is_none_or(|t| ep < t as f64))
+        })
     });
-    NextEpisode { run: next_episode, loading: next_loading, available: has_next }
+    NextEpisode {
+        run: next_episode,
+        loading: next_loading,
+        available: has_next,
+    }
 }

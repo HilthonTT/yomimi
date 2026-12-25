@@ -61,8 +61,14 @@ impl AutoRule {
             || resolution.is_some_and(|r| r.trim_end_matches('p') == self.resolution)
             || lower.contains(&format!("{}p", self.resolution));
         res_ok
-            && self.include.iter().all(|w| w.trim().is_empty() || lower.contains(&w.trim().to_lowercase()))
-            && !self.exclude.iter().any(|w| !w.trim().is_empty() && lower.contains(&w.trim().to_lowercase()))
+            && self
+                .include
+                .iter()
+                .all(|w| w.trim().is_empty() || lower.contains(&w.trim().to_lowercase()))
+            && !self
+                .exclude
+                .iter()
+                .any(|w| !w.trim().is_empty() && lower.contains(&w.trim().to_lowercase()))
     }
 }
 
@@ -88,13 +94,20 @@ mod tests {
 
     #[test]
     fn rule_filters() {
-        let r = AutoRule { include: vec!["SubsPlease".into()], exclude: vec!["batch".into()], ..Default::default() };
+        let r = AutoRule {
+            include: vec!["SubsPlease".into()],
+            exclude: vec!["batch".into()],
+            ..Default::default()
+        };
         assert!(r.accepts("[SubsPlease] Show - 05 (1080p) [ABC].mkv", None));
         assert!(!r.accepts("[SubsPlease] Show - 05 (720p).mkv", None));
         assert!(r.accepts("[SubsPlease] Show - 05", Some("1080")));
         assert!(!r.accepts("[Other] Show - 05 (1080p)", None));
         assert!(!r.accepts("[SubsPlease] Show (01-12) (1080p) Batch", None));
-        let any = AutoRule { resolution: String::new(), ..Default::default() };
+        let any = AutoRule {
+            resolution: String::new(),
+            ..Default::default()
+        };
         assert!(any.accepts("Show 05 480p", None));
     }
 }
