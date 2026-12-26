@@ -4,6 +4,7 @@ mod anilist;
 mod backup;
 mod bookmarks;
 mod chapters;
+mod follows;
 mod history;
 mod kitsu;
 mod local;
@@ -29,6 +30,7 @@ use yomimi_core::{
 };
 
 pub use account::ListService;
+pub use follows::{Backup, Follow, FollowChapter};
 pub use local::ScannedRow;
 
 pub fn lenient_settings(json: &str) -> (Settings, bool) {
