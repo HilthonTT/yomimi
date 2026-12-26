@@ -40,6 +40,7 @@ yomimi-core = { path = "crates/core" }
 yomimi-anilist = { path = "crates/anilist" }
 yomimi-sources = { path = "crates/sources" }
 yomimi-builtin = { path = "crates/builtin" }
+yomimi-engine = { path = "crates/engine" }
 yomimi-media = { path = "crates/media" }
 yomimi-store = { path = "crates/store" }
 yomimi-library = { path = "crates/library" }

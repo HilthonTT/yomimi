@@ -17,6 +17,7 @@ yomimi-core = { workspace = true }
 yomimi-anilist = { workspace = true }
 yomimi-sources = { workspace = true }
 yomimi-builtin = { workspace = true }
+yomimi-engine = { workspace = true }
 yomimi-media = { workspace = true }
 yomimi-store = { workspace = true }
 yomimi-library = { workspace = true }
@@ -44,7 +45,6 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 uuid = { workspace = true }
 futures = "0.3"
 axum = "0.8"

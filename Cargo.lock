@@ -9164,7 +9164,6 @@ dependencies = [
  "bytes",
  "discord-rich-presence",
  "futures",
- "keyring",
  "rcgen",
  "reqwest 0.12.28",
  "roxmltree",
@@ -9194,6 +9193,7 @@ dependencies = [
  "yomimi-clients",
  "yomimi-core",
  "yomimi-debrid",
+ "yomimi-engine",
  "yomimi-kitsu",
  "yomimi-library",
  "yomimi-mal",
@@ -9287,6 +9287,26 @@ dependencies = [
  "serde_json",
  "tokio",
  "yomimi-core",
+]
+
+[[package]]
+name = "yomimi-engine"
+version = "0.7.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "keyring",
+ "reqwest 0.12.28",
+ "serde",
+ "tokio",
+ "tracing",
+ "uuid 1.29.3",
+ "yomimi-builtin",
+ "yomimi-core",
+ "yomimi-media",
+ "yomimi-sources",
+ "yomimi-store",
 ]
 
 [[package]]

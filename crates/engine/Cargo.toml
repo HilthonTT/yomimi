@@ -1,0 +1,23 @@
+[package]
+name = "yomimi-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yomimi-core = { workspace = true }
+yomimi-builtin = { workspace = true }
+yomimi-sources = { workspace = true }
+yomimi-media = { workspace = true }
+yomimi-store = { workspace = true }
+anyhow = { workspace = true }
+futures = "0.3"
+keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+reqwest = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }

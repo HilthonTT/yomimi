@@ -6,7 +6,6 @@ mod clients;
 mod commands;
 mod covers;
 mod debrid;
-mod dns;
 mod error;
 mod external;
 mod kitsu;
@@ -18,10 +17,8 @@ mod presence;
 mod remote;
 mod shikimori;
 mod simkl;
-mod spool;
 mod state;
 mod sync;
-mod token;
 mod tray;
 mod updates;
 mod worker;
@@ -30,6 +27,7 @@ use tauri::{Emitter, Manager, RunEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 pub use state::AppState;
+pub(crate) use yomimi_engine::{dns, spool, token};
 
 pub fn run() {
     #[cfg(target_os = "linux")]
