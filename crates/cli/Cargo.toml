@@ -1,0 +1,25 @@
+[package]
+name = "yomimi-cli"
+description = "Follow and download manga from the command line."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yomimi-core = { workspace = true }
+yomimi-builtin = { workspace = true }
+yomimi-engine = { workspace = true }
+yomimi-media = { workspace = true }
+yomimi-sources = { workspace = true }
+yomimi-store = { workspace = true }
+anyhow = { workspace = true }
+clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
+dirs = "6"
+futures = "0.3"
+reqwest = { workspace = true }
+rpassword = "8"
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { workspace = true }

@@ -292,6 +292,34 @@ impl Default for RemoteAccess {
     }
 }
 
+/// Emailing finished downloads to a Kindle. The email password is kept with the other secrets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kindle {
+    pub enabled: bool,
+    /// The Kindle's own address, ending in @kindle.com.
+    pub to: String,
+    /// The address to send from, which has to be approved at Amazon.
+    pub from: String,
+    pub host: String,
+    pub port: u16,
+    /// The largest file to send. Mail grows by a third on the way, so this is below most limits.
+    pub max_mb: u32,
+}
+
+impl Default for Kindle {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            to: String::new(),
+            from: String::new(),
+            host: "smtp.gmail.com".into(),
+            port: 587,
+            max_mb: 18,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Notifications {
@@ -434,6 +462,7 @@ pub struct Settings {
     pub lock_after_minutes: u32,
     pub downloads: crate::DownloadSettings,
     pub mangadex: crate::MangaDexSettings,
+    pub kindle: Kindle,
     pub torrent_search: crate::TorrentSearch,
     /// Look for a new yomimi version when the app starts.
     pub check_updates: bool,
@@ -483,6 +512,7 @@ impl Default for Settings {
             lock_after_minutes: 15,
             downloads: crate::DownloadSettings::default(),
             mangadex: crate::MangaDexSettings::default(),
+            kindle: Kindle::default(),
             torrent_search: crate::TorrentSearch::default(),
             check_updates: true,
             shortcuts: crate::Shortcuts::default(),

@@ -102,10 +102,7 @@ impl AppState {
     }
 
     pub fn manga_source(&self, id: &str) -> anyhow::Result<Arc<dyn MangaSource>> {
-        if yomimi_builtin::is_builtin(id) {
-            return Ok(self.builtins.get(id)?);
-        }
-        Ok(self.sources.get(id)?)
+        yomimi_engine::sources::manga_source(&self.sources, &self.builtins, id)
     }
 
     /// Fails in offline mode. Call it before asking anything online.
@@ -197,8 +194,21 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let store = Store::open(&data.join("yomimi.db"))
         .await
         .context("opening database")?;
-    store.requeue_interrupted().await?;
+    // Only one yomimi runs the download queue at a time. While a command line check is busy with
+    // it, its downloads aren't started over.
+    match yomimi_engine::lock_queue(&data) {
+        Ok(Some(lock)) => {
+            store.requeue_interrupted().await?;
+            std::mem::forget(lock);
+        }
+        Ok(None) => yomimi_engine::lock_queue_when_free(&data),
+        Err(e) => {
+            tracing::warn!("couldn't lock the download queue: {e}");
+            store.requeue_interrupted().await?;
+        }
+    }
     let mut settings = store.settings().await?;
+    yomimi_engine::env::apply(&mut settings);
     if settings.anilist_client_id.is_empty()
         && let Some(id) = option_env!("YOMIMI_ANILIST_CLIENT_ID")
     {
@@ -239,35 +249,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
 
     let http = crate::dns::client(&settings.dns)?;
 
-    let sources = Registry::new(
-        data.join("extensions"),
-        crate::dns::extension_client(&settings.dns)?,
-    );
-    sources.reload()?;
-    let disabled: Vec<String> = {
-        let mut v = vec![];
-        for e in sources.list() {
-            if !store.extension_enabled(&e.id).await? {
-                v.push(e.id.clone());
-            }
-            if e.error.is_none() {
-                store.upsert_extension(&e.id, e.kind, &e.version).await?;
-            }
-        }
-        v
-    };
-    sources.set_disabled(disabled);
-
-    let builtins = Builtins::new(http.clone());
-    builtins.configure(&settings);
-    let mut builtin_off = vec![];
-    for e in builtins.list() {
-        if !store.extension_enabled(&e.id).await? {
-            builtin_off.push(e.id.clone());
-        }
-        store.upsert_extension(&e.id, e.kind, &e.version).await?;
-    }
-    builtins.set_disabled(builtin_off);
+    let (sources, builtins) = yomimi_engine::sources::open(&store, &data, &settings, &http).await?;
 
     let torrents =
         TorrentEngine::new(downloads.join("anime"), data.join("torrents"), http.clone()).await?;

@@ -68,11 +68,17 @@ impl Store {
     }
 
     pub async fn remove_bookmark(&self, source_id: &str, entry_id: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM bookmarks WHERE source_id = ? AND entry_id = ?")
-            .bind(source_id)
-            .bind(entry_id)
-            .execute(&self.pool)
-            .await?;
+        for sql in [
+            "DELETE FROM bookmarks WHERE source_id = ? AND entry_id = ?",
+            "DELETE FROM follows WHERE source_id = ? AND entry_id = ?",
+            "DELETE FROM follow_chapters WHERE source_id = ? AND entry_id = ?",
+        ] {
+            sqlx::query(sql)
+                .bind(source_id)
+                .bind(entry_id)
+                .execute(&self.pool)
+                .await?;
+        }
         Ok(())
     }
 

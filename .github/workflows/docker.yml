@@ -1,0 +1,72 @@
+name: docker
+
+# Builds the images when something about them changes, and publishes them with each release:
+#   ghcr.io/hilthontt/yomimi:latest, :<version>        the app
+#   ghcr.io/hilthontt/yomimi:cli, :<version>-cli       only the command line
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, docker/**, compose.yaml, .github/workflows/docker.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: app, latest: latest, suffix: "" }
+          - { target: cli, latest: cli, suffix: "-cli" }
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+          ANILIST: ${{ vars.YOMIMI_ANILIST_CLIENT_ID }}
+          SIMKL: ${{ vars.YOMIMI_SIMKL_CLIENT_ID }}
+        run: |
+          docker build --target "$TARGET" -t image \
+            --build-arg YOMIMI_ANILIST_CLIENT_ID="$ANILIST" \
+            --build-arg YOMIMI_SIMKL_CLIENT_ID="$SIMKL" .
+
+      - name: Try it
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [[ "$TARGET" == cli ]]; then
+            docker run --rm image status
+            exit
+          fi
+          docker run -d --name app -e YOMIMI_REMOTE_PASSWORD=just-testing -p 43210:43210 image
+          for _ in {1..60}; do
+            curl -fso /dev/null http://localhost:43210/login && exit 0
+            sleep 1
+          done
+          docker logs app
+          exit 1
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          LATEST: ${{ matrix.latest }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          image=ghcr.io/hilthontt/yomimi
+          version="${GITHUB_REF_NAME#v}"
+          docker login ghcr.io -u "$ACTOR" --password-stdin <<<"$TOKEN"
+          tags=("$version$SUFFIX")
+          # A pre-release like v1.0.0-beta.1 doesn't become the newest version.
+          [[ "$version" == *-* ]] || tags+=("$LATEST")
+          for tag in "${tags[@]}"; do
+            docker tag image "$image:$tag"
+            docker push "$image:$tag"
+          done

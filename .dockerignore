@@ -1,0 +1,17 @@
+# Everything the images don't need, so changes to it don't start a new build.
+.git
+.github
+.env
+**/target
+dist
+_site
+site
+docs
+assets
+**/node_modules
+**/__pycache__
+src-tauri/binaries/ff*
+Dockerfile
+compose.yaml
+*.md
+!extensions/README.md

@@ -120,6 +120,16 @@ cp "$YOMIMI_FILE" /media/kobo/manga/
 
 On Windows, write the variables as `%YOMIMI_FILE%`. The command doesn't run for files that were skipped because they already existed. If it fails or runs longer than 10 minutes, yomimi shows a message. The command can only be set in the desktop app, not over [remote access](./remote).
 
+### Send to Kindle {#send-to-kindle}
+
+yomimi can email each finished download to a Kindle. In **Settings → Downloads → Send to Kindle**:
+
+1. Enter your **Kindle address**, which ends in `@kindle.com`, and the address to **Send from**. Approve that second address at Amazon, under **Manage Your Content and Devices → Preferences → Personal Document Settings**.
+2. Save the password of the sending account. Gmail needs an [app password](https://support.google.com/mail/answer/185833). For another provider, change the **Mail server**.
+3. Click **Test sign-in**, then turn on **Send every download**.
+
+Amazon takes PDF and EPUB, so choose one of them as the format. Files over 18 MB aren't sent, because most mail servers refuse them; yomimi shows a message and keeps the file.
+
 ### From a title's page {#from-a-titles-page}
 
 On a manga's details page:

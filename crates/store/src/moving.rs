@@ -104,6 +104,18 @@ impl Store {
                     .bind(if *added_at > 0 { *added_at } else { now() })
                     .execute(&mut *tx)
                     .await?;
+                    for sql in [
+                        "UPDATE OR REPLACE follows SET source_id = ?, entry_id = ? WHERE source_id = ? AND entry_id = ?",
+                        "UPDATE OR REPLACE follow_chapters SET source_id = ?, entry_id = ? WHERE source_id = ? AND entry_id = ?",
+                    ] {
+                        sqlx::query(sql)
+                            .bind(to)
+                            .bind(&m.to.id)
+                            .bind(from)
+                            .bind(&m.entry_id)
+                            .execute(&mut *tx)
+                            .await?;
+                    }
                 }
                 old.is_some()
             };

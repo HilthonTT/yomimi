@@ -72,6 +72,7 @@ impl Store {
             "settings": settings,
             "library": self.library(None).await?,
             "bookmarks": self.bookmarks().await?,
+            "follows": self.chosen_follows().await?,
             "notes": self.notes().await?,
             "history": self.history(None, -1).await?,
             "playlists": playlists,
@@ -95,6 +96,7 @@ impl Store {
         }
         let settings: Option<Settings> = part(v, "settings")?;
         let bookmarks: Vec<Bookmark> = part(v, "bookmarks")?.unwrap_or_default();
+        let follows: Vec<crate::Follow> = part(v, "follows")?.unwrap_or_default();
         let notes: Vec<Note> = part(v, "notes")?.unwrap_or_default();
         let library: Vec<LibraryEntry> = part(v, "library")?.unwrap_or_default();
         let history: Vec<HistoryEntry> = part(v, "history")?.unwrap_or_default();
@@ -128,6 +130,9 @@ impl Store {
         }
         for b in &bookmarks {
             self.import_bookmark(b).await?;
+        }
+        for f in &follows {
+            self.save_follow(f).await?;
         }
         for n in &notes {
             self.import_note(n).await?;

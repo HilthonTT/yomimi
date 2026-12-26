@@ -685,6 +685,36 @@ pub(super) const JA: &[(&str, &str)] = &[
     ("settings.per_file_range", "ファイルごとに {0}〜{1}"),
     ("settings.retries", "ページごとの再試行回数"),
     ("settings.retries_hint", "試行ごとに待ち時間が長くなります"),
+    ("settings.kindle", "Kindle に送信"),
+    (
+        "settings.kindle_hint",
+        "完了したダウンロードを Kindle にメールで送ります。Amazon が受け付けるのは PDF と EPUB なので、どちらかを形式に選んでください。",
+    ),
+    ("settings.kindle_enabled", "すべてのダウンロードを送信"),
+    (
+        "settings.kindle_enabled_hint",
+        "ファイルはダウンロードフォルダーにも残ります。",
+    ),
+    ("settings.kindle_to", "Kindle のアドレス"),
+    ("settings.kindle_from", "送信元"),
+    (
+        "settings.kindle_from_hint",
+        "このアドレスを Amazon の「パーソナル・ドキュメント設定」で承認してください。",
+    ),
+    (
+        "settings.kindle_password_hint",
+        "送信元アカウントのパスワード。Gmail ではアプリパスワードが必要です。",
+    ),
+    ("settings.kindle_server", "メールサーバー"),
+    ("settings.kindle_test", "サインインをテスト"),
+    (
+        "settings.kindle_works",
+        "メールサーバーへのサインインに成功しました。",
+    ),
+    (
+        "settings.kindle_port_invalid",
+        "1〜65535 のポート番号を入力してください。",
+    ),
     (
         "settings.post_cmd_cleared",
         "ダウンロード後に実行するコマンドはありません。",

@@ -101,7 +101,71 @@ pub(super) fn DownloadsSection() -> impl IntoView {
             <Row label=t("settings.pages_at_once") hint=tf("settings.per_file_range", &["1", &MAX_PAGE_CONCURRENCY.to_string()])>{number(Signal::derive(move || d.get().page_concurrency), 1, MAX_PAGE_CONCURRENCY, |s, v| s.downloads.page_concurrency = v)}</Row>
             <Row label=t("settings.retries") hint=t("settings.retries_hint")>{number(Signal::derive(move || d.get().retries), 0, MAX_RETRIES, |s, v| s.downloads.retries = v)}</Row>
         </Card>
-        {ipc::is_tauri().then(|| view! { <PostCommandCard/> })}
+        {ipc::is_tauri().then(|| view! { <KindleCard/> <PostCommandCard/> })}
+    }
+}
+
+#[component]
+fn KindleCard() -> impl IntoView {
+    let toast = toasts();
+    let has_password = LocalResource::new(ipc::kindle_has_password);
+    let password = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let k = setting(|s| s.kindle.clone());
+    let save_password = move |_| {
+        let pw = password.get_untracked();
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::kindle_set_password(&pw).await {
+                Ok(()) => {
+                    password.set(String::new());
+                    toast.info(t("settings.password_saved"));
+                    has_password.refetch();
+                }
+                Err(e) => toast.error(e),
+            }
+            busy.set(false);
+        });
+    };
+    let test = move |_| {
+        busy.set(true);
+        leptos::task::spawn_local(async move {
+            match ipc::kindle_test().await {
+                Ok(()) => toast.info(t("settings.kindle_works")),
+                Err(e) => toast.error(e),
+            }
+            busy.set(false);
+        });
+    };
+    view! {
+        <Card title=t("settings.kindle") hint=t("settings.kindle_hint")>
+            <SwitchRow label=t("settings.kindle_enabled") hint=t("settings.kindle_enabled_hint") value=setting(|s| s.kindle.enabled) set=|s, v| s.kindle.enabled = v/>
+            <Row label=t("settings.kindle_to")>
+                <input class=format!("{INPUT} w-64") type="email" placeholder="name@kindle.com" prop:value=move || k.get().to
+                    on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.kindle.to = v) }/>
+            </Row>
+            <Row label=t("settings.kindle_from") hint=t("settings.kindle_from_hint")>
+                <input class=format!("{INPUT} w-64") type="email" prop:value=move || k.get().from
+                    on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.kindle.from = v) }/>
+            </Row>
+            <Row label=t("settings.password") hint=t("settings.kindle_password_hint")>
+                <input class=INPUT style="width: 14rem" type="password" placeholder=move || if has_password.get().and_then(|r| r.ok()).unwrap_or(false) { t("settings.change_password") } else { t("settings.set_password") }
+                    prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e))/>
+                <button class=BTN disabled=move || busy.get() || password.get().trim().is_empty() on:click=save_password>{t("action.save")}</button>
+            </Row>
+            <Row label=t("settings.kindle_server")>
+                <input class=format!("{INPUT} w-64") prop:value=move || k.get().host
+                    on:change=move |e| { let v = event_target_value(&e).trim().to_string(); update_settings(move |s| s.kindle.host = v) }/>
+                <input class=INPUT style="width: 6rem" type="number" prop:value=move || k.get().port.to_string()
+                    on:change=move |e| {
+                        match event_target_value(&e).trim().parse::<u16>() {
+                            Ok(v) if v > 0 => update_settings(move |s| s.kindle.port = v),
+                            _ => reject_input(&e, k.get_untracked().port.to_string(), t("settings.kindle_port_invalid")),
+                        }
+                    }/>
+            </Row>
+            <button class=format!("{BTN} self-start") disabled=move || busy.get() on:click=test>{t("settings.kindle_test")}</button>
+        </Card>
     }
 }
 

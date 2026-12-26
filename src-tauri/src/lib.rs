@@ -6,7 +6,6 @@ mod clients;
 mod commands;
 mod covers;
 mod debrid;
-mod dns;
 mod error;
 mod external;
 mod kitsu;
@@ -18,10 +17,8 @@ mod presence;
 mod remote;
 mod shikimori;
 mod simkl;
-mod spool;
 mod state;
 mod sync;
-mod token;
 mod tray;
 mod updates;
 mod worker;
@@ -30,6 +27,7 @@ use tauri::{Emitter, Manager, RunEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 pub use state::AppState;
+pub(crate) use yomimi_engine::{dns, spool, token};
 
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -98,7 +96,7 @@ pub fn run() {
             chapters::spawn(handle.clone());
             remote::forward_events(&handle);
             let h = handle.clone();
-            tauri::async_runtime::spawn(async move { remote::apply(&h).await });
+            tauri::async_runtime::spawn(async move { remote::start(&h).await });
             clients::spawn(handle.clone());
             let h = handle.clone();
             tauri::async_runtime::spawn(async move {
@@ -237,6 +235,9 @@ pub fn run() {
             commands::mal::mal_sync_now,
             commands::mal::mal_copy_library,
             commands::mal::mal_import,
+            commands::kindle::kindle_has_password,
+            commands::kindle::kindle_set_password,
+            commands::kindle::kindle_test,
             commands::kitsu::kitsu_state,
             commands::kitsu::kitsu_login,
             commands::kitsu::kitsu_logout,

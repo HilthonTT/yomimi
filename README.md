@@ -23,6 +23,18 @@ torrents while they download, and reads manga with paged, double-page or long-st
 
 These links always fetch the newest release. The builds are not code-signed yet; the [install guide](https://hilthontt.github.io/yomimi/docs/getting-started#install) explains the first-launch warning. Checksums are in the [release notes](https://github.com/HilthonTT/yomimi/releases/latest).
 
+### Docker and command line
+
+Run yomimi on a server and use it from a browser, with [compose.yaml](compose.yaml):
+
+```bash
+echo 'YOMIMI_REMOTE_PASSWORD=<at least 6 characters>' > .env
+docker compose up -d   # then open http://localhost:43210
+```
+
+`yomimi-cli` follows and downloads manga without the app, on its own or in a small Docker image. See the
+[Docker](https://hilthontt.github.io/yomimi/docs/guides/docker) and [command line](https://hilthontt.github.io/yomimi/docs/guides/cli) guides.
+
 ## Screenshots
 
 | | |
@@ -79,11 +91,12 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - One file per chapter, one bundle for the whole selection, or one per volume, with file name templates.
   - Filter by language and scanlation group. Several files and pages download at once, with retries, pause and resume.
   - Bookmark series from any source, AniList or not, and check them for new chapters.
-  - Run your own command after each download, for example to copy files to an e-reader.
+  - Run your own command after each download, for example to copy files to an e-reader, or email each file to a Kindle.
 - **Built-in MangaDex:** search, chapters and pages through the official MangaDex API, credited to MangaDex and each scanlation group.
 - **Notes and covers:** write something down about any title on its details page, or give it your own cover.
 - **History:** recently read and watched titles, grouped by day, with resume.
 - **Remote access:** use yomimi from a browser on your network, start watch parties, and read your local library in KOReader, Panels, Chunky or any OPDS app, with page streaming for CBZ files.
+- **Command line:** follow titles, download new chapters on a schedule, and fall back to a backup source when one is late or fails.
 - **Extensions:** sandboxed Lua 5.4 scripts for any other site, installed from a URL, a file or a repository index. If a site closes, move your titles to another source together. See [extensions/README.md](extensions/README.md).
 - **Other:** an incognito mode that leaves history, progress and lists alone, an app lock, a storage manager (page cache and saved chapters per series), DNS-over-HTTPS for sources and AniList, automatic backups, backup export and import, English, French and Japanese UI, in-app updates with release notes and a check at startup, keyboard shortcuts you can change for the player and reader, and an option to keep running in the system tray when the window is closed.
 
@@ -168,6 +181,9 @@ The release workflow writes each release's notes from the `feat` and `fix` commi
 | `crates/mangaupdates` | MangaUpdates client: finding series and list updates                                               |
 | `crates/shikimori` | Shikimori client: OAuth login and list updates                                                          |
 | `crates/cast` | Google Cast: finding TVs, talking to them and serving them the video                                          |
+| `crates/engine` | What the app and the command line share: the download engine, chapter checks, Kindle email and secrets     |
+| `crates/cli` | The command line, `yomimi-cli`                                                                         |
+| `Dockerfile`, `docker/` | Images of the app and of the command line                                                   |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

@@ -1,0 +1,53 @@
+# yomimi on a server, used from a browser at http://<server>:43210
+#
+#   echo 'YOMIMI_REMOTE_PASSWORD=<at least 6 characters>' > .env
+#   docker compose up -d
+#
+# See https://hilthontt.github.io/yomimi/docs/guides/docker
+
+services:
+  yomimi:
+    image: ghcr.io/hilthontt/yomimi:latest
+    # To build it from this folder instead: docker compose up -d --build
+    build: .
+    restart: unless-stopped
+    ports:
+      - "43210:43210"
+      # The desktop window, for logging in to accounts and installing extensions. Only this
+      # computer can open it, because it isn't encrypted.
+      - "127.0.0.1:6080:6080"
+    environment:
+      YOMIMI_REMOTE_PASSWORD: ${YOMIMI_REMOTE_PASSWORD:?set it in .env}
+      YOMIMI_DESKTOP: "1"
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - config:/config
+      - downloads:/downloads
+      # Folders with manga and anime you already have:
+      # - /path/to/manga:/manga:ro
+      # - /path/to/anime:/anime:ro
+
+  # Only the command line, checking for new chapters every 6 hours. It has its own library:
+  #   docker compose run --rm cli search "title"
+  #   docker compose --profile cli up -d cli
+  cli:
+    image: ghcr.io/hilthontt/yomimi:cli
+    build:
+      context: .
+      target: cli
+    profiles: [cli]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - cli-config:/config
+      - cli-downloads:/downloads
+    command: ["watch", "--every", "6h", "--jitter", "20m"]
+
+volumes:
+  config:
+  downloads:
+  cli-config:
+  cli-downloads:
