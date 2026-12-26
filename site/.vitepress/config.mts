@@ -31,6 +31,7 @@ const EN: Labels = {
   history: "History",
   remote: "Remote access and OPDS",
   cli: "Command line",
+  docker: "Docker",
   settings: "Settings reference",
   shortcuts: "Keyboard shortcuts",
   help: "Help",
@@ -64,6 +65,7 @@ const FR: Labels = {
   history: "Historique",
   remote: "Accès à distance et OPDS",
   cli: "Ligne de commande",
+  docker: "Docker",
   settings: "Référence des réglages",
   shortcuts: "Raccourcis clavier",
   help: "Aide",
@@ -118,6 +120,7 @@ function sidebar(prefix: string, l: Labels) {
         { text: l.downloads, link: g("downloads") },
         { text: l.remote, link: g("remote") },
         { text: l.cli, link: g("cli") },
+        { text: l.docker, link: g("docker") },
       ],
     },
     {

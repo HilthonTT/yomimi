@@ -208,6 +208,7 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         }
     }
     let mut settings = store.settings().await?;
+    yomimi_engine::env::apply(&mut settings);
     if settings.anilist_client_id.is_empty()
         && let Some(id) = option_env!("YOMIMI_ANILIST_CLIENT_ID")
     {

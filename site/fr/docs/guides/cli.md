@@ -15,7 +15,7 @@ Avec [Rust](https://rustup.rs) installé :
 cargo install --locked --git https://github.com/HilthonTT/yomimi yomimi-cli
 ```
 
-Lancez `yomimi-cli` seul pour un menu, ou `yomimi-cli help` pour toutes les commandes. Les messages sont en anglais.
+Vous pouvez aussi utiliser l'[image Docker](./docker#command-line-only). Lancez `yomimi-cli` seul pour un menu, ou `yomimi-cli help` pour toutes les commandes. Les messages sont en anglais.
 
 ## Suivre un titre {#follow-a-title}
 

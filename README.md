@@ -23,10 +23,17 @@ torrents while they download, and reads manga with paged, double-page or long-st
 
 These links always fetch the newest release. The builds are not code-signed yet; the [install guide](https://hilthontt.github.io/yomimi/docs/getting-started#install) explains the first-launch warning. Checksums are in the [release notes](https://github.com/HilthonTT/yomimi/releases/latest).
 
-### Command line
+### Docker and command line
 
-`yomimi-cli` follows and downloads manga without the app. See the
-[command line guide](https://hilthontt.github.io/yomimi/docs/guides/cli).
+Run yomimi on a server and use it from a browser, with [compose.yaml](compose.yaml):
+
+```bash
+echo 'YOMIMI_REMOTE_PASSWORD=<at least 6 characters>' > .env
+docker compose up -d   # then open http://localhost:43210
+```
+
+`yomimi-cli` follows and downloads manga without the app, on its own or in a small Docker image. See the
+[Docker](https://hilthontt.github.io/yomimi/docs/guides/docker) and [command line](https://hilthontt.github.io/yomimi/docs/guides/cli) guides.
 
 ## Screenshots
 
@@ -176,6 +183,7 @@ The release workflow writes each release's notes from the `feat` and `fix` commi
 | `crates/cast` | Google Cast: finding TVs, talking to them and serving them the video                                          |
 | `crates/engine` | What the app and the command line share: the download engine, chapter checks, Kindle email and secrets     |
 | `crates/cli` | The command line, `yomimi-cli`                                                                         |
+| `Dockerfile`, `docker/` | Images of the app and of the command line                                                   |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

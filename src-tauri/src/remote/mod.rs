@@ -162,6 +162,24 @@ pub async fn set_password(app: &AppHandle, password: &str) -> anyhow::Result<()>
     Ok(())
 }
 
+/// Uses the password from the environment, when there is one, and starts the server.
+pub async fn start(app: &AppHandle) {
+    if let Ok(password) = std::env::var(yomimi_engine::env::REMOTE_PASSWORD)
+        && !password.is_empty()
+    {
+        let data = &app.state::<AppState>().paths.data;
+        let stored = crate::token::load_secret(data, SECRET)
+            .await
+            .unwrap_or_default();
+        if verify_password(stored, password.clone()).await != (true, false)
+            && let Err(e) = set_password(app, &password).await
+        {
+            tracing::error!("couldn't use YOMIMI_REMOTE_PASSWORD: {e:#}");
+        }
+    }
+    apply(app).await;
+}
+
 /// Ends every browser session. Reading apps that send the password with each request
 /// (OPDS) keep working until the password changes.
 pub fn sign_out_all(app: &AppHandle) {

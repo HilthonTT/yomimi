@@ -3,6 +3,7 @@
 
 pub mod dns;
 pub mod download;
+pub mod env;
 pub mod follow;
 pub mod kindle;
 pub mod sources;

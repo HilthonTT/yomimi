@@ -40,7 +40,8 @@ impl App {
         let store = Store::open(&data.join("yomimi.db"))
             .await
             .context("couldn't open the library")?;
-        let settings = store.settings().await?;
+        let mut settings = store.settings().await?;
+        yomimi_engine::env::apply(&mut settings);
         let downloads = match &settings.download_dir {
             Some(d) => PathBuf::from(d),
             None => data.join("downloads"),

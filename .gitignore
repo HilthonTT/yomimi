@@ -38,3 +38,6 @@ node_modules/
 site/.vitepress/cache/
 site/.vitepress/dist/
 site/public/media/
+
+# Passwords for compose.yaml
+.env

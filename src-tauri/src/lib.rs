@@ -96,7 +96,7 @@ pub fn run() {
             chapters::spawn(handle.clone());
             remote::forward_events(&handle);
             let h = handle.clone();
-            tauri::async_runtime::spawn(async move { remote::apply(&h).await });
+            tauri::async_runtime::spawn(async move { remote::start(&h).await });
             clients::spawn(handle.clone());
             let h = handle.clone();
             tauri::async_runtime::spawn(async move {
