@@ -115,6 +115,8 @@ fn sensitive_commands_stay_on_the_computer() {
         "jimaku_set_key",
         "anilist_set_token",
         "kitsu_login",
+        "kindle_set_password",
+        "kindle_test",
         "mangaupdates_login",
         "shikimori_set_secret",
         "shikimori_login",

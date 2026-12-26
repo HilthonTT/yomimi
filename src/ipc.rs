@@ -278,6 +278,18 @@ pub async fn jimaku_has_key() -> Result<bool, String> {
     call("jimaku_has_key", &json!({})).await
 }
 
+pub async fn kindle_has_password() -> Result<bool, String> {
+    call0("kindle_has_password").await
+}
+
+pub async fn kindle_set_password(password: &str) -> Result<(), String> {
+    call("kindle_set_password", &json!({ "password": password })).await
+}
+
+pub async fn kindle_test() -> Result<(), String> {
+    call0("kindle_test").await
+}
+
 pub async fn jimaku_set_key(key: &str) -> Result<(), String> {
     call("jimaku_set_key", &json!({ "key": key })).await
 }

@@ -120,6 +120,16 @@ cp "$YOMIMI_FILE" /media/kobo/manga/
 
 Sous Windows, écrivez les variables sous la forme `%YOMIMI_FILE%`. La commande ne s'exécute pas pour les fichiers ignorés parce qu'ils existaient déjà. Si elle échoue ou dure plus de 10 minutes, yomimi affiche un message. La commande ne peut être définie que dans l'application de bureau, pas via l'[accès à distance](./remote).
 
+### Envoyer vers Kindle {#send-to-kindle}
+
+yomimi peut envoyer chaque téléchargement terminé par e-mail à un Kindle. Dans **Paramètres → Téléchargements → Envoyer vers Kindle** :
+
+1. Saisissez votre **Adresse Kindle**, qui se termine par `@kindle.com`, et l'adresse **Envoyer depuis**. Autorisez cette deuxième adresse chez Amazon, dans les paramètres des documents personnels.
+2. Enregistrez le mot de passe du compte d'envoi. Gmail demande un [mot de passe d'application](https://support.google.com/mail/answer/185833). Pour un autre fournisseur, changez le **Serveur de messagerie**.
+3. Cliquez sur **Tester la connexion**, puis activez **Envoyer chaque téléchargement**.
+
+Amazon accepte les PDF et EPUB : choisissez l'un des deux comme format. Les fichiers de plus de 18 Mo ne sont pas envoyés, car la plupart des serveurs de messagerie les refusent ; yomimi affiche un message et garde le fichier.
+
 ### Depuis la page d'un titre {#from-a-titles-page}
 
 Sur la page de détails d'un manga :

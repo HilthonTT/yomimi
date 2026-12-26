@@ -79,7 +79,7 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - One file per chapter, one bundle for the whole selection, or one per volume, with file name templates.
   - Filter by language and scanlation group. Several files and pages download at once, with retries, pause and resume.
   - Bookmark series from any source, AniList or not, and check them for new chapters.
-  - Run your own command after each download, for example to copy files to an e-reader.
+  - Run your own command after each download, for example to copy files to an e-reader, or email each file to a Kindle.
 - **Built-in MangaDex:** search, chapters and pages through the official MangaDex API, credited to MangaDex and each scanlation group.
 - **Notes and covers:** write something down about any title on its details page, or give it your own cover.
 - **History:** recently read and watched titles, grouped by day, with resume.
@@ -168,6 +168,7 @@ The release workflow writes each release's notes from the `feat` and `fix` commi
 | `crates/mangaupdates` | MangaUpdates client: finding series and list updates                                               |
 | `crates/shikimori` | Shikimori client: OAuth login and list updates                                                          |
 | `crates/cast` | Google Cast: finding TVs, talking to them and serving them the video                                          |
+| `crates/engine` | What the app and the command line share: the download engine, Kindle email and secrets                      |
 | `crates/sources` | Lua extension runtime and registry                                                                       |
 | `crates/media`   | Torrents, ffmpeg pipeline, MKV subtitle and font extraction, page cache, CBZ, and the local media server |
 | `extensions/`    | Extension templates and the API guide                                                                    |

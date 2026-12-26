@@ -790,6 +790,36 @@ pub(super) const FR: &[(&str, &str)] = &[
         "settings.retries_hint",
         "Avec une pause croissante entre les essais",
     ),
+    ("settings.kindle", "Envoyer vers Kindle"),
+    (
+        "settings.kindle_hint",
+        "Envoie les téléchargements terminés par e-mail à votre Kindle. Amazon accepte les PDF et EPUB : choisissez l'un des deux comme format.",
+    ),
+    ("settings.kindle_enabled", "Envoyer chaque téléchargement"),
+    (
+        "settings.kindle_enabled_hint",
+        "Les fichiers restent aussi dans votre dossier de téléchargement.",
+    ),
+    ("settings.kindle_to", "Adresse Kindle"),
+    ("settings.kindle_from", "Envoyer depuis"),
+    (
+        "settings.kindle_from_hint",
+        "Autorisez cette adresse chez Amazon, dans les paramètres des documents personnels.",
+    ),
+    (
+        "settings.kindle_password_hint",
+        "Le mot de passe du compte d'envoi. Gmail demande un mot de passe d'application.",
+    ),
+    ("settings.kindle_server", "Serveur de messagerie"),
+    ("settings.kindle_test", "Tester la connexion"),
+    (
+        "settings.kindle_works",
+        "Le serveur de messagerie a accepté la connexion.",
+    ),
+    (
+        "settings.kindle_port_invalid",
+        "Saisissez un port entre 1 et 65535.",
+    ),
     (
         "settings.post_cmd_cleared",
         "Aucune commande ne sera exécutée après les téléchargements.",

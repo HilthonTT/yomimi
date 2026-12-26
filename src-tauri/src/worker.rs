@@ -180,4 +180,9 @@ async fn run(app: AppHandle, job: DownloadJob, generation: u64, cancel: Arc<Atom
     if let Some(problem) = download::run_post_command(&state.store, &job).await {
         let _ = app.emit("toast", problem);
     }
+    let kindle = state.settings().await.kindle;
+    if let Err(e) = yomimi_engine::kindle::after_download(&state.paths.data, &kindle, &job).await {
+        tracing::warn!("sending {} to Kindle failed: {e:#}", job.download.path);
+        let _ = app.emit("toast", format!("Couldn't send to Kindle: {e:#}"));
+    }
 }

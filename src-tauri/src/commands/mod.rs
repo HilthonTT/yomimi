@@ -10,6 +10,7 @@ pub mod downloads;
 pub mod extensions;
 pub mod history;
 pub mod jimaku;
+pub mod kindle;
 pub mod kitsu;
 pub mod library;
 pub mod local;

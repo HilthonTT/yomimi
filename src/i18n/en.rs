@@ -712,6 +712,36 @@ pub(super) const EN: &[(&str, &str)] = &[
         "settings.retries_hint",
         "With a growing pause between tries",
     ),
+    ("settings.kindle", "Send to Kindle"),
+    (
+        "settings.kindle_hint",
+        "Email finished downloads to your Kindle. Amazon accepts PDF and EPUB, so choose one of them as the format.",
+    ),
+    ("settings.kindle_enabled", "Send every download"),
+    (
+        "settings.kindle_enabled_hint",
+        "Files stay in your download folder too.",
+    ),
+    ("settings.kindle_to", "Kindle address"),
+    ("settings.kindle_from", "Send from"),
+    (
+        "settings.kindle_from_hint",
+        "Approve this address at Amazon, under Personal Document Settings.",
+    ),
+    (
+        "settings.kindle_password_hint",
+        "The password of the sending account. Gmail needs an app password.",
+    ),
+    ("settings.kindle_server", "Mail server"),
+    ("settings.kindle_test", "Test sign-in"),
+    (
+        "settings.kindle_works",
+        "The mail server accepted the sign-in.",
+    ),
+    (
+        "settings.kindle_port_invalid",
+        "Enter a port between 1 and 65535.",
+    ),
     (
         "settings.post_cmd_cleared",
         "No command will run after downloads.",

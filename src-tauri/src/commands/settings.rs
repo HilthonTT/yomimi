@@ -81,6 +81,7 @@ fn keep_host_settings(new: &mut Settings, current: Settings) {
     new.auto_backup = current.auto_backup;
     new.lock_after_minutes = current.lock_after_minutes;
     new.discord = current.discord;
+    new.kindle = current.kindle;
     new.anilist_client_id = current.anilist_client_id;
     new.mal_client_id = current.mal_client_id;
     new.simkl_client_id = current.simkl_client_id;
