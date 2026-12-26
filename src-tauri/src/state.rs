@@ -194,7 +194,19 @@ pub async fn init(app: &AppHandle) -> anyhow::Result<AppState> {
     let store = Store::open(&data.join("yomimi.db"))
         .await
         .context("opening database")?;
-    store.requeue_interrupted().await?;
+    // Only one yomimi runs the download queue at a time. While a command line check is busy with
+    // it, its downloads aren't started over.
+    match yomimi_engine::lock_queue(&data) {
+        Ok(Some(lock)) => {
+            store.requeue_interrupted().await?;
+            std::mem::forget(lock);
+        }
+        Ok(None) => yomimi_engine::lock_queue_when_free(&data),
+        Err(e) => {
+            tracing::warn!("couldn't lock the download queue: {e}");
+            store.requeue_interrupted().await?;
+        }
+    }
     let mut settings = store.settings().await?;
     if settings.anilist_client_id.is_empty()
         && let Some(id) = option_env!("YOMIMI_ANILIST_CLIENT_ID")

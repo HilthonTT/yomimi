@@ -30,6 +30,7 @@ const EN: Labels = {
   downloads: "Downloads and storage",
   history: "History",
   remote: "Remote access and OPDS",
+  cli: "Command line",
   settings: "Settings reference",
   shortcuts: "Keyboard shortcuts",
   help: "Help",
@@ -62,6 +63,7 @@ const FR: Labels = {
   downloads: "Téléchargements et stockage",
   history: "Historique",
   remote: "Accès à distance et OPDS",
+  cli: "Ligne de commande",
   settings: "Référence des réglages",
   shortcuts: "Raccourcis clavier",
   help: "Aide",
@@ -115,6 +117,7 @@ function sidebar(prefix: string, l: Labels) {
         { text: l.localFiles, link: g("local-files") },
         { text: l.downloads, link: g("downloads") },
         { text: l.remote, link: g("remote") },
+        { text: l.cli, link: g("cli") },
       ],
     },
     {
