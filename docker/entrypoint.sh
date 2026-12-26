@@ -32,7 +32,7 @@ fi
 
 export DISPLAY=:1
 # Left behind when the container was stopped.
-rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 /tmp/vnc.sock
 
 screen=(-geometry 1320x840 -depth 24 -AlwaysShared)
 if [[ "${YOMIMI_DESKTOP:-0}" == 1 ]]; then
@@ -42,7 +42,8 @@ if [[ "${YOMIMI_DESKTOP:-0}" == 1 ]]; then
     -SecurityTypes VncAuth -PasswordFile /tmp/vnc-password >/tmp/xvnc.log 2>&1 &
   websockify --web /usr/share/novnc 6080 127.0.0.1:5901 >/tmp/novnc.log 2>&1 &
 else
-  Xvnc "$DISPLAY" "${screen[@]}" -rfbport -1 -SecurityTypes None >/tmp/xvnc.log 2>&1 &
+  Xvnc "$DISPLAY" "${screen[@]}" -rfbport -1 -rfbunixpath /tmp/vnc.sock -rfbunixmode 0600 \
+    -SecurityTypes None >/tmp/xvnc.log 2>&1 &
 fi
 for _ in {1..50}; do
   [[ -S /tmp/.X11-unix/X1 ]] && break
