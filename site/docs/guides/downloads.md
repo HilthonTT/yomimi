@@ -160,7 +160,7 @@ Click **Download** next to a stream to download an episode without playing it. T
 
 **Schedule** in the rail has three views.
 
-**Calendar** shows what airs this week, with a **Catch up** list of episodes that aired since you last watched. **Only my list** limits it to shows in your library.
+**Calendar** shows what airs this week, with a **Catch up** list of episodes that aired since you last watched. **Only my list** limits it to shows in your library. **Add to calendar** saves the coming episodes of those shows as an `.ics` file, which calendar apps like Google Calendar, Apple Calendar and Outlook can import. Saving and importing it again updates episodes that moved.
 
 **New chapters** lists new chapters of manga with the status **Reading** or **Repeating**, and of your [bookmarks](#bookmarks). Click **Read** to open the first one you haven't read. Chapters you've read are dimmed, and they're listed for 60 days.
 

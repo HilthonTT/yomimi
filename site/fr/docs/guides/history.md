@@ -16,6 +16,8 @@ Les entrées sont regroupées par jour : **Aujourd'hui**, **Hier**, il y a un ce
 - Une barre de progression indiquant où vous en étiez dans ce chapitre ou cet épisode.
 - La dernière fois que vous l'avez lu ou regardé.
 
+Tapez dans le champ de recherche pour trouver un titre par son nom anglais, romaji ou original.
+
 ## Reprendre {#resuming}
 
 - **Continuer** sur un manga ouvre sa page de détails et lance directement la lecture, au premier chapitre après votre progression. Si vous vous étiez arrêté au milieu de ce chapitre, la liseuse reprend là où vous en étiez ; en défilement continu, elle revient exactement à la même position.

@@ -25,6 +25,8 @@ extern "C" {
     async fn fetch_json_js(url: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name = preloadImage)]
     pub fn preload_image(url: &str);
+    #[wasm_bindgen(js_name = downloadDataUrl)]
+    pub fn download_data_url(url: &str, name: &str);
     #[wasm_bindgen(js_name = isMac)]
     pub fn is_mac() -> bool;
     #[wasm_bindgen(js_name = isTauri)]
@@ -796,6 +798,19 @@ pub async fn save_settings(s: &Settings, base: Option<&Settings>) -> Result<Sett
 
 pub async fn export_data() -> Result<Option<String>, String> {
     call0("export_data").await
+}
+
+/// Saves a calendar file. A browser puts it in its downloads folder instead of asking where.
+pub async fn save_calendar(content: &str) -> Result<Option<String>, String> {
+    if !is_tauri() {
+        let data = format!(
+            "data:text/calendar;charset=utf-8,{}",
+            js_sys::encode_uri_component(content)
+        );
+        download_data_url(&data, "yomimi-schedule.ics");
+        return Ok(None);
+    }
+    call("save_calendar", &json!({ "content": content })).await
 }
 
 pub async fn custom_lists(kind: Option<MediaKind>) -> Result<Vec<CustomList>, String> {

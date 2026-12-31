@@ -287,6 +287,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::export_data,
+            commands::settings::save_calendar,
             commands::settings::import_data,
             commands::settings::backup_status,
             commands::settings::backup_now,

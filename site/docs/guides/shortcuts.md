@@ -31,6 +31,7 @@ Shortcuts are ignored while you're typing in a field.
 | <kbd>[</kbd> / <kbd>]</kbd> | Previous or next chapter |
 | <kbd>C</kbd> | Open or close the chapter panel |
 | <kbd>M</kbd> | Cycle the layout: paged, double page, long strip |
+| <kbd>O</kbd> | [Shift page pairs](./reading#double-page) by one page (double page) |
 | <kbd>F</kbd> | Toggle fullscreen |
 | <kbd>Tab</kbd> | Show or hide the toolbars |
 | <kbd>Esc</kbd> | Reset zoom, then close the menu or chapter panel, then leave fullscreen, then go back |
@@ -72,6 +73,8 @@ The reader's settings menu has the same list under **Shortcuts**.
 | <kbd>Z</kbd> / <kbd>X</kbd> | Subtitles 0.1 seconds earlier or later |
 | <kbd>C</kbd> | Save a screenshot of the frame |
 | <kbd>P</kbd> | Picture-in-picture |
+| <kbd>,</kbd> / <kbd>.</kbd> | Pause, and go one frame back or forward |
+| <kbd>R</kbd> | [Repeat a part](./watching#repeat): mark the start, mark the end, then turn it off |
 | <kbd>U</kbd> | Change the [upscaling](./watching#upscaling): off, light, medium or strong |
 | <kbd>T</kbd> | Change the [sleep timer](./watching#sleep-timer): off, end of episode, 15, 30, 45, 60 or 90 minutes |
 

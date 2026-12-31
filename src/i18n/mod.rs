@@ -57,6 +57,12 @@ pub fn tf(key: &'static str, args: &[&str]) -> String {
         })
 }
 
+/// The interface language, for dates written by the browser.
+pub fn locale() -> String {
+    t("nav.home"); // Notes the language for async code.
+    CURRENT.with(|c| c.borrow().clone())
+}
+
 type Table = HashMap<&'static str, &'static str>;
 
 fn index(table: &'static [(&'static str, &'static str)]) -> Table {

@@ -1060,6 +1060,7 @@ pub async fn dispatch(app: &AppHandle, name: &str, args: Value) -> Result<Value,
             )
         }
         "export_data" => Err(HOST_ONLY.into()),
+        "save_calendar" => Err(HOST_ONLY.into()),
         "import_data" => Err(HOST_ONLY.into()),
         "backup_status" => Err(HOST_ONLY.into()),
         "backup_now" => Err(HOST_ONLY.into()),

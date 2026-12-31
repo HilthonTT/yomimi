@@ -190,6 +190,17 @@ pub async fn export_data(app: AppHandle, state: State<'_, AppState>) -> Result<O
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+/// Saves the airing schedule, made by the interface, where the person chooses.
+#[tauri::command]
+pub async fn save_calendar(app: AppHandle, content: String) -> Result<Option<String>> {
+    let Some(path) = super::save_file(&app, "yomimi-schedule.ics", "iCalendar", &["ics"]).await
+    else {
+        return Ok(None);
+    };
+    tokio::fs::write(&path, content).await?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[tauri::command]
 pub async fn import_data(app: AppHandle, state: State<'_, AppState>) -> Result<Option<usize>> {
     let Some(path) = super::pick_file(&app, "JSON", &["json"]).await else {

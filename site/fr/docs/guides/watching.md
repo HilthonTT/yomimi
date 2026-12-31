@@ -104,6 +104,14 @@ Votre position est enregistrée toutes les quelques secondes, et l'épisode repr
 - Le bouton appareil photo, ou <kbd>C</kbd>, enregistre l'image en cours au format PNG dans le dossier **Screenshots** de votre dossier de téléchargement.
 - Le bouton image dans l'image, ou <kbd>P</kbd>, continue la lecture dans une petite fenêtre au-dessus des autres applications. Il n'apparaît que si votre système le permet.
 
+Le volume est retenu d'un épisode à l'autre, et la vitesse aussi jusqu'à la fermeture de yomimi.
+
+### Répéter un passage {#repeat}
+
+Pour revoir un moment en boucle, appuyez sur <kbd>R</kbd> au début du passage, puis de nouveau sur <kbd>R</kbd> à la fin. Les temps s'affichent à côté du bouton de vitesse. Cliquez dessus, ou appuyez encore une fois sur <kbd>R</kbd>, pour continuer la lecture.
+
+<kbd>,</kbd> et <kbd>.</kbd> reculent ou avancent d'une image. Les vidéos converties par yomimi ne peuvent avancer image par image que là où elles sont déjà chargées.
+
 ### Amélioration de l'image {#upscaling}
 
 Le bouton aux étincelles, ou <kbd>U</kbd>, affine les traits et agrandit la vidéo à la taille de votre écran avec [Anime4K](https://github.com/bloc97/Anime4K), des shaders conçus pour les animes. C'est surtout utile pour les épisodes en 480p et 720p sur un écran plus grand. Quand la vidéo est déjà à peu près aussi grande que le lecteur, les traits sont seulement affinés.

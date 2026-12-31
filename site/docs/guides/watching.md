@@ -104,6 +104,14 @@ Your position is saved every few seconds, and the episode resumes there next tim
 - The camera button, or <kbd>C</kbd>, saves the current frame as a PNG in the **Screenshots** folder inside your downloads folder.
 - The picture-in-picture button, or <kbd>P</kbd>, keeps the video playing in a small window on top of other apps. It only shows when your system supports it.
 
+The volume is remembered from one episode to the next, and so is the speed until you close yomimi.
+
+### Repeat a part {#repeat}
+
+To watch a moment again and again, press <kbd>R</kbd> where it starts and <kbd>R</kbd> again where it ends. The times show next to the speed button. Click them, or press <kbd>R</kbd> once more, to play on.
+
+<kbd>,</kbd> and <kbd>.</kbd> go back or forward one frame. Videos that yomimi converts can only be stepped through where they're already loaded.
+
 ### Upscaling {#upscaling}
 
 The sparkles button, or <kbd>U</kbd>, sharpens lines and enlarges the video to your screen with [Anime4K](https://github.com/bloc97/Anime4K), a set of shaders made for anime. It helps most with 480p and 720p episodes on a larger screen. When the video is already about as large as the player, it only sharpens.

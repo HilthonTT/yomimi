@@ -1712,4 +1712,37 @@ pub(super) const EN: &[(&str, &str)] = &[
         "Sends every title in yomimi, overwriting the status, progress and score Shikimori has for it. A large library can take several minutes.",
     ),
     ("settings.shiki_copied", "Library copied to Shikimori"),
+    ("library.sort_left", "Least left to go"),
+    ("library.surprise", "Surprise me"),
+    (
+        "library.surprise_hint",
+        "Open a random title from this list",
+    ),
+    ("history.search", "Search your history…"),
+    ("history.no_match", "Nothing in your history matches “{0}”."),
+    ("schedule.export", "Add to calendar"),
+    (
+        "schedule.export_hint",
+        "Save the coming episodes of shows in your library as a calendar file (.ics)",
+    ),
+    (
+        "schedule.export_empty",
+        "No show in your library airs in the coming week.",
+    ),
+    ("reader.shift_pairs", "Shift page pairs"),
+    (
+        "reader.shift_pairs_hint",
+        "For spreads that are split over two screens",
+    ),
+    (
+        "player.repeat_from",
+        "Repeat from {0}. Press again at the end",
+    ),
+    ("player.repeat_between", "Repeating {0} – {1}"),
+    ("player.repeat_off", "Repeat off"),
+    ("player.repeat_stop", "Stop repeating"),
+    ("shortcut.prev_frame", "Previous frame"),
+    ("shortcut.next_frame", "Next frame"),
+    ("shortcut.repeat", "Repeat a part (start, end, off)"),
+    ("shortcut.shift_pairs", "Shift page pairs (double page)"),
 ];

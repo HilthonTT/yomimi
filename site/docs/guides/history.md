@@ -16,6 +16,8 @@ Entries are grouped by day: **Today**, **Yesterday**, a number of days ago, then
 - A progress bar for how far you got through it.
 - The time you last read or watched it.
 
+Type in the search box to find a title by its English, romaji or native name.
+
 ## Resuming
 
 - **Continue** on a manga opens its details page and starts reading straight away, from the first chapter after your progress. If you stopped partway through that chapter, the reader picks up where you were; long strips return to the exact scroll position.

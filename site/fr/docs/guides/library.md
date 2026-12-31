@@ -55,7 +55,9 @@ yomimi garde sa propre copie : vous pouvez déplacer ou supprimer l'image choisi
 
 **Bibliothèque** dans la barre latérale affiche tous les titres de votre bibliothèque. Utilisez les onglets **Tout**, **Anime** et **Manga** pour filtrer par type, et les pastilles en dessous pour filtrer par statut. Chaque pastille indique combien de titres ont ce statut.
 
-Tapez dans le champ de recherche pour trouver un titre par son nom anglais, romaji ou original. Le menu à côté trie la liste par dernière modification, titre, note ou année.
+Tapez dans le champ de recherche pour trouver un titre par son nom anglais, romaji ou original. Le menu à côté trie la liste par dernière modification, titre, note, année, ou nombre d'épisodes ou de chapitres restants, du plus petit au plus grand.
+
+**Au hasard** ouvre un titre tiré au sort dans la liste affichée, par exemple vos anime prévus.
 
 ![La page Bibliothèque avec les pastilles de statut et les couvertures qui montrent la progression](../../../docs/guides/images/library.jpg)
 

@@ -40,8 +40,6 @@ extern "C" {
     async fn pip_toggle(video: &web_sys::HtmlVideoElement) -> Result<(), JsValue>;
     #[wasm_bindgen(js_name = videoFrame)]
     fn video_frame(video: &web_sys::HtmlVideoElement) -> Option<String>;
-    #[wasm_bindgen(js_name = downloadDataUrl)]
-    fn download_data_url(url: &str, name: &str);
     #[wasm_bindgen(js_name = gamepadButtons)]
     fn gamepad_buttons() -> u32;
 }
@@ -51,8 +49,10 @@ mod external;
 mod format;
 mod menu;
 mod next;
+mod repeat;
 mod second;
 mod sleep;
+mod sound;
 mod upscale;
 
 pub use cast::{CastCtx, CastPill};
@@ -61,8 +61,10 @@ use external::ExternalView;
 use format::{SPEEDS, fmt_delay, fmt_speed, pick_default_track, subs_content, track_label};
 use menu::{DelayRow, MenuItem};
 use next::{NextEpisode, next_episode};
+use repeat::Repeat;
 use second::{SecondSubs, TrackKey, TrackPair};
 use sleep::{Sleep, SleepTimer, Slept, same_choice, sleep_choices, sleep_label};
+use sound::Sound;
 use upscale::{Upscaling, run_upscaling, save_upscaling, saved_upscaling};
 
 #[component]
@@ -129,8 +131,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let scrub = RwSignal::new(None::<f64>);
     let playing = RwSignal::new(false);
     let buffering = RwSignal::new(true);
-    let volume = RwSignal::new(1.0f64);
-    let muted = RwSignal::new(false);
+    let sound = Sound::saved();
+    let volume = RwSignal::new(sound.volume);
+    let muted = RwSignal::new(sound.muted);
+    Effect::new(move |_| {
+        Sound {
+            volume: volume.get(),
+            muted: muted.get(),
+        }
+        .save()
+    });
     let fullscreen = RwSignal::new(false);
     crate::util::track_fullscreen(fullscreen);
     let controls = RwSignal::new(true);
@@ -171,7 +181,11 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let sub_fonts = StoredValue::new(Vec::<String>::new());
     let sub_creating = StoredValue::new(false);
     let sub_delay = RwSignal::new(0.0f64);
-    let speed = RwSignal::new(1.0f64);
+    let speed = RwSignal::new(if session.party {
+        1.0
+    } else {
+        sound::saved_speed()
+    });
     let osd = RwSignal::new(None::<String>);
     let osd_timer = StoredValue::new(0u32);
     let flash = move |msg: String| {
@@ -309,6 +323,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
 
     let set_speed = move |s: f64| {
         let s = s.clamp(0.25, 3.0);
+        sound::save_speed(s);
         speed.set(s);
         if let Some(v) = video.get_untracked() {
             v.set_default_playback_rate(s);
@@ -395,7 +410,7 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
             fmt_time(offset.get_untracked() + current.get_untracked()).replace(':', "-")
         );
         if !ipc::is_tauri() {
-            download_data_url(&data, &format!("{name}.png"));
+            ipc::download_data_url(&data, &format!("{name}.png"));
             return;
         }
         leptos::task::spawn_local(async move {
@@ -483,8 +498,14 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         let resume = session.resume_at.unwrap_or(0.0);
         let started = StoredValue::new(false);
         Effect::new(move |_| {
-            if video.get().is_some() && !started.get_value() {
+            if let Some(v) = video.get()
+                && !started.get_value()
+            {
                 started.set_value(true);
+                v.set_volume(sound.volume);
+                v.set_muted(sound.muted);
+                v.set_default_playback_rate(speed.get_untracked());
+                v.set_playback_rate(speed.get_untracked());
                 start_at.run(resume);
             }
         });
@@ -691,6 +712,42 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
         });
     }
 
+    // Playing a part again and again, between two marked places.
+    let repeat = RwSignal::new(Repeat::Off);
+    let mark_repeat = move || {
+        let next = repeat
+            .get_untracked()
+            .mark(offset.get_untracked() + current.get_untracked());
+        repeat.set(next);
+        flash(match next {
+            Repeat::Off => t("player.repeat_off").to_string(),
+            Repeat::From(a) => tf("player.repeat_from", &[&fmt_time(a)]),
+            Repeat::Between(a, b) => tf("player.repeat_between", &[&fmt_time(a), &fmt_time(b)]),
+        });
+        if let Some(a) = next.start_over(f64::INFINITY) {
+            seek_to.run(a);
+        }
+    };
+    Effect::new(move |_| {
+        // After a jump inside the stream `current` is only right once the new video loads.
+        if !buffering.get()
+            && let Some(a) = repeat.get_untracked().start_over(position())
+        {
+            seek_to.run(a);
+        }
+    });
+
+    let step_frame = move |frames: f64| {
+        let Some(v) = video.get_untracked() else {
+            return;
+        };
+        if !v.paused() {
+            let _ = v.pause();
+        }
+        // Nearly all anime has 24 frames a second.
+        seek_to.run(offset.get_untracked() + v.current_time() + frames / 23.976);
+    };
+
     // ---- keyboard ---------------------------------------------------------------
     let key_handle = {
         window_event_listener(leptos::ev::keydown, move |e| {
@@ -783,6 +840,18 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                 }
                 Some("sleep_timer") => {
                     cycle_sleep();
+                    true
+                }
+                Some("prev_frame") if !guest => {
+                    step_frame(-1.0);
+                    true
+                }
+                Some("next_frame") if !guest => {
+                    step_frame(1.0);
+                    true
+                }
+                Some("repeat") if !guest => {
+                    mark_repeat();
                     true
                 }
                 Some("upscaling") => {
@@ -1175,6 +1244,16 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
                                 on:click=toggle_party.clone()
                             >
                                 <Icon name="user" class="h-5 w-5"/>
+                            </button>
+                        </Show>
+
+                        <Show when=move || repeat.get() != Repeat::Off>
+                            <button class="rounded-pill bg-white/10 px-3 py-1 text-xs tabular-nums text-accent-fg hover:bg-white/15" title=t("player.repeat_stop") on:click=move |_| repeat.set(Repeat::Off)>
+                                {move || match repeat.get() {
+                                    Repeat::Off => String::new(),
+                                    Repeat::From(a) => format!("{} – …", fmt_time(a)),
+                                    Repeat::Between(a, b) => format!("{} – {}", fmt_time(a), fmt_time(b)),
+                                }}
                             </button>
                         </Show>
 

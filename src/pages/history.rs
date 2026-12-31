@@ -6,7 +6,7 @@ use yomimi_core::{HistoryEntry, MediaKind};
 use crate::app::{LibraryVersion, ResumeRequest};
 use crate::components::icons::Icon;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BTN_GHOST, Empty, ErrorBox, PageHeader, Spinner, Tabs};
+use crate::components::ui::{BTN_GHOST, Empty, ErrorBox, INPUT, PageHeader, Spinner, Tabs};
 use crate::i18n::{t, tf};
 use crate::ipc;
 use crate::util::{fmt_num, fmt_time};
@@ -28,7 +28,7 @@ fn day_label(ts: i64) -> String {
         1 => t("history.yesterday").into(),
         2..=6 => tf("history.days_ago", &[&days.to_string()]),
         _ => date
-            .to_locale_date_string("default", &wasm_bindgen::JsValue::UNDEFINED)
+            .to_locale_date_string(&crate::i18n::locale(), &wasm_bindgen::JsValue::UNDEFINED)
             .into(),
     }
 }
@@ -87,6 +87,7 @@ pub fn History() -> impl IntoView {
         ipc::history(kind.get())
     });
     let confirm_clear = RwSignal::new(false);
+    let query = RwSignal::new(String::new());
 
     let remove = move |id: Option<i64>| {
         leptos::task::spawn_local(async move {
@@ -129,11 +130,21 @@ pub fn History() -> impl IntoView {
                 </div>
             </PageHeader>
             <div class="max-w-4xl px-10">
+                <div class="relative mb-6 w-72">
+                    <Icon name="search" class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-faint"/>
+                    <input class=format!("{INPUT} pl-9") placeholder=t("history.search") aria-label=t("history.search")
+                        prop:value=move || query.get() on:input=move |e| query.set(event_target_value(&e))/>
+                </div>
                 {move || match data.get() {
                     None => view! { <div class="grid h-40 place-items-center"><Spinner/></div> }.into_any(),
                     Some(Err(e)) => view! { <ErrorBox message=tf("history.load_failed", &[&e]) retry=Callback::new(move |_| data.refetch())/> }.into_any(),
                     Some(Ok(items)) if items.is_empty() => view! { <Empty message=t("history.empty")/> }.into_any(),
                     Some(Ok(items)) => {
+                        let wanted = query.get();
+                        let items: Vec<HistoryEntry> = items.into_iter().filter(|h| h.media.title.matches(&wanted)).collect();
+                        if items.is_empty() {
+                            return view! { <Empty message=tf("history.no_match", &[wanted.trim()])/> }.into_any();
+                        }
                         let mut groups: Vec<(String, Vec<HistoryEntry>)> = vec![];
                         for h in items {
                             let label = day_label(h.updated_at);

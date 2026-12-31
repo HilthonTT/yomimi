@@ -31,6 +31,7 @@ Les raccourcis sont ignorés pendant que vous tapez dans un champ.
 | <kbd>[</kbd> / <kbd>]</kbd> | Chapitre précédent ou suivant |
 | <kbd>C</kbd> | Ouvrir ou fermer le panneau des chapitres |
 | <kbd>M</kbd> | Passer d'une mise en page à l'autre : page par page, double page, défilement continu |
+| <kbd>O</kbd> | [Décaler les doubles pages](./reading#double-page) d'une page (double page) |
 | <kbd>F</kbd> | Activer ou quitter le plein écran |
 | <kbd>Tab</kbd> | Afficher ou masquer les barres d'outils |
 | <kbd>Esc</kbd> | Réinitialiser le zoom, puis fermer le menu ou le panneau des chapitres, puis quitter le plein écran, puis revenir en arrière |
@@ -72,6 +73,8 @@ Le menu des réglages de la liseuse contient la même liste sous **Raccourcis**.
 | <kbd>Z</kbd> / <kbd>X</kbd> | Sous-titres 0,1 seconde plus tôt ou plus tard |
 | <kbd>C</kbd> | Enregistrer une capture d'écran de l'image affichée |
 | <kbd>P</kbd> | Image dans l'image |
+| <kbd>,</kbd> / <kbd>.</kbd> | Mettre en pause, et reculer ou avancer d'une image |
+| <kbd>R</kbd> | [Répéter un passage](./watching#repeat) : marquer le début, marquer la fin, puis arrêter |
 | <kbd>U</kbd> | Changer l'[amélioration de l'image](./watching#upscaling) : désactivée, légère, moyenne ou forte |
 | <kbd>T</kbd> | Changer la [minuterie de sommeil](./watching#sleep-timer) : désactivée, fin de l'épisode, 15, 30, 45, 60 ou 90 minutes |
 

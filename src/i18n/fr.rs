@@ -1919,4 +1919,40 @@ pub(super) const FR: &[(&str, &str)] = &[
         "settings.shiki_copied",
         "Bibliothèque copiée vers Shikimori",
     ),
+    ("library.sort_left", "Bientôt terminés"),
+    ("library.surprise", "Au hasard"),
+    (
+        "library.surprise_hint",
+        "Ouvrir un titre au hasard dans cette liste",
+    ),
+    ("history.search", "Rechercher dans l’historique…"),
+    (
+        "history.no_match",
+        "Rien dans l’historique ne correspond à « {0} ».",
+    ),
+    ("schedule.export", "Ajouter au calendrier"),
+    (
+        "schedule.export_hint",
+        "Enregistrer les prochains épisodes des séries de votre bibliothèque dans un fichier de calendrier (.ics)",
+    ),
+    (
+        "schedule.export_empty",
+        "Aucune série de votre bibliothèque n’est diffusée dans la semaine à venir.",
+    ),
+    ("reader.shift_pairs", "Décaler les doubles pages"),
+    (
+        "reader.shift_pairs_hint",
+        "Si les doubles pages sont coupées en deux",
+    ),
+    (
+        "player.repeat_from",
+        "Répéter à partir de {0}. Appuyez de nouveau à la fin",
+    ),
+    ("player.repeat_between", "Répétition {0} – {1}"),
+    ("player.repeat_off", "Répétition désactivée"),
+    ("player.repeat_stop", "Arrêter la répétition"),
+    ("shortcut.prev_frame", "Image précédente"),
+    ("shortcut.next_frame", "Image suivante"),
+    ("shortcut.repeat", "Répéter un passage (début, fin, arrêt)"),
+    ("shortcut.shift_pairs", "Décaler les doubles pages"),
 ];

@@ -19,6 +19,9 @@ pub(super) fn shortcut_label(action: &str) -> &'static str {
         "pip" => "shortcut.pip",
         "sleep_timer" => "shortcut.sleep_timer",
         "upscaling" => "shortcut.upscaling",
+        "prev_frame" => "shortcut.prev_frame",
+        "next_frame" => "shortcut.next_frame",
+        "repeat" => "shortcut.repeat",
         "left" => "shortcut.left",
         "right" => "shortcut.right",
         "next_page" => "shortcut.next_page",
@@ -35,6 +38,7 @@ pub(super) fn shortcut_label(action: &str) -> &'static str {
         "prev_chapter" => "shortcut.prev_chapter",
         "next_chapter" => "shortcut.next_chapter",
         "toggle_bar" => "shortcut.toggle_bar",
+        "shift_pairs" => "shortcut.shift_pairs",
         "reading_mode" => "shortcut.reading_mode",
         _ => "shortcut.unknown",
     }

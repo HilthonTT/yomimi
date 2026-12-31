@@ -7,7 +7,7 @@ use yomimi_core::{LibraryEntry, ListStatus, MediaKind};
 use crate::app::{Auth, LibraryVersion};
 use crate::components::card::EntryGrid;
 use crate::components::icons::Icon;
-use crate::components::ui::{Empty, ErrorBox, INPUT, PageHeader, SELECT, SkeletonGrid, Tabs};
+use crate::components::ui::{BTN, Empty, ErrorBox, INPUT, PageHeader, SELECT, SkeletonGrid, Tabs};
 use crate::i18n::{status_key, t, tf};
 use crate::ipc;
 use crate::nav::Nav;
@@ -18,14 +18,22 @@ enum Sort {
     Title,
     Score,
     Year,
+    Left,
+}
+
+/// Episodes or chapters still to go. None when the length isn't known.
+fn left(e: &LibraryEntry) -> Option<f64> {
+    let total = e.media.total_units().filter(|n| *n > 0)?;
+    Some((total as f64 - e.progress).max(0.0))
 }
 
 impl Sort {
-    const ALL: [(Self, &'static str, &'static str); 4] = [
+    const ALL: [(Self, &'static str, &'static str); 5] = [
         (Self::Updated, "updated", "library.sort_updated"),
         (Self::Title, "title", "library.sort_title"),
         (Self::Score, "score", "library.sort_score"),
         (Self::Year, "year", "library.sort_year"),
+        (Self::Left, "left", "library.sort_left"),
     ];
 
     fn parse(id: &str) -> Self {
@@ -39,20 +47,7 @@ impl Sort {
 /// Keeps the titles that contain every word of `query` in any language, then sorts them.
 /// `entries` come most recently updated first, which also decides ties.
 fn arrange(mut entries: Vec<LibraryEntry>, query: &str, sort: Sort) -> Vec<LibraryEntry> {
-    let query = query.to_lowercase();
-    let words: Vec<&str> = query.split_whitespace().collect();
-    if !words.is_empty() {
-        entries.retain(|e| {
-            let t = &e.media.title;
-            let names = [&t.english, &t.romaji, &t.native]
-                .into_iter()
-                .flatten()
-                .map(|n| n.to_lowercase())
-                .collect::<Vec<_>>()
-                .join("\n");
-            words.iter().all(|w| names.contains(w))
-        });
-    }
+    entries.retain(|e| e.media.title.matches(query));
     match sort {
         Sort::Updated => {}
         Sort::Title => entries.sort_by_cached_key(|e| e.media.title.display().to_lowercase()),
@@ -61,6 +56,11 @@ fn arrange(mut entries: Vec<LibraryEntry>, query: &str, sort: Sort) -> Vec<Libra
             entries.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0)))
         }
         Sort::Year => entries.sort_by_key(|e| Reverse(e.media.year)),
+        // Finished titles and ones without a known length go last.
+        Sort::Left => {
+            let key = |e: &LibraryEntry| left(e).filter(|n| *n > 0.0).unwrap_or(f64::INFINITY);
+            entries.sort_by(|a, b| key(a).total_cmp(&key(b)))
+        }
     }
     entries
 }
@@ -127,6 +127,18 @@ pub fn Library() -> impl IntoView {
         ipc::custom_lists(None)
     });
 
+    let shown_ids = StoredValue::new(Vec::<i64>::new());
+    let navigate = leptos_router::hooks::use_navigate();
+    let surprise = move |_| {
+        let pick = shown_ids.with_value(|ids| {
+            let i = (js_sys::Math::random() * ids.len() as f64) as usize;
+            ids.get(i).copied()
+        });
+        if let Some(id) = pick {
+            navigate(&format!("/media/{id}"), Default::default());
+        }
+    };
+
     let kinds = vec![
         (None, t("library.all").to_string()),
         (Some(MediaKind::Anime), t("nav.anime").to_string()),
@@ -161,6 +173,9 @@ pub fn Library() -> impl IntoView {
                         <option value=id selected=move || sort.get() == s>{t(label)}</option>
                     }).collect_view()}
                 </select>
+                <button class=BTN title=t("library.surprise_hint") on:click=surprise>
+                    <Icon name="sparkles" class="h-4 w-4"/>{t("library.surprise")}
+                </button>
             </div>
             <div class="px-10">
                 {move || match data.get() {
@@ -197,6 +212,7 @@ pub fn Library() -> impl IntoView {
                             .collect();
                         let searched = search.get();
                         let shown = arrange(shown, &searched, sort.get());
+                        shown_ids.set_value(shown.iter().map(|e| e.media.id).collect());
                         view! {
                             <div class="mb-6 flex flex-wrap gap-2">
                                 <Chip label=format!("{} · {total}", t("library.all")) active=Signal::derive(move || status.get().is_none()) on_click=Callback::new(move |_| status.set(None))/>
@@ -318,6 +334,27 @@ mod tests {
             .iter()
             .map(|e| e.media.id)
             .collect()
+    }
+
+    #[test]
+    fn sorts_by_what_is_left() {
+        let with = |id, episodes, progress| {
+            let mut e = entry(id, None, "x", None, None);
+            e.media.episodes = episodes;
+            e.progress = progress;
+            e
+        };
+        let all = vec![
+            with(1, None, 3.0),
+            with(2, Some(12), 12.0),
+            with(3, Some(24), 4.0),
+            with(4, Some(12), 10.0),
+        ];
+        let order: Vec<i64> = arrange(all, "", Sort::Left)
+            .iter()
+            .map(|e| e.media.id)
+            .collect();
+        assert_eq!(order, [4, 3, 1, 2]);
     }
 
     #[test]

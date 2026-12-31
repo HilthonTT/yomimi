@@ -92,9 +92,108 @@ pub struct AutoHistory {
     pub error: Option<String>,
 }
 
+/// 20261231T173000Z, how calendar files write a Unix time.
+fn calendar_time(unix: i64) -> String {
+    let (days, secs) = (unix.div_euclid(86_400), unix.rem_euclid(86_400));
+    // Days to a date, from Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}{month:02}{day:02}T{:02}{:02}{:02}Z",
+        secs / 3600,
+        secs / 60 % 60,
+        secs % 60
+    )
+}
+
+/// Lines longer than 75 bytes go on in the next one, after a space.
+fn fold_line(line: &str, out: &mut String) {
+    let mut width = 0;
+    for c in line.chars() {
+        if width + c.len_utf8() > 75 {
+            out.push_str("\r\n ");
+            width = 1;
+        }
+        out.push(c);
+        width += c.len_utf8();
+    }
+    out.push_str("\r\n");
+}
+
+/// Episodes as an iCalendar file (RFC 5545), for calendar apps. `name` is the text of an episode.
+pub fn calendar_file(
+    episodes: &[AiringEpisode],
+    now: i64,
+    name: impl Fn(&AiringEpisode) -> String,
+) -> String {
+    let mut out = String::new();
+    let mut line = |l: &str| fold_line(l, &mut out);
+    line("BEGIN:VCALENDAR");
+    line("VERSION:2.0");
+    line("PRODID:-//yomimi//Schedule//EN");
+    for e in episodes {
+        let text = name(e)
+            .replace('\\', "\\\\")
+            .replace(';', "\\;")
+            .replace(',', "\\,")
+            .replace(['\r', '\n'], " ");
+        line("BEGIN:VEVENT");
+        // The same episode keeps its id, so importing again updates it instead of adding another.
+        line(&format!("UID:{}-{}@yomimi", e.media.id, e.episode));
+        line(&format!("DTSTAMP:{}", calendar_time(now)));
+        line(&format!("DTSTART:{}", calendar_time(e.airing_at)));
+        line("DURATION:PT30M");
+        line(&format!("SUMMARY:{text}"));
+        line(&format!("URL:https://anilist.co/anime/{}", e.media.id));
+        line("END:VEVENT");
+    }
+    line("END:VCALENDAR");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writes_calendar_files() {
+        let media = MediaSummary {
+            id: 7,
+            kind: crate::MediaKind::Anime,
+            title: Default::default(),
+            cover: None,
+            banner: None,
+            color: None,
+            episodes: None,
+            chapters: None,
+            status: None,
+            format: None,
+            score: None,
+            year: None,
+        };
+        let e = AiringEpisode {
+            media,
+            episode: 3,
+            airing_at: 1_798_738_200,
+        };
+        let long = "é".repeat(60);
+        let file = calendar_file(&[e], 0, |e| format!("A, b; c\\d {} {long}", e.episode));
+        assert!(file.starts_with("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"));
+        assert!(file.contains(
+            "\r\nUID:7-3@yomimi\r\nDTSTAMP:19700101T000000Z\r\nDTSTART:20261231T173000Z\r\n"
+        ));
+        assert!(file.contains("SUMMARY:A\\, b\\; c\\\\d 3 é"));
+        assert!(file.split("\r\n").all(|l| l.len() <= 75));
+        assert!(file.replace("\r\n ", "").contains(&long));
+        assert!(file.ends_with("END:VEVENT\r\nEND:VCALENDAR\r\n"));
+    }
 
     #[test]
     fn rule_filters() {

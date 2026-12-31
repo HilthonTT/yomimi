@@ -66,6 +66,8 @@ pub struct ReaderPrefs {
     pub scroll_speed: u8,
     pub brightness: u8,
     pub tone: ReaderTone,
+    /// Pairs the first page with the second instead of showing it alone like a cover.
+    pub shift_pairs: bool,
 }
 
 impl Default for ReaderPrefs {
@@ -78,6 +80,7 @@ impl Default for ReaderPrefs {
             scroll_speed: 4,
             brightness: 100,
             tone: ReaderTone::Normal,
+            shift_pairs: false,
         }
     }
 }

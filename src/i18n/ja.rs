@@ -1790,4 +1790,37 @@ pub(super) const JA: &[(&str, &str)] = &[
         "settings.shiki_copied",
         "ライブラリを Shikimori にコピーしました",
     ),
+    ("library.sort_left", "残りが少ない順"),
+    ("library.surprise", "おまかせ"),
+    (
+        "library.surprise_hint",
+        "この一覧から作品をランダムに開きます",
+    ),
+    ("history.search", "履歴を検索…"),
+    ("history.no_match", "「{0}」に一致する履歴はありません。"),
+    ("schedule.export", "カレンダーに追加"),
+    (
+        "schedule.export_hint",
+        "ライブラリの作品の今後の放送をカレンダーファイル（.ics）に保存します",
+    ),
+    (
+        "schedule.export_empty",
+        "今後1週間に放送されるライブラリの作品はありません。",
+    ),
+    ("reader.shift_pairs", "見開きを1ページずらす"),
+    (
+        "reader.shift_pairs_hint",
+        "見開きが分かれて表示されるときに",
+    ),
+    (
+        "player.repeat_from",
+        "{0}からリピート。終わりでもう一度押してください",
+    ),
+    ("player.repeat_between", "{0} – {1}をリピート中"),
+    ("player.repeat_off", "リピートオフ"),
+    ("player.repeat_stop", "リピートを止める"),
+    ("shortcut.prev_frame", "前のフレーム"),
+    ("shortcut.next_frame", "次のフレーム"),
+    ("shortcut.repeat", "区間リピート（開始・終了・解除）"),
+    ("shortcut.shift_pairs", "見開きを1ページずらす"),
 ];

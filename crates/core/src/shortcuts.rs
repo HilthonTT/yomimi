@@ -40,6 +40,9 @@ const PLAYER: &[(&str, &[&str])] = &[
     ("pip", &["p"]),
     ("sleep_timer", &["t"]),
     ("upscaling", &["u"]),
+    ("prev_frame", &[","]),
+    ("next_frame", &["."]),
+    ("repeat", &["r"]),
 ];
 
 const READER: &[(&str, &[&str])] = &[
@@ -61,6 +64,7 @@ const READER: &[(&str, &[&str])] = &[
     ("toggle_bar", &["Tab"]),
     ("fullscreen", &["f"]),
     ("reading_mode", &["m"]),
+    ("shift_pairs", &["o"]),
 ];
 
 /// Turns a `KeyboardEvent.key` into the form shortcuts are saved in: the space bar is `Space`

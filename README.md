@@ -74,10 +74,11 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Audio track switching, skip intro and outro (AniSkip), next-episode autoplay and resume.
   - Filler and recap episodes are marked, and Next episode can skip filler.
   - Search Japanese subtitles on Jimaku from the subtitle menu (needs a free Jimaku API key).
+  - Repeat a part of the episode, or go through it frame by frame.
   - Playback speed, subtitle timing, screenshots, picture-in-picture (where the system supports it) and gamepad control.
   - A sleep timer pauses at the end of the episode or after 15 to 90 minutes.
 - **Manga**
-  - Paged, double-page (wide spreads are detected) and long-strip modes, with left-to-right or right-to-left reading.
+  - Paged, double-page (wide spreads are detected, and pairs can be shifted by a page) and long-strip modes, with left-to-right or right-to-left reading.
   - Progress syncs as you read, and long strips reopen at the exact scroll position. Pages are cached for faster re-reading.
   - Auto-scroll for long strips with adjustable speed, double-click zoom and drag-to-pan for pages, and a chapter panel inside the reader.
   - Auto-next opens the following chapter after a short countdown, and the next chapter is fetched before you reach the end.
@@ -94,7 +95,9 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
   - Run your own command after each download, for example to copy files to an e-reader, or email each file to a Kindle.
 - **Built-in MangaDex:** search, chapters and pages through the official MangaDex API, credited to MangaDex and each scanlation group.
 - **Notes and covers:** write something down about any title on its details page, or give it your own cover.
-- **History:** recently read and watched titles, grouped by day, with resume.
+- **History:** recently read and watched titles, grouped by day, with search and resume.
+- **Schedule:** what airs this week, which you can save to your calendar app as an `.ics` file.
+- **Library:** search, sort by what's closest to being finished, or let **Surprise me** pick a title.
 - **Remote access:** use yomimi from a browser on your network, start watch parties, and read your local library in KOReader, Panels, Chunky or any OPDS app, with page streaming for CBZ files.
 - **Command line:** follow titles, download new chapters on a schedule, and fall back to a backup source when one is late or fails.
 - **Extensions:** sandboxed Lua 5.4 scripts for any other site, installed from a URL, a file or a repository index. If a site closes, move your titles to another source together. See [extensions/README.md](extensions/README.md).
@@ -113,9 +116,11 @@ from its public torrent. The reader shows [*Pepper&Carrot*](https://www.pepperca
 | <kbd>N</kbd>                    | Next episode    | <kbd>C</kbd>                                          | Chapter panel                    |
 | <kbd><</kbd> <kbd>></kbd>       | Slower / faster | <kbd>M</kbd> · <kbd>F</kbd> · <kbd>Tab</kbd>          | Layout · fullscreen · toolbar    |
 | <kbd>Z</kbd> <kbd>X</kbd>       | Subtitles earlier / later | <kbd>Esc</kbd>                              | Reset zoom, close panels or back |
-| <kbd>C</kbd>                    | Screenshot      |                                                       |                                  |
+| <kbd>C</kbd>                    | Screenshot      | <kbd>O</kbd>                                          | Shift page pairs (double page)   |
 | <kbd>P</kbd>                    | Picture-in-picture |                                                    |                                  |
 | <kbd>U</kbd>                    | Upscaling          |                                                    |                                  |
+| <kbd>,</kbd> <kbd>.</kbd>       | Previous / next frame |                                                 |                                  |
+| <kbd>R</kbd>                    | Repeat a part      |                                                    |                                  |
 
 A gamepad works in the player too: <kbd>A</kbd> or <kbd>Start</kbd> plays and pauses, the D-pad seeks 5 s and changes the volume, the bumpers seek 30 s, <kbd>X</kbd> cycles subtitles, <kbd>Y</kbd> toggles fullscreen, <kbd>RT</kbd> plays the next episode and <kbd>B</kbd> goes back.
 

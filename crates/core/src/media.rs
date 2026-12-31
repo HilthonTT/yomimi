@@ -46,6 +46,20 @@ impl Title {
             .or_else(|| self.native.clone())
             .unwrap_or_default()
     }
+
+    /// Whether every word of `query` is in one of the names.
+    pub fn matches(&self, query: &str) -> bool {
+        let names = [&self.english, &self.romaji, &self.native]
+            .into_iter()
+            .flatten()
+            .map(|n| n.to_lowercase())
+            .collect::<Vec<_>>()
+            .join("\n");
+        query
+            .to_lowercase()
+            .split_whitespace()
+            .all(|w| names.contains(w))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

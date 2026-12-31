@@ -160,7 +160,7 @@ Cliquez sur **Télécharger** à côté d'un stream pour télécharger un épiso
 
 **Calendrier** dans la barre latérale propose trois vues.
 
-**Calendrier** montre ce qui est diffusé cette semaine, avec une liste **À rattraper** des épisodes diffusés depuis votre dernier visionnage. **Seulement ma liste** la limite aux séries de votre bibliothèque.
+**Calendrier** montre ce qui est diffusé cette semaine, avec une liste **À rattraper** des épisodes diffusés depuis votre dernier visionnage. **Seulement ma liste** la limite aux séries de votre bibliothèque. **Ajouter au calendrier** enregistre les prochains épisodes de ces séries dans un fichier `.ics`, que les applications comme Google Agenda, Calendrier d'Apple et Outlook peuvent importer. L'enregistrer et l'importer de nouveau met à jour les épisodes déplacés.
 
 **Nouveaux chapitres** liste les nouveaux chapitres des manga que vous lisez ou relisez, et ceux de vos [favoris](#bookmarks). Cliquez sur **Lire** pour ouvrir le premier que vous n'avez pas lu. Les chapitres lus sont grisés, et ils restent listés pendant 60 jours.
 

@@ -55,7 +55,9 @@ yomimi keeps its own copy, so you can move or delete the image you picked. Cover
 
 **Library** in the rail shows every title in your library. Use the **All**, **Anime** and **Manga** tabs to filter by type, and the chips underneath to filter by status. Each chip shows how many titles have that status.
 
-Type in the search box to find a title by its English, romaji or native name. The menu next to it sorts the list by last update, title, your score or year.
+Type in the search box to find a title by its English, romaji or native name. The menu next to it sorts the list by last update, title, your score, year, or the fewest episodes or chapters left to finish.
+
+**Surprise me** opens a random title from the list you're looking at, for example your planned anime.
 
 ![The Library page with status chips and covers showing progress](./images/library.jpg)
 

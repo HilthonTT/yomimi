@@ -44,10 +44,8 @@ pub fn day_label(ts: i64) -> String {
     let _ = js_sys::Reflect::set(&opts, &"weekday".into(), &"long".into());
     let _ = js_sys::Reflect::set(&opts, &"month".into(), &"short".into());
     let _ = js_sys::Reflect::set(&opts, &"day".into(), &"numeric".into());
-    let lang = use_context::<crate::i18n::Lang>()
-        .map(|l| l.0.get_untracked())
-        .unwrap_or_else(|| "default".into());
-    d.to_locale_date_string(&lang, &opts).into()
+    d.to_locale_date_string(&crate::i18n::locale(), &opts)
+        .into()
 }
 
 pub fn clock(ts: i64) -> String {
@@ -97,6 +95,42 @@ fn Calendar() -> impl IntoView {
     let to = local_midnight(7);
     let schedule = LocalResource::new(move || ipc::airing_schedule(from, to));
     let today = local_midnight(0);
+    let toast = toasts();
+    // The episodes of the person's own shows that are still to come.
+    let export = move |_| {
+        let mine: HashSet<i64> = library
+            .get_untracked()
+            .and_then(|r| r.ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| e.media.id)
+            .collect();
+        let now = (js_sys::Date::now() / 1000.0) as i64;
+        let episodes: Vec<AiringEpisode> = schedule
+            .get_untracked()
+            .and_then(|r| r.ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|a| a.airing_at > now && mine.contains(&a.media.id))
+            .collect();
+        if episodes.is_empty() {
+            toast.info(t("schedule.export_empty"));
+            return;
+        }
+        let content = yomimi_core::calendar_file(&episodes, now, |a| {
+            tf(
+                "schedule.show_episode",
+                &[&a.media.title.display(), &a.episode.to_string()],
+            )
+        });
+        leptos::task::spawn_local(async move {
+            match ipc::save_calendar(&content).await {
+                Ok(Some(path)) => toast.info(tf("settings.saved_to", &[&path])),
+                Ok(None) => {}
+                Err(e) => toast.error(e),
+            }
+        });
+    };
 
     let open = {
         let navigate = navigate.clone();
@@ -136,10 +170,15 @@ fn Calendar() -> impl IntoView {
 
         <div class="mb-4 flex items-center justify-between gap-4">
             <h2 class="text-lg font-semibold tracking-tight">{t("schedule.this_week")}</h2>
-            <label class="flex items-center gap-3 text-sm text-muted">
-                <Toggle value=mine_only.into() on_change=Callback::new(move |v| mine_only.set(v))/>
-                {t("schedule.only_mine")}
-            </label>
+            <div class="flex items-center gap-4">
+                <button class=BTN_GHOST title=t("schedule.export_hint") on:click=export>
+                    <Icon name="calendar" class="h-4 w-4"/>{t("schedule.export")}
+                </button>
+                <label class="flex items-center gap-3 text-sm text-muted">
+                    <Toggle value=mine_only.into() on_change=Callback::new(move |v| mine_only.set(v))/>
+                    {t("schedule.only_mine")}
+                </label>
+            </div>
         </div>
 
         {move || match schedule.get() {

@@ -58,12 +58,14 @@ pub fn Reader() -> impl IntoView {
     }
 }
 
-fn spreads(pages: usize, dims: &HashMap<usize, (u32, u32)>) -> Vec<Vec<usize>> {
+/// The pages shown together in double-page mode. The first page is a cover and stays alone, unless
+/// `shift` pairs it, for chapters whose spreads would otherwise be split.
+fn spreads(pages: usize, dims: &HashMap<usize, (u32, u32)>, shift: bool) -> Vec<Vec<usize>> {
     let wide = |i: usize| dims.get(&i).is_some_and(|(w, h)| w > h);
     let mut out = vec![];
     let mut i = 0;
     while i < pages {
-        if wide(i) || i == 0 || i + 1 >= pages || wide(i + 1) {
+        if wide(i) || (i == 0 && !shift) || i + 1 >= pages || wide(i + 1) {
             out.push(vec![i]);
             i += 1;
         } else {
@@ -257,7 +259,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
     };
     on_cleanup(stop_scroll);
 
-    let groups = move || spreads(pages(), &dims.get());
+    let groups = move || spreads(pages(), &dims.get(), prefs.with(|p| p.shift_pairs));
     let group_of = move |p: usize| groups().iter().position(|g| g.contains(&p)).unwrap_or(0);
 
     let next = move || {
@@ -323,6 +325,11 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
             ReaderMode::Strip => ReaderMode::Paged,
         };
         stop_scroll();
+        save_prefs(p);
+    };
+    let toggle_pairs = move || {
+        let mut p = prefs.get_untracked();
+        p.shift_pairs = !p.shift_pairs;
         save_prefs(p);
     };
     let change_speed = move |delta: i8| {
@@ -729,6 +736,10 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
                 cycle_mode();
                 true
             }
+            Some("shift_pairs") if mode.get_untracked() == ReaderMode::Double => {
+                toggle_pairs();
+                true
+            }
             _ => false,
         };
         if handled {
@@ -1012,7 +1023,7 @@ fn ReaderView(state: ReaderState) -> impl IntoView {
 
 #[component]
 fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl IntoView {
-    let shortcuts: [(&str, &str); 10] = [
+    let shortcuts: [(&str, &str); 11] = [
         ("← → / A D", t("reader.sc_turn")),
         ("Space / PgUp PgDn", t("reader.sc_page")),
         ("↑ ↓", t("reader.sc_strip")),
@@ -1022,6 +1033,7 @@ fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl
         ("[ ]", t("reader.sc_chapters")),
         ("C", t("reader.sc_list")),
         ("M · F · Tab", t("reader.sc_misc")),
+        ("O", t("reader.shift_pairs")),
         ("Esc", t("novel.back")),
     ];
     view! {
@@ -1037,6 +1049,19 @@ fn ReaderMenu(prefs: RwSignal<ReaderPrefs>, save: Callback<ReaderPrefs>) -> impl
                     save.run(p);
                 }/>
             </label>
+            <Show when=move || prefs.get().mode == ReaderMode::Double>
+                <label class="mt-4 flex cursor-pointer items-center justify-between gap-3">
+                    <span>
+                        <span class="block">{t("reader.shift_pairs")}</span>
+                        <span class="block text-xs text-white/50">{t("reader.shift_pairs_hint")}</span>
+                    </span>
+                    <input type="checkbox" class="h-4 w-4 accent-[var(--accent-9)]" prop:checked=move || prefs.get().shift_pairs on:change=move |e| {
+                        let mut p = prefs.get_untracked();
+                        p.shift_pairs = event_target_checked(&e);
+                        save.run(p);
+                    }/>
+                </label>
+            </Show>
             <div class="mt-4">
                 <div class="flex items-center justify-between text-xs text-white/60">
                     <span>{t("reader.speed")}</span>
@@ -1163,5 +1188,24 @@ fn ChapterEnd(
                 view! { <p class="text-xs text-white/40">{t("reader.caught_up")}</p> }.into_any()
             }}
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairs_pages() {
+        let none = HashMap::new();
+        assert_eq!(spreads(5, &none, false), [vec![0], vec![1, 2], vec![3, 4]]);
+        assert_eq!(spreads(5, &none, true), [vec![0, 1], vec![2, 3], vec![4]]);
+        // A wide page is a spread of its own, and pairs start over after it.
+        let wide = HashMap::from([(1, (2000, 1400))]);
+        assert_eq!(
+            spreads(5, &wide, true),
+            [vec![0], vec![1], vec![2, 3], vec![4]]
+        );
+        assert!(spreads(0, &none, true).is_empty());
     }
 }

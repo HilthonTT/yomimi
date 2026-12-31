@@ -38,6 +38,8 @@ One page at a time. Click the left or right third of the page, or use the arrow 
 
 Two pages side by side, in reading order, like a printed volume. The first page is shown on its own, and so are wide pages (pages wider than they are tall), so two-page spreads aren't split.
 
+Some chapters have no cover, which puts the two halves of a spread on different screens. Turn on **Shift page pairs** in the reader's settings menu, or press <kbd>O</kbd>, to pair the first page with the second. It's remembered for each title.
+
 ### Long strip
 
 All pages in one continuous vertical scroll, for webtoons and other vertical comics. Scroll with the mouse, <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Space</kbd> or <kbd>PgUp</kbd> <kbd>PgDn</kbd>. When you come back to a chapter, it reopens at the exact scroll position.

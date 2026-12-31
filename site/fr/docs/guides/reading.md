@@ -38,6 +38,8 @@ Une page à la fois. Cliquez sur le tiers gauche ou droit de la page, ou utilise
 
 Deux pages côte à côte, dans l'ordre de lecture, comme dans un volume imprimé. La première page est affichée seule, tout comme les pages larges (plus larges que hautes), pour que les doubles pages ne soient pas coupées.
 
+Certains chapitres n'ont pas de couverture, et les deux moitiés d'une double page se retrouvent sur deux écrans. Activez **Décaler les doubles pages** dans le menu de réglages de la liseuse, ou appuyez sur <kbd>O</kbd>, pour associer la première page à la deuxième. Ce choix est retenu pour chaque titre.
+
 ### Défilement continu {#long-strip}
 
 Toutes les pages dans un seul défilement vertical continu, pour les webtoons et autres BD verticales. Faites défiler avec la souris, <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Space</kbd> ou <kbd>PgUp</kbd> <kbd>PgDn</kbd>. Quand vous revenez à un chapitre, il se rouvre exactement à la même position.
