@@ -196,6 +196,10 @@ impl MediaHub {
                 Input::Torrent { id, .. } => Some(id),
                 _ => None,
             },
+            torrent_file: match input {
+                Input::Torrent { file, .. } => Some(file),
+                _ => None,
+            },
             probe,
             resume_at,
             encoder,

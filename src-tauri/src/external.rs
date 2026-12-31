@@ -330,9 +330,9 @@ pub async fn start(
             )
         })?;
 
-    let torrent_id = match input {
-        Input::Torrent { id, .. } => Some(id),
-        _ => None,
+    let (torrent_id, torrent_file) = match input {
+        Input::Torrent { id, file } => (Some(id), Some(file)),
+        _ => (None, None),
     };
     let stop_signal = Arc::new(tokio::sync::Notify::new());
     *state.external.lock().unwrap() = Some(Running {
@@ -346,6 +346,7 @@ pub async fn start(
         media_id,
         episode,
         torrent_id,
+        torrent_file,
         probe: ProbeInfo::default(),
         play_url: url,
         subs_url: String::new(),

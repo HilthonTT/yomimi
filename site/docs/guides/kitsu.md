@@ -21,7 +21,7 @@ Logging in doesn't change anything on Kitsu yet. Only changes you make from then
 - Changes are sent in the background with your AniList sync, on the **Sync interval**, and when you close yomimi. **Sync now** sends them straight away.
 - The card shows how many changes are still waiting.
 - Titles are found on Kitsu through their AniList ID, or their MyAnimeList ID when Kitsu doesn't know the AniList one. Titles Kitsu doesn't have are skipped.
-- Scores are converted to Kitsu's 1–10 scale in half steps. **Repeating** is sent as **Currently watching** or **Currently reading** with the rewatch flag on.
+- Scores are converted to Kitsu's 1–10 scale in half steps. A title without a score keeps the one it has on Kitsu, unless yomimi sent it and you removed it since. **Repeating** is sent as **Currently watching** or **Currently reading** with the rewatch flag on.
 
 yomimi only sends changes to Kitsu. It doesn't import your Kitsu list.
 

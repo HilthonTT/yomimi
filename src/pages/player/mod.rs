@@ -636,17 +636,14 @@ fn PlayerView(session: PlaybackSession) -> impl IntoView {
     let save_timer = set_interval_with_handle(save, Duration::from_secs(5)).ok();
 
     // Torrent download progress for the seek bar.
+    let file = session.torrent_file;
     let torrent_timer = session.torrent_id.and_then(|tid| {
         let poll = move || {
             leptos::task::spawn_local(async move {
                 if let Ok(list) = ipc::list_torrents().await
                     && let Some(t) = list.into_iter().find(|t| t.id == tid)
                 {
-                    let f = t
-                        .files
-                        .iter()
-                        .filter(|f| f.is_video)
-                        .max_by_key(|f| f.progress);
+                    let f = t.files.iter().find(|f| Some(f.index) == file);
                     downloaded.set(f.map(|f| {
                         if f.size > 0 {
                             f.progress as f64 / f.size as f64

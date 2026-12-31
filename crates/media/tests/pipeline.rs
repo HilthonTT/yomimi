@@ -232,6 +232,19 @@ async fn copy_and_transcode_pipeline() {
     let mp4 = fetch_bytes(&format!("{}?t={k}", s.play_url), 4096).await;
     assert_eq!(&mp4[4..8], b"ftyp", "not an MP4 stream");
 
+    // It starts at that keyframe, not at the one before: 4 of the 6 seconds are left, at 24 fps.
+    let rest = fetch_bytes(&format!("{}?t={k}", s.play_url), usize::MAX).await;
+    let rest_path = dir.join("rest.mp4");
+    std::fs::write(&rest_path, rest).unwrap();
+    let count = std::process::Command::new(&tools().ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-count_packets"])
+        .args(["-show_entries", "stream=nb_read_packets", "-of", "csv=p=0"])
+        .arg(&rest_path)
+        .output()
+        .unwrap();
+    let frames = String::from_utf8_lossy(&count.stdout);
+    assert_eq!(frames.trim().trim_end_matches(','), "96");
+
     // People in a watch party share a session. Only the viewer's own stream is replaced.
     let video = hub.play(&s.id, Some("host"), 0.0, 0).await.unwrap();
     let guest = hub.play(&s.id, Some("guest"), 0.0, 0).await.unwrap();

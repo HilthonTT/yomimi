@@ -419,6 +419,16 @@ fn clean_name(s: &str, bytes: usize) -> String {
     if out.is_empty() {
         out = "untitled".into();
     }
+    // Windows keeps these names for devices, whatever comes after the first dot.
+    let base = out.split('.').next().unwrap_or(&out).trim_end();
+    let device = base.to_ascii_uppercase();
+    let numbered = device
+        .strip_prefix("COM")
+        .or_else(|| device.strip_prefix("LPT"))
+        .is_some_and(|n| n.len() == 1 && ("1"..="9").contains(&n));
+    if numbered || matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        out.insert(base.len(), '_');
+    }
     out
 }
 
@@ -612,6 +622,15 @@ pub fn plan_jobs(
 mod tests {
     use super::*;
     use crate::ranges::parse_ranges;
+
+    #[test]
+    fn device_names_are_changed() {
+        assert_eq!(safe_name("Aux"), "Aux_");
+        assert_eq!(safe_name("con.cbz"), "con_.cbz");
+        assert_eq!(safe_name("COM1"), "COM1_");
+        assert_eq!(safe_name("Comet"), "Comet");
+        assert_eq!(safe_name("Console Wars"), "Console Wars");
+    }
 
     fn ch(id: &str, n: f64, vol: Option<&str>, group: Option<&str>) -> Chapter {
         Chapter {

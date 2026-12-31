@@ -2,6 +2,7 @@
 
 use crate::app::{App, ask};
 use crate::args::{Check, Command, FailedAction, Search, Start};
+use crate::queue::stop_signal;
 use crate::{Outcome, run};
 
 const MENU: &str = "
@@ -13,15 +14,28 @@ const MENU: &str = "
   6  Sources
   q  Quit";
 
+/// Asks a question. Once downloads have listened for Ctrl-C it no longer ends the program by itself,
+/// so this has to.
+async fn answer(question: &'static str) -> anyhow::Result<Option<String>> {
+    tokio::select! {
+        line = tokio::task::spawn_blocking(move || ask(question)) => line?,
+        () = stop_signal() => {
+            println!();
+            // Returning would wait for the line that's still being read.
+            std::process::exit(130)
+        }
+    }
+}
+
 pub async fn menu(app: &App) -> anyhow::Result<Outcome> {
     loop {
         println!("{MENU}");
-        let Some(choice) = ask("Choose:")? else {
+        let Some(choice) = answer("Choose:").await? else {
             return Ok(Outcome::Done);
         };
         let command = match choice.as_str() {
             "1" => Command::List { json: false },
-            "2" => match ask("Title:")? {
+            "2" => match answer("Title:").await? {
                 Some(query) if !query.is_empty() => Command::Search(Search {
                     query,
                     source: None,
@@ -33,7 +47,7 @@ pub async fn menu(app: &App) -> anyhow::Result<Outcome> {
                 _ => continue,
             },
             "3" => Command::Check(Check::default()),
-            "4" => match ask("Title, or its number like #2:")? {
+            "4" => match answer("Title, or its number like #2:").await? {
                 Some(target) if !target.is_empty() => Command::Remove { target },
                 _ => continue,
             },

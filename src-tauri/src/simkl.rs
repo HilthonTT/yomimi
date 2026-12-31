@@ -36,6 +36,8 @@ async fn save(state: &AppState, s: &Session) -> anyhow::Result<()> {
 }
 
 pub async fn clear(state: &AppState) {
+    // Waits for a sync that may be saving a renewed login.
+    let _guard = state.simkl_lock.lock().await;
     state.sync.forget(Service::Simkl);
     token::clear_secret(&state.paths.data, SECRET).await;
 }

@@ -24,6 +24,8 @@ async fn save(state: &AppState, s: &Session) -> anyhow::Result<()> {
 }
 
 pub async fn clear(state: &AppState) {
+    // Waits for a sync that may be saving a renewed login.
+    let _guard = state.kitsu_lock.lock().await;
     state.sync.forget(Service::Kitsu);
     token::clear_secret(&state.paths.data, SECRET).await;
 }
@@ -80,6 +82,7 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
         return Ok(Some(0));
     }
     let ids: Vec<i64> = pending.iter().map(|e| e.media.id).collect();
+    let scores = state.store.kitsu_sent_scores(&ids).await?;
     let mut known = state.store.kitsu_ids(&ids).await?;
     let mal = crate::mal::mal_ids(state, &ids).await.unwrap_or_default();
     let mut n = 0;
@@ -113,7 +116,13 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
         };
         match state
             .kitsu
-            .update(&s.tokens.access, &s.user.id, &kitsu_id, &e)
+            .update(
+                &s.tokens.access,
+                &s.user.id,
+                &kitsu_id,
+                &e,
+                scores.get(&e.media.id).copied().flatten(),
+            )
             .await
         {
             Ok(()) => {

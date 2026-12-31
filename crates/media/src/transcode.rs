@@ -111,6 +111,8 @@ fn video_encode_args(encoder: &str) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
 
+const KEYFRAME_MARGIN: f64 = 0.2;
+
 pub struct PlayArgs<'a> {
     pub input: &'a str,
     pub headers: &'a BTreeMap<String, String>,
@@ -130,7 +132,10 @@ pub fn ffmpeg_args(p: &PlayArgs) -> Vec<String> {
         a.extend(["-reconnect", "1", "-reconnect_streamed", "1"].map(String::from));
     }
     if p.start > 0.0 {
-        a.extend(["-ss".into(), format!("{:.3}", p.start)]);
+        // A copied stream starts at a keyframe. ffmpeg looks for it a little before the time it's
+        // given, so asking for the exact time of a keyframe would start at the one before.
+        let margin = if p.copy_video { KEYFRAME_MARGIN } else { 0.0 };
+        a.extend(["-ss".into(), format!("{:.3}", p.start + margin)]);
     }
     a.extend([
         "-i".into(),
@@ -331,7 +336,7 @@ mod tests {
             audio: 1,
         });
         let s = a.join(" ");
-        assert!(s.contains("-ss 12.500 -i http://x"));
+        assert!(s.contains("-ss 12.700 -i http://x"));
         assert!(s.contains("-map 0:a:1?"));
         assert!(s.contains("-c:v copy"));
         assert!(s.ends_with("frag_keyframe+empty_moov+default_base_moof pipe:1"));

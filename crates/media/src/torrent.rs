@@ -166,7 +166,7 @@ impl TorrentEngine {
 
     pub async fn files(&self, url: &str) -> anyhow::Result<Vec<FileEntry>> {
         let files = match self.resolve(url).await? {
-            Resolved::Managed(handle) => managed_files(&handle)?,
+            Resolved::Managed(handle) => file_entries(&handle)?,
             Resolved::Listed { files, .. } => files,
         };
         let mut playable: Vec<FileEntry> =
@@ -267,7 +267,7 @@ impl TorrentEngine {
 
     async fn reuse(&self, handle: Handle, want: Want<'_>) -> anyhow::Result<Added> {
         let handle = self.ready(handle).await?;
-        let files = managed_files(&handle)?;
+        let files = file_entries(&handle)?;
         let file = pick_file(&files, want)?;
         let handle = self.want(handle, file).await?;
         Ok(Added {
@@ -326,7 +326,7 @@ impl TorrentEngine {
 
     fn missing_files(&self, handle: &Handle) -> Vec<usize> {
         let progress = handle.stats().file_progress;
-        let (Ok(files), Ok(folder)) = (managed_files(handle), self.folder(handle)) else {
+        let (Ok(files), Ok(folder)) = (file_entries(handle), self.folder(handle)) else {
             return Vec::new();
         };
         let only = handle.only_files();
@@ -486,7 +486,7 @@ impl TorrentEngine {
     pub async fn finish(&self, id: usize, file: usize, in_use: bool) -> anyhow::Result<()> {
         let handle = self.get(id)?;
         let only = handle.only_files();
-        let chosen: Vec<usize> = managed_files(&handle)?
+        let chosen: Vec<usize> = file_entries(&handle)?
             .iter()
             .enumerate()
             .filter(|(i, f)| f.is_playable() && only.as_ref().is_none_or(|o| o.contains(i)))
@@ -618,7 +618,7 @@ fn torrent_info_hash(bytes: &[u8]) -> anyhow::Result<TorrentIdOrHash> {
     Ok(TorrentIdOrHash::Hash(torrent_from_bytes(bytes)?.info_hash))
 }
 
-fn managed_files(h: &Handle) -> anyhow::Result<Vec<FileEntry>> {
+pub fn file_entries(h: &Handle) -> anyhow::Result<Vec<FileEntry>> {
     h.with_metadata(|m| {
         m.file_infos
             .iter()
@@ -642,7 +642,7 @@ fn state_name(state: &TorrentStatsState) -> &'static str {
 
 pub fn status(h: &Handle) -> TorrentStatus {
     let s = h.stats();
-    let files = managed_files(h).unwrap_or_default();
+    let files = file_entries(h).unwrap_or_default();
     let only = h.only_files();
     let live = s.live.as_ref();
     TorrentStatus {
@@ -762,6 +762,39 @@ pub fn pick_file(files: &[FileEntry], want: Want<'_>) -> anyhow::Result<usize> {
     )
 }
 
+/// The episode in `file`, for a torrent that was added to play episode `tag`. A pack holds other
+/// episodes too, so those are counted from the file `tag` is in: a pack can number them another way.
+pub fn episode_of_file(
+    files: &[FileEntry],
+    file: usize,
+    tag: Option<f64>,
+    season: Option<u32>,
+) -> Option<f64> {
+    if files.iter().filter(|f| f.is_playable()).count() < 2 {
+        return tag;
+    }
+    let name = &files.get(file)?.name;
+    let own = episode_in_name(name).filter(|_| !is_extra(name));
+    let Some(tag) = tag else { return own };
+    let want = Want {
+        episode: Some(tag),
+        season,
+        ..Default::default()
+    };
+    let Ok(tagged) = pick_file(files, want) else {
+        return own;
+    };
+    if tagged == file {
+        return Some(tag);
+    }
+    let tagged = &files[tagged].name;
+    if season_in_name(tagged) != season_in_name(name) {
+        return None;
+    }
+    let episode = tag + own? - episode_in_name(tagged)?;
+    (episode >= 0.0).then_some(episode)
+}
+
 pub fn season_in_name(name: &str) -> Option<u32> {
     let lower = name.to_lowercase();
     let tokens: Vec<&str> = lower
@@ -855,6 +888,15 @@ pub fn episode_in_name(name: &str) -> Option<f64> {
             return digits.parse().ok();
         }
     }
+    // "Show - 05 - 100 Years": a number on its own between dashes comes before one in the title.
+    let alone = lower.split(" - ").skip(1).find_map(|part| {
+        let n = part.trim().split('v').next()?;
+        let year = n.len() == 4 && (n.starts_with("19") || n.starts_with("20"));
+        (is_number(n) && !year).then(|| n.parse::<f64>().ok())?
+    });
+    if alone.is_some() {
+        return alone;
+    }
     let tokens: Vec<&str> = lower
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
         .flat_map(split_dotted)
@@ -940,6 +982,13 @@ mod tests {
         assert_eq!(episode_in_name("[Grp] Show - 07v2 [720p].mkv"), Some(7.0));
         assert_eq!(episode_in_name("[Grp] Show 2024 - 13.5.mkv"), Some(13.5));
         assert_eq!(episode_in_name("Show.mkv"), None);
+        assert_eq!(episode_in_name("Show - 05 - 100 Years.mkv"), Some(5.0));
+        assert_eq!(
+            episode_in_name("[Grp] Show - 03v2 - Part 5 [1080p].mkv"),
+            Some(3.0)
+        );
+        assert_eq!(episode_in_name("Mob Psycho 100 - 04.mkv"), Some(4.0));
+        assert_eq!(episode_in_name("Show - 2011 - 04.mkv"), Some(4.0));
         assert_eq!(
             episode_in_name("The Eminence in Shadow S02E07 1080p.mkv"),
             Some(7.0)
@@ -978,6 +1027,32 @@ mod tests {
             matches!(magnet.known_hash(), Some(TorrentIdOrHash::Hash(h)) if h.as_string() == hash)
         );
         assert!(Source::Link("not a link".into()).known_hash().is_none());
+    }
+
+    #[test]
+    fn finds_the_episode_of_a_file_in_a_pack() {
+        let pack = |names: &[&str]| -> Vec<FileEntry> {
+            names.iter().map(|n| FileEntry::new(*n, 100)).collect()
+        };
+        let files = pack(&[
+            "Show - 01.mkv",
+            "Show - 02.mkv",
+            "Show - 03.mkv",
+            "Show NCOP1.mkv",
+        ]);
+        assert_eq!(episode_of_file(&files, 2, Some(3.0), None), Some(3.0));
+        assert_eq!(episode_of_file(&files, 0, Some(3.0), None), Some(1.0));
+        assert_eq!(episode_of_file(&files, 0, None, None), Some(1.0));
+        assert_eq!(episode_of_file(&files, 3, Some(3.0), None), None);
+        // AniList's episode 1 can be 13 in the pack.
+        let files = pack(&["Show - 13.mkv", "Show - 14.mkv"]);
+        assert_eq!(episode_of_file(&files, 1, Some(1.0), None), Some(2.0));
+        // Another season is another title.
+        let files = pack(&["Show S01E01.mkv", "Show S01E02.mkv", "Show S02E01.mkv"]);
+        assert_eq!(episode_of_file(&files, 2, Some(2.0), Some(1)), None);
+        // With one video the file's name doesn't matter.
+        let files = pack(&["Movie 2.mkv", "readme.txt"]);
+        assert_eq!(episode_of_file(&files, 0, Some(1.0), None), Some(1.0));
     }
 
     #[test]
@@ -1180,7 +1255,7 @@ mod tests {
         }
         let engine = offline_engine(&dir).await;
         let all = add_existing(&engine, "Show", Default::default()).await;
-        let names: Vec<String> = managed_files(&all)
+        let names: Vec<String> = file_entries(&all)
             .unwrap()
             .into_iter()
             .map(|f| f.name)

@@ -324,6 +324,10 @@ pub async fn play_torrent_file(
         .find(|t| t.0 == hash)
         .map(|t| (t.1, t.2))
         .unwrap_or((None, None));
+    let season = season_of(&state, media_id).await;
+    let episode = yomimi_media::torrent::file_entries(&h).map_or(episode, |files| {
+        yomimi_media::torrent::episode_of_file(&files, file, episode, season)
+    });
     let name = yomimi_media::torrent::status(&h)
         .files
         .into_iter()

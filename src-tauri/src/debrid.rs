@@ -132,6 +132,7 @@ pub fn download(
     episode: Option<f64>,
     season: Option<u32>,
     folder: String,
+    auto_rule: Option<i64>,
 ) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
@@ -185,6 +186,16 @@ pub fn download(
             .await
         }
         .await;
+        if let (Err(e), Some(media), Some(ep)) = (&result, auto_rule, episode) {
+            let saved = state
+                .store
+                .record_auto(media, ep, "", Some(&format!("{e:#}")))
+                .await;
+            if let Err(e) = saved {
+                tracing::warn!("couldn't record the failed download: {e:#}");
+            }
+            let _ = app.emit("auto-download-changed", ());
+        }
         notify_result(&app, result);
     });
 }

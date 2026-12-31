@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
+use crate::book::xml_escape;
 pub use crate::book::{BookChapter, PageBytes, bundle_folder};
 
 pub struct ComicInfo<'a> {
@@ -19,19 +20,12 @@ pub struct ComicInfo<'a> {
     pub volume: Option<&'a str>,
 }
 
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 impl ComicInfo<'_> {
     pub fn to_xml(&self) -> String {
         let mut x = String::from(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n",
         );
-        let mut tag = |k: &str, v: &str| x.push_str(&format!("  <{k}>{}</{k}>\n", esc(v)));
+        let mut tag = |k: &str, v: &str| x.push_str(&format!("  <{k}>{}</{k}>\n", xml_escape(v)));
         tag("Series", self.series);
         tag("Number", &trim_num(self.number));
         if let Some(t) = self.title {

@@ -16,6 +16,7 @@ mod playlists;
 mod shikimori;
 mod simkl;
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -298,6 +299,27 @@ impl Store {
         rows.iter().map(Self::library_row).collect()
     }
 
+    /// The score last sent to a list service, by media id.
+    pub(crate) async fn sent_scores(
+        &self,
+        table: &'static str,
+        ids: &[i64],
+    ) -> anyhow::Result<HashMap<i64, Option<f64>>> {
+        let mut out = HashMap::new();
+        for chunk in ids.chunks(400) {
+            let marks = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT media_id, score FROM {table} WHERE media_id IN ({marks})");
+            let mut q = sqlx::query(AssertSqlSafe(sql));
+            for id in chunk {
+                q = q.bind(id);
+            }
+            for r in q.fetch_all(&self.pool).await? {
+                out.insert(r.get::<i64, _>(0), r.get::<Option<f64>, _>(1));
+            }
+        }
+        Ok(out)
+    }
+
     pub async fn entry(&self, media_id: i64) -> anyhow::Result<Option<LibraryEntry>> {
         let sql = format!("{} WHERE l.media_id = ?", Self::LIBRARY_SELECT);
         let row = sqlx::query(AssertSqlSafe(sql))
@@ -360,7 +382,8 @@ impl Store {
         Ok(())
     }
 
-    /// Going through a finished title again starts from the beginning.
+    /// Going through a finished title again starts from the beginning, and completing one means
+    /// every episode or chapter was watched or read.
     pub async fn set_status(
         &self,
         media: &MediaSummary,
@@ -368,19 +391,24 @@ impl Store {
         score: Option<f64>,
     ) -> anyhow::Result<LibraryEntry> {
         self.upsert_media(media).await?;
+        let all = media
+            .total_units()
+            .filter(|n| *n > 0 && status == ListStatus::Completed);
         sqlx::query(
             "INSERT INTO library (media_id, status, progress, score, synced, updated_at)
-             VALUES (?1, ?2, 0, ?3, 0, ?4)
+             VALUES (?1, ?2, COALESCE(?5, 0), ?3, 0, ?4)
              ON CONFLICT(media_id) DO UPDATE SET status = ?2, score = COALESCE(?3, library.score),
-               progress = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN 0 ELSE library.progress END,
-               position_s = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN NULL ELSE library.position_s END,
-               position_unit = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN NULL ELSE library.position_unit END,
+               progress = CASE WHEN library.status = 'COMPLETED' AND ?2 = 'REPEATING' THEN 0
+                               ELSE MAX(library.progress, COALESCE(?5, 0)) END,
+               position_s = CASE WHEN ?5 > library.progress OR (library.status = 'COMPLETED' AND ?2 = 'REPEATING') THEN NULL ELSE library.position_s END,
+               position_unit = CASE WHEN ?5 > library.progress OR (library.status = 'COMPLETED' AND ?2 = 'REPEATING') THEN NULL ELSE library.position_unit END,
                synced = 0, updated_at = MAX(?4, library.updated_at + 1)",
         )
         .bind(media.id)
         .bind(status.as_str())
         .bind(score)
         .bind(now())
+        .bind(all.map(|n| n as f64))
         .execute(&self.pool)
         .await?;
         self.entry(media.id).await?.context("library row missing")

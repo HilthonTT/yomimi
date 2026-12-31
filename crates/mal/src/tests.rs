@@ -185,6 +185,13 @@ fn fake() -> Router {
         )
 }
 
+#[test]
+fn only_removes_scores_yomimi_sent() {
+    assert_eq!(score_to_send(Some(8.6), None), Some(9));
+    assert_eq!(score_to_send(None, Some(8.0)), Some(0));
+    assert_eq!(score_to_send(None, None), None);
+}
+
 #[tokio::test]
 async fn logs_in_and_refreshes() {
     let base = serve(fake()).await;
@@ -216,7 +223,7 @@ async fn updates_list_entries() {
         21,
         ListStatus::Repeating,
         12.7,
-        Some(8.6),
+        score_to_send(Some(8.6), None),
     )
     .await
     .unwrap();

@@ -168,18 +168,32 @@ pub fn text_to_ass(text: &str) -> String {
     ] {
         s = s.replace(from, to).replace(&from.to_uppercase(), to);
     }
-    // Drop any other tags such as <font color=...>.
+    // Drop any other tags such as <font color=...>, but not the "<" in "I <3 you".
     let mut out = String::with_capacity(s.len());
-    let mut depth = 0;
-    for c in s.chars() {
-        match c {
-            '<' => depth += 1,
-            '>' if depth > 0 => depth -= 1,
-            _ if depth == 0 => out.push(c),
-            _ => {}
-        }
+    let mut rest = s.as_str();
+    while let Some((before, after)) = rest.split_once('<') {
+        out.push_str(before);
+        let tag = after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '/');
+        // WebVTT has times in tags too: <00:00:01.000>.
+        let time = !after.starts_with(|c: char| c.is_ascii_digit())
+            || after.split('>').next().is_some_and(|t| t.contains(':'));
+        rest = match after.split_once('>') {
+            Some((_, after)) if tag && time => after,
+            _ => {
+                out.push('<');
+                after
+            }
+        };
     }
-    out
+    out.push_str(rest);
+    [
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&nbsp;", " "),
+        ("&amp;", "&"),
+    ]
+    .into_iter()
+    .fold(out, |s, (from, to)| s.replace(from, to))
 }
 
 pub fn text_dialogue(text: &str, start_ms: i64, end_ms: i64) -> String {
@@ -205,9 +219,10 @@ fn parse_srt_time(s: &str) -> Option<i64> {
 /// Converts an SRT or WebVTT file into a complete ASS script.
 pub fn srt_to_ass(src: &str) -> String {
     let mut out = default_header();
-    let src = src.replace("\r\n", "\n");
-    for block in src.split("\n\n") {
-        let mut lines = block.lines().skip_while(|l| !l.contains("-->"));
+    // Some files have spaces in the empty lines between subtitles.
+    let src: Vec<&str> = src.lines().map(str::trim_end).collect();
+    for block in src.split(|l| l.is_empty()) {
+        let mut lines = block.iter().copied().skip_while(|l| !l.contains("-->"));
         let Some(timing) = lines.next() else { continue };
         let Some((a, b)) = timing.split_once("-->") else {
             continue;
@@ -267,6 +282,23 @@ mod tests {
             )
         );
         assert!(ass.contains(",,Bye"));
+    }
+
+    #[test]
+    fn srt_keeps_hearts_and_splits_on_blank_lines() {
+        assert_eq!(
+            text_to_ass("I <3 you <i>so</i> much"),
+            "I <3 you {\\i1}so{\\i0} much"
+        );
+        assert_eq!(text_to_ass("a < b > c"), "a < b > c");
+        assert_eq!(
+            text_to_ass("<c.yellow>Hi</c> <00:00:01.000>there &lt;3 &amp;c"),
+            "Hi there <3 &c"
+        );
+        let ass = srt_to_ass(
+            "1\n00:00:01,000 --> 00:00:02,000\nOne\n \n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
+        );
+        assert!(ass.contains(",,One\n") && ass.contains(",,Two\n"), "{ass}");
     }
 
     #[test]

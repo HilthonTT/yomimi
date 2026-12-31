@@ -47,6 +47,8 @@ pub async fn save(state: &AppState, t: &Tokens) -> anyhow::Result<()> {
 }
 
 pub async fn clear(state: &AppState) {
+    // Waits for a sync that may be saving a renewed login.
+    let _guard = state.mal_lock.lock().await;
     state.sync.forget(Service::MyAnimeList);
     token::clear_secret(&state.paths.data, SECRET).await;
     *state.mal_user.write().await = None;
@@ -71,6 +73,7 @@ pub async fn access(state: &AppState) -> anyhow::Result<Option<String>> {
 
 pub async fn refresh_user(state: &AppState) -> anyhow::Result<()> {
     state.check_online().await?;
+    let _guard = state.mal_lock.lock().await;
     let Some(a) = access(state).await? else {
         return Ok(());
     };
@@ -163,6 +166,7 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
     }
     let ids: Vec<i64> = pending.iter().map(|e| e.media.id).collect();
     let map = mal_ids(state, &ids).await?;
+    let scores = state.store.mal_sent_scores(&ids).await?;
     let mut n = 0;
     let mut first_error = None;
     for e in pending {
@@ -170,9 +174,10 @@ async fn send(state: &AppState) -> anyhow::Result<Option<usize>> {
             state.store.mal_mark_pushed(&e).await?;
             continue;
         };
+        let score = yomimi_mal::score_to_send(e.score, scores.get(&e.media.id).copied().flatten());
         match state
             .mal
-            .update(&access, e.media.kind, mal_id, e.status, e.progress, e.score)
+            .update(&access, e.media.kind, mal_id, e.status, e.progress, score)
             .await
         {
             Ok(()) => {

@@ -114,14 +114,9 @@ impl PageCache {
                 }
                 let bytes = self.fetch(&page).await?;
                 check_image(&bytes)?;
-                if let Some(dir) = path.parent() {
-                    tokio::fs::create_dir_all(dir).await?;
-                }
-                let tmp = path.with_extension(format!("{}.part", uuid::Uuid::new_v4().simple()));
-                tokio::fs::write(&tmp, &bytes).await?;
-                if let Err(e) = tokio::fs::rename(&tmp, &path).await {
-                    let _ = tokio::fs::remove_file(&tmp).await;
-                    return Err(e.into());
+                // The page can still be read when it can't be kept, on a full disk for example.
+                if let Err(e) = save_page(&path, &bytes).await {
+                    tracing::warn!("couldn't cache a page: {e}");
                 }
                 Ok(bytes)
             }
@@ -227,6 +222,21 @@ impl PageCache {
         }
         Ok(())
     }
+}
+
+async fn save_page(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        tokio::fs::create_dir_all(dir).await?;
+    }
+    let tmp = path.with_extension(format!("{}.part", uuid::Uuid::new_v4().simple()));
+    let saved = match tokio::fs::write(&tmp, bytes).await {
+        Ok(()) => tokio::fs::rename(&tmp, path).await,
+        e => e,
+    };
+    if saved.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    saved
 }
 
 #[cfg(test)]

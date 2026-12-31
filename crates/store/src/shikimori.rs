@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlx::{AssertSqlSafe, Row};
+use sqlx::AssertSqlSafe;
 use yomimi_core::LibraryEntry;
 
 use crate::Store;
@@ -31,20 +31,7 @@ impl Store {
         &self,
         ids: &[i64],
     ) -> anyhow::Result<HashMap<i64, Option<f64>>> {
-        let mut out = HashMap::new();
-        for chunk in ids.chunks(400) {
-            let marks = vec!["?"; chunk.len()].join(",");
-            let sql =
-                format!("SELECT media_id, score FROM shikimori_sync WHERE media_id IN ({marks})");
-            let mut q = sqlx::query(AssertSqlSafe(sql));
-            for id in chunk {
-                q = q.bind(id);
-            }
-            for r in q.fetch_all(&self.pool).await? {
-                out.insert(r.get::<i64, _>(0), r.get::<Option<f64>, _>(1));
-            }
-        }
-        Ok(out)
+        self.sent_scores("shikimori_sync", ids).await
     }
 
     pub async fn shikimori_mark_pushed(&self, e: &LibraryEntry) -> anyhow::Result<()> {

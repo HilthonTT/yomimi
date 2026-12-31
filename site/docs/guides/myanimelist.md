@@ -60,7 +60,7 @@ Statuses map like this:
 | Dropped | Dropped |
 | Repeating | Watching / Reading, marked as rewatching or rereading |
 
-Scores are rounded to MyAnimeList's 1 to 10 scale. A title without a score keeps the score it already has on MyAnimeList.
+Scores are rounded to MyAnimeList's 1 to 10 scale. A title without a score keeps the score it already has on MyAnimeList, unless yomimi sent that score and you removed it since.
 
 Logging in doesn't change anything on MyAnimeList by itself: only titles you change in yomimi afterwards are sent. Removing a title from your yomimi library doesn't remove it from MyAnimeList.
 

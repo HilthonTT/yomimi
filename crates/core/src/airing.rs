@@ -59,7 +59,11 @@ impl AutoRule {
         let lower = title.to_lowercase();
         let res_ok = self.resolution.is_empty()
             || resolution.is_some_and(|r| r.trim_end_matches('p') == self.resolution)
-            || lower.contains(&format!("{}p", self.resolution));
+            || lower.contains(&format!("{}p", self.resolution))
+            // "1920x1080", "4K"
+            || crate::parse_release(title)
+                .resolution
+                .is_some_and(|r| r.to_string() == self.resolution);
         res_ok
             && self
                 .include
@@ -104,6 +108,8 @@ mod tests {
         assert!(r.accepts("[SubsPlease] Show - 05", Some("1080")));
         assert!(!r.accepts("[Other] Show - 05 (1080p)", None));
         assert!(!r.accepts("[SubsPlease] Show (01-12) (1080p) Batch", None));
+        assert!(r.accepts("[SubsPlease] Show - 05 (1920x1080)", None));
+        assert!(!r.accepts("[SubsPlease] Show - 05 (1280x720)", None));
         let any = AutoRule {
             resolution: String::new(),
             ..Default::default()

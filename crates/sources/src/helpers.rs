@@ -231,7 +231,7 @@ impl Element {
             .strip_prefix('<')
             .map(|r| {
                 r.chars()
-                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .take_while(|c| !c.is_whitespace() && !matches!(c, '/' | '>'))
                     .collect::<String>()
                     .to_ascii_lowercase()
             })
@@ -240,7 +240,12 @@ impl Element {
 
     fn parse(&self) -> Html {
         let html = &self.0;
-        Html::parse_fragment(&match self.tag().as_str() {
+        let tag = self.tag();
+        // A fragment can't have these.
+        if matches!(tag.as_str(), "html" | "head" | "body") {
+            return Html::parse_document(html);
+        }
+        Html::parse_fragment(&match tag.as_str() {
             "tr" => format!("<table><tbody>{html}</tbody></table>"),
             "td" | "th" => format!("<table><tbody><tr>{html}</tr></tbody></table>"),
             "tbody" | "thead" | "tfoot" | "caption" | "colgroup" => {
@@ -294,4 +299,25 @@ fn text_of(el: ElementRef) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_custom_elements_and_the_body() {
+        let doc = Html::parse_document(
+            r#"<body class="dark"><chapter-list data-id="7">One <b>two</b></chapter-list></body>"#,
+        );
+        let one = |css: &str| select(&doc, css).unwrap().remove(0);
+        let list = one("chapter-list");
+        assert_eq!(list.with(text_of).as_deref(), Some("One two"));
+        let id = list.with(|e| e.value().attr("data-id").map(String::from));
+        assert_eq!(id.flatten().as_deref(), Some("7"));
+        let body = one("body");
+        assert_eq!(body.with(text_of).as_deref(), Some("One two"));
+        let class = body.with(|e| e.value().attr("class").map(String::from));
+        assert_eq!(class.flatten().as_deref(), Some("dark"));
+    }
 }

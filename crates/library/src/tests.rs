@@ -33,6 +33,12 @@ fn anime_release_names() {
         (t("Attack on Titan"), Some(3), Some(12.0))
     );
     assert_eq!(
+        anime("/a/Show S02E05v2 [1080p].mkv"),
+        (t("Show"), Some(2), Some(5.0))
+    );
+    assert_eq!(anime("/a/Show 07v3.mkv"), (t("Show"), None, Some(7.0)));
+    assert_eq!(anime("/a/Show/EP08v2.mkv"), (t("Show"), None, Some(8.0)));
+    assert_eq!(
         anime("/a/One Piece Episode 1071.mp4"),
         (t("One Piece"), None, Some(1071.0))
     );

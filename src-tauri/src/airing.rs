@@ -63,12 +63,6 @@ async fn pass(app: &AppHandle) -> anyhow::Result<()> {
         let Some(latest) = status.latest_aired else {
             continue;
         };
-        state
-            .first_seen
-            .lock()
-            .unwrap()
-            .entry((media.id, latest))
-            .or_insert_with(now);
         match state.store.airing_seen(media.id).await? {
             Some(seen) if latest > seen => {
                 if watching.contains_key(&media.id) {
@@ -108,14 +102,9 @@ async fn pass(app: &AppHandle) -> anyhow::Result<()> {
                 continue;
             }
             if ep == latest && rule.delay_minutes > 0 {
-                let first = state
-                    .first_seen
-                    .lock()
-                    .unwrap()
-                    .get(&(rule.media_id, latest))
-                    .copied()
-                    .unwrap_or_else(now);
-                if now() - first < rule.delay_minutes as i64 * 60 {
+                // Seen before yomimi kept the time means the wait is long over.
+                let first = state.store.airing_seen_at(rule.media_id, latest).await?;
+                if now() - first.unwrap_or(0) < rule.delay_minutes as i64 * 60 {
                     continue;
                 }
             }
@@ -133,11 +122,15 @@ async fn pass(app: &AppHandle) -> anyhow::Result<()> {
     for (_, rule, media, ep) in due.into_iter().take(MAX_PER_PASS) {
         let epf = ep as f64;
         match fetch(app, &state, rule, media, epf).await {
-            Ok(name) => {
+            Ok((name, later)) => {
                 state
                     .store
                     .record_auto(rule.media_id, epf, &name, None)
                     .await?;
+                // Started after that's saved, so a download that fails right away isn't marked done.
+                if let Some(start) = later {
+                    start();
+                }
                 if settings.notifications.auto_downloads {
                     notify(
                         app,
@@ -164,13 +157,16 @@ fn is_hls(c: &StreamCandidate) -> bool {
     u.contains(".m3u8") || u.contains("/hls/")
 }
 
+/// Starts a download that goes on in the background and records it if it fails.
+type Later = Box<dyn FnOnce() + Send>;
+
 async fn fetch(
     app: &AppHandle,
     state: &AppState,
     rule: &AutoRule,
     media: &MediaSummary,
     episode: f64,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<(String, Option<Later>)> {
     let query = crate::commands::anime::episode_query(state, rule.media_id, episode)
         .await
         .map_err(|e| anyhow::anyhow!(e.0))?;
@@ -226,14 +222,12 @@ async fn fetch(
     match pick.kind {
         StreamKind::Magnet if settings.debrid.enabled() && settings.debrid.use_for_auto => {
             let season = crate::commands::anime::season_of(state, Some(rule.media_id)).await;
-            crate::debrid::download(
-                app.clone(),
-                pick.url.clone(),
-                pick.file_hint.clone(),
-                Some(episode),
-                season,
-                media.title.display(),
-            );
+            let (app, url, hint) = (app.clone(), pick.url.clone(), pick.file_hint.clone());
+            let (folder, rule) = (media.title.display(), rule.media_id);
+            let start: Later = Box::new(move || {
+                crate::debrid::download(app, url, hint, Some(episode), season, folder, Some(rule))
+            });
+            return Ok((pick.title, Some(start)));
         }
         StreamKind::Magnet | StreamKind::Torrent if client.enabled() && client.use_for_auto => {
             crate::clients::send(state, &pick.url, Some(rule.media_id), Some(episode)).await?;
@@ -267,7 +261,7 @@ async fn fetch(
             let _ = app.emit("local-changed", ());
         }
     }
-    Ok(pick.title)
+    Ok((pick.title, None))
 }
 
 async fn download_direct(

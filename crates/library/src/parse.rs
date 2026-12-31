@@ -30,14 +30,16 @@ static NOISE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TAIL_NOISE: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)(\s+\b(batch|complete|end|fin(al)?))+\s*$"));
-static SXXEXX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bS(\d{1,2})\s*E(\d{1,4}(?:\.\d)?)\b"));
+static SXXEXX: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)\bS(\d{1,2})\s*E(\d{1,4}(?:\.\d)?)(?:v\d)?\b"));
 static DASH_EP: LazyLock<Regex> =
     LazyLock::new(|| re(r"\s[-–]\s*(?:(?:ep|episode|e)\.?\s*)?(\d{1,4}(?:\.\d)?)(?:v\d)?(?:\s|$)"));
 static WORD_EP: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?i)\b(?:ep|episode|e)\.?\s*(\d{1,4}(?:\.\d)?)\b"));
-static TRAILING_NUM: LazyLock<Regex> = LazyLock::new(|| re(r"\s(\d{1,4}(?:\.\d)?)\s*$"));
+    LazyLock::new(|| re(r"(?i)\b(?:ep|episode|e)\.?\s*(\d{1,4}(?:\.\d)?)(?:v\d)?\b"));
+static TRAILING_NUM: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)\s(\d{1,4}(?:\.\d)?)(?:v\d)?\s*$"));
 static ONLY_NUM: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^\s*(?:(?:ep|episode|e)\.?\s*)?(\d{1,4}(?:\.\d)?)\s*$"));
+    LazyLock::new(|| re(r"(?i)^\s*(?:(?:ep|episode|e)\.?\s*)?(\d{1,4}(?:\.\d)?)(?:v\d)?\s*$"));
 static SEASON_IN_TITLE: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r"(?i)\s*(?:\bS(\d{1,2})\b|\bseason\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\s+season\b)\s*$",

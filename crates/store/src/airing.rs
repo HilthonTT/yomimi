@@ -118,10 +118,23 @@ impl Store {
         )
     }
 
+    /// When yomimi first saw that this episode was out.
+    pub async fn airing_seen_at(&self, media_id: i64, episode: i64) -> anyhow::Result<Option<i64>> {
+        let at: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT seen_at FROM airing_seen WHERE media_id = ? AND episode = ?",
+        )
+        .bind(media_id)
+        .bind(episode)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(at.flatten())
+    }
+
     pub async fn set_airing_seen(&self, media_id: i64, episode: i64) -> anyhow::Result<()> {
-        sqlx::query("INSERT INTO airing_seen (media_id, episode) VALUES (?, ?) ON CONFLICT(media_id) DO UPDATE SET episode = excluded.episode")
+        sqlx::query("INSERT INTO airing_seen (media_id, episode, seen_at) VALUES (?, ?, ?) ON CONFLICT(media_id) DO UPDATE SET episode = excluded.episode, seen_at = excluded.seen_at")
             .bind(media_id)
             .bind(episode)
+            .bind(now())
             .execute(&self.pool)
             .await?;
         Ok(())

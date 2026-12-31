@@ -68,8 +68,16 @@ pub(crate) fn write_atomic(
     Ok(())
 }
 
+/// XML has no way to write most control characters.
+pub(crate) fn xml_char(c: &char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)
+}
+
 pub(crate) fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
+    s.chars()
+        .filter(xml_char)
+        .collect::<String>()
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
@@ -79,6 +87,11 @@ pub(crate) fn xml_escape(s: &str) -> String {
 mod tests {
     use super::*;
     use crate::imgsize::fixtures::jpeg;
+
+    #[test]
+    fn xml_drops_control_characters() {
+        assert_eq!(xml_escape("a\u{8}b & \"c\"\n"), "ab &amp; &quot;c&quot;\n");
+    }
 
     #[test]
     fn every_format_writes_the_same_from_files_as_from_memory() {

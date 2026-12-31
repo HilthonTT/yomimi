@@ -156,6 +156,7 @@ pub async fn debrid_download(
         Some(episode),
         season,
         folder,
+        None,
     );
     let _ = app.emit("debrid-changed", ());
     Ok(d.name().to_string())

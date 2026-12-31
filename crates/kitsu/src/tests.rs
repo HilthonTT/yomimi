@@ -191,6 +191,7 @@ async fn finds_ids_and_creates_or_updates_entries() {
         "42",
         "46474",
         &entry(MediaKind::Anime, ListStatus::Repeating, 3.7, Some(9.0)),
+        None,
     )
     .await
     .unwrap();
@@ -199,6 +200,16 @@ async fn finds_ids_and_creates_or_updates_entries() {
         "42",
         "38",
         &entry(MediaKind::Manga, ListStatus::Paused, 120.0, None),
+        Some(8.0),
+    )
+    .await
+    .unwrap();
+    k.update(
+        "AT",
+        "42",
+        "38",
+        &entry(MediaKind::Manga, ListStatus::Paused, 121.0, None),
+        None,
     )
     .await
     .unwrap();
@@ -217,4 +228,7 @@ async fn finds_ids_and_creates_or_updates_entries() {
     assert_eq!(w[1].0, "PATCH 900");
     assert_eq!(w[1].1["data"]["attributes"]["status"], "on_hold");
     assert_eq!(w[1].1["data"]["attributes"]["ratingTwenty"], Value::Null);
+    // The score was cleared in yomimi above. This one was only ever set on Kitsu.
+    let kept = w[2].1["data"]["attributes"].as_object().unwrap();
+    assert!(!kept.contains_key("ratingTwenty"));
 }

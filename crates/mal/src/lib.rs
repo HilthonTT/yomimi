@@ -122,6 +122,12 @@ pub fn mal_score(score: Option<f64>) -> Option<i64> {
         .map(|s| s.round().clamp(1.0, 10.0) as i64)
 }
 
+/// The score to send, given the one sent last time. A score is only removed, with a 0, if yomimi
+/// set it.
+pub fn score_to_send(score: Option<f64>, sent: Option<f64>) -> Option<i64> {
+    mal_score(score).or_else(|| mal_score(sent).map(|_| 0))
+}
+
 pub fn parse_time(s: &str) -> Option<i64> {
     let (date, rest) = s.split_once('T')?;
     let mut d = date.split('-').map(|p| p.parse::<i64>().ok());
@@ -295,7 +301,7 @@ impl Mal {
         mal_id: i64,
         status: ListStatus,
         progress: f64,
-        score: Option<f64>,
+        score: Option<i64>,
     ) -> anyhow::Result<()> {
         let (s, repeating) = mal_status(kind, status);
         let progress = (progress.max(0.0).floor() as i64).to_string();
@@ -307,7 +313,7 @@ impl Mal {
             form.push(("num_chapters_read", progress));
             form.push(("is_rereading", repeating.to_string()));
         }
-        if let Some(sc) = mal_score(score) {
+        if let Some(sc) = score {
             form.push(("score", sc.to_string()));
         }
         let res = self

@@ -52,6 +52,14 @@ impl Store {
         Ok(n)
     }
 
+    /// The score last sent, by media id.
+    pub async fn kitsu_sent_scores(
+        &self,
+        ids: &[i64],
+    ) -> anyhow::Result<HashMap<i64, Option<f64>>> {
+        self.sent_scores("kitsu_sync", ids).await
+    }
+
     pub async fn kitsu_mark_pushed(&self, e: &LibraryEntry) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO kitsu_sync (media_id, status, progress, score) VALUES (?1, ?2, ?3, ?4)

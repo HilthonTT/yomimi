@@ -322,6 +322,43 @@ async fn auto_rules_and_history() {
     assert_eq!(s.airing_seen(7).await.unwrap(), None);
     s.set_airing_seen(7, 4).await.unwrap();
     assert_eq!(s.airing_seen(7).await.unwrap(), Some(4));
+    assert!(s.airing_seen_at(7, 4).await.unwrap().is_some());
+    assert_eq!(s.airing_seen_at(7, 5).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn completing_a_title_finishes_its_progress() {
+    let s = Store::in_memory().await.unwrap();
+    let show = MediaSummary {
+        kind: MediaKind::Anime,
+        episodes: Some(12),
+        ..manga(10, None)
+    };
+    s.set_progress(&show, 3.0, Some((4.0, 300.0)))
+        .await
+        .unwrap();
+    let done = s
+        .set_status(&show, ListStatus::Completed, None)
+        .await
+        .unwrap();
+    assert_eq!((done.progress, done.position), (12.0, None));
+    // Without a known length the progress stays.
+    let open = manga(11, None);
+    s.set_progress(&open, 3.0, None).await.unwrap();
+    let e = s
+        .set_status(&open, ListStatus::Completed, None)
+        .await
+        .unwrap();
+    assert_eq!(e.progress, 3.0);
+    let new = MediaSummary {
+        id: 12,
+        ..show.clone()
+    };
+    let e = s
+        .set_status(&new, ListStatus::Completed, None)
+        .await
+        .unwrap();
+    assert_eq!(e.progress, 12.0);
 }
 
 #[tokio::test]

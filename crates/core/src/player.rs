@@ -79,6 +79,9 @@ pub struct PlaybackSession {
     pub media_id: Option<i64>,
     pub episode: Option<f64>,
     pub torrent_id: Option<usize>,
+    /// The file of the torrent that plays.
+    #[serde(default)]
+    pub torrent_file: Option<usize>,
     pub probe: ProbeInfo,
     /// `{base}/play/{id}`; append `?t=SECONDS&audio=N&client=ID`.
     pub play_url: String,

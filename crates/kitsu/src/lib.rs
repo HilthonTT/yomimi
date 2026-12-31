@@ -215,12 +215,14 @@ impl Kitsu {
         Ok(None)
     }
 
+    /// `sent_score` is the score sent last time. A rating is only removed if yomimi set it.
     pub async fn update(
         &self,
         access: &str,
         user_id: &str,
         kitsu_id: &str,
         e: &LibraryEntry,
+        sent_score: Option<f64>,
     ) -> anyhow::Result<()> {
         let kind = e.media.kind;
         let kind_filter = format!("filter[{}Id]", kind_name(kind));
@@ -237,12 +239,15 @@ impl Kitsu {
                     .query(&q),
             )
             .await?;
-        let attributes = json!({
+        let mut attributes = json!({
             "status": status_str(e.status),
             "progress": e.progress.max(0.0).floor() as i64,
-            "ratingTwenty": rating_twenty(e.score),
             "reconsuming": e.status == ListStatus::Repeating,
         });
+        let rating = rating_twenty(e.score);
+        if rating.is_some() || rating_twenty(sent_score).is_some() {
+            attributes["ratingTwenty"] = json!(rating);
+        }
         let req = match found["data"].get(0).and_then(|e| e["id"].as_str()) {
             Some(entry) => {
                 let body = json!({ "data": { "type": "libraryEntries", "id": entry, "attributes": attributes } });

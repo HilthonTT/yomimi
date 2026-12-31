@@ -60,7 +60,7 @@ Les statuts correspondent ainsi :
 | Abandonné | Dropped |
 | En revisionnage / En relecture | Watching / Reading, marqué comme rewatching ou rereading |
 
-Les notes sont arrondies sur l'échelle de 1 à 10 de MyAnimeList. Un titre sans note garde la note qu'il a déjà sur MyAnimeList.
+Les notes sont arrondies sur l'échelle de 1 à 10 de MyAnimeList. Un titre sans note garde la note qu'il a déjà sur MyAnimeList, sauf si yomimi l'avait envoyée et que vous l'avez retirée depuis.
 
 Se connecter ne change rien sur MyAnimeList en soi : seuls les titres que vous modifiez ensuite dans yomimi sont envoyés. Retirer un titre de votre bibliothèque yomimi ne le retire pas de MyAnimeList.
 

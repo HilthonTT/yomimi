@@ -95,8 +95,7 @@ fn local_name(n: &roxmltree::Node) -> String {
 pub fn open_book(path: &Path) -> anyhow::Result<BookIndex> {
     let mut zip = archive(path)?;
     let container = text(read_entry(&mut zip, "META-INF/container.xml")?);
-    let doc =
-        roxmltree::Document::parse(&container).context("the EPUB's container.xml is broken")?;
+    let doc = parse_xml(&container).context("the EPUB's container.xml is broken")?;
     let opf_path = doc
         .descendants()
         .find(|n| local_name(n) == "rootfile")
@@ -104,7 +103,7 @@ pub fn open_book(path: &Path) -> anyhow::Result<BookIndex> {
         .context("the EPUB doesn't say where its content is")?
         .to_string();
     let opf_text = text(read_entry(&mut zip, &opf_path)?);
-    let opf = roxmltree::Document::parse(&opf_text).context("the EPUB's package file is broken")?;
+    let opf = parse_xml(&opf_text).context("the EPUB's package file is broken")?;
     let base = dir_of(&opf_path);
 
     let meta = |name: &str| {
@@ -304,8 +303,17 @@ fn fragment(href: &str) -> Option<String> {
         .filter(|f| !f.is_empty())
 }
 
+/// Older EPUBs start their files with a DOCTYPE, which roxmltree refuses by default.
+fn parse_xml(xml: &str) -> Result<roxmltree::Document<'_>, roxmltree::Error> {
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    roxmltree::Document::parse_with_options(xml, options)
+}
+
 fn ncx_toc(xml: &str, base: &str, index_of: &HashMap<&str, usize>) -> Vec<TocEntry> {
-    let Ok(doc) = roxmltree::Document::parse(xml) else {
+    let Ok(doc) = parse_xml(xml) else {
         return vec![];
     };
     doc.descendants()
@@ -667,12 +675,7 @@ pub fn sanitize_web(raw: &str, page: Option<&str>, resources: &str) -> (String, 
 /// followed by `i`.
 pub fn web_to_xhtml(raw: &str, page: Option<&str>) -> (String, Vec<String>) {
     let (html, images) = clean_web(raw, page, IMAGE_MARK, true);
-    // XML has no way to write most control characters.
-    let html = html
-        .chars()
-        .filter(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..))
-        .collect();
-    (html, images)
+    (html.chars().filter(crate::book::xml_char).collect(), images)
 }
 
 /// Whether there's anything to read besides tags and spaces.
@@ -754,7 +757,7 @@ pub fn is_fixed_layout(path: &Path) -> bool {
     let Ok(container) = read_entry(&mut zip, "META-INF/container.xml").map(text) else {
         return false;
     };
-    let Some(opf) = roxmltree::Document::parse(&container).ok().and_then(|d| {
+    let Some(opf) = parse_xml(&container).ok().and_then(|d| {
         d.descendants()
             .find(|n| local_name(n) == "rootfile")
             .and_then(|n| n.attribute("full-path"))
@@ -791,6 +794,13 @@ mod tests {
         let d = std::env::temp_dir().join(format!("yomimi-novel-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn reads_a_table_of_contents_with_a_doctype() {
+        let ncx = r#"<?xml version="1.0"?><!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd"><ncx><navMap><navPoint><navLabel><text>One</text></navLabel><content src="a.xhtml"/></navPoint></navMap></ncx>"#;
+        let toc = ncx_toc(ncx, "", &HashMap::from([("a.xhtml", 0)]));
+        assert_eq!(toc.len(), 1);
     }
 
     #[test]
@@ -1063,7 +1073,7 @@ mod tests {
     fn survives_damaged_books() {
         let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title><meta name="cover" content="cov"/></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="text/ch%201.xhtml" media-type="application/xhtml+xml"/><item id="cov" href="img/c.jpg" media-type="image/jpeg" properties="cover-image"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#;
         let nav = r#"<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="text/ch%201.xhtml#a">One</a><ol><li><a href="../../x.xhtml">Up</a></li></ol></li></ol></nav></body></html>"#;
-        let ncx = r#"<ncx><navMap><navPoint><navLabel><text>One</text></navLabel><content src="text/ch%201.xhtml#a"/><navPoint><navLabel><text>Sub</text></navLabel><content src="text/ch%201.xhtml"/></navPoint></navPoint></navMap></ncx>"#;
+        let ncx = r#"<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd"><ncx><navMap><navPoint><navLabel><text>One</text></navLabel><content src="text/ch%201.xhtml#a"/><navPoint><navLabel><text>Sub</text></navLabel><content src="text/ch%201.xhtml"/></navPoint></navPoint></navMap></ncx>"#;
         let chapter = r##"<html><body><h1 id="a">One &amp; <em>only</em></h1><p>Text<img src="../img/c.jpg"/><a href="ch%201.xhtml#a">self</a><a href="https://e.com">x</a></p><svg><image xlink:href="../img/c.jpg"/></svg><table><tr><td>c</td></tr></table></body></html>"##;
 
         let resources = "http://h/book/k/";

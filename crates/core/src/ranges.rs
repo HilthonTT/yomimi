@@ -78,6 +78,8 @@ pub fn parse_ranges(input: &str) -> Result<ChapterRanges, RangeError> {
         if p.eq_ignore_ascii_case("all") {
             return Ok(ChapterRanges::All);
         }
+        // Ranges copied from a page often have a longer dash.
+        let p = &p.replace(['–', '—', '~'], "-");
         let span = match p.split_once('-') {
             None => {
                 let n = number(p, p)?;
@@ -171,6 +173,17 @@ mod tests {
         let r = parse_ranges("  1 , 3 ,  5 - 10 ").unwrap();
         assert!(r.contains(1.0) && r.contains(3.0) && r.contains(6.0));
         assert!(!r.contains(2.0));
+    }
+
+    #[test]
+    fn other_dashes() {
+        for s in ["5–10", "5 — 10", "5~10"] {
+            let r = parse_ranges(s).unwrap();
+            assert!(
+                r.contains(5.0) && r.contains(10.0) && !r.contains(11.0),
+                "{s}"
+            );
+        }
     }
 
     #[test]

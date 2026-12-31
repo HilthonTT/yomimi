@@ -53,6 +53,11 @@ impl Store {
         Ok(n)
     }
 
+    /// The score last sent, by media id.
+    pub async fn mal_sent_scores(&self, ids: &[i64]) -> anyhow::Result<HashMap<i64, Option<f64>>> {
+        self.sent_scores("mal_sync", ids).await
+    }
+
     pub async fn mal_mark_pushed(&self, e: &LibraryEntry) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO mal_sync (media_id, status, progress, score) VALUES (?1, ?2, ?3, ?4)

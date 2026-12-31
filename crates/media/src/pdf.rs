@@ -174,11 +174,11 @@ pub fn write_pdf<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()
                     dict.push_str(&format!(" /Decode {d}"));
                 }
                 w.stream(image, &dict, &img.data)?;
-                let draw = format!("q {} 0 0 {} 0 0 cm /Im0 Do Q", img.width, img.height);
+                let (width, height) = page_size(img.width as f64, img.height as f64);
+                let draw = format!("q {width} 0 0 {height} 0 0 cm /Im0 Do Q");
                 w.stream(content, "", draw.as_bytes())?;
                 w.obj(page, &format!(
-                    "<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {} {}] /Resources << /XObject << /Im0 {image} 0 R >> >> /Contents {content} 0 R >>",
-                    img.width, img.height
+                    "<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {width} {height}] /Resources << /XObject << /Im0 {image} 0 R >> >> /Contents {content} 0 R >>"
                 ))?;
                 kids.push(format!("{page} 0 R"));
                 k += 1;
@@ -236,6 +236,14 @@ pub fn write_pdf<P: PageBytes>(path: &Path, book: &Book<P>) -> anyhow::Result<()
     })
 }
 
+/// PDF readers only have to show pages up to 14400 units on a side. Long strips are scaled down to
+/// that; the image itself keeps every pixel.
+fn page_size(width: f64, height: f64) -> (f64, f64) {
+    let scale = (14_400.0 / width.max(height)).min(1.0);
+    let side = |n: f64| (n * scale * 1000.0).round() / 1000.0;
+    (side(width), side(height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +259,12 @@ mod tests {
 
     fn count(hay: &[u8], needle: &[u8]) -> usize {
         hay.windows(needle.len()).filter(|w| *w == needle).count()
+    }
+
+    #[test]
+    fn long_strips_fit_in_a_pdf_page() {
+        assert_eq!(page_size(800.0, 1200.0), (800.0, 1200.0));
+        assert_eq!(page_size(800.0, 28_800.0), (400.0, 14_400.0));
     }
 
     #[test]
