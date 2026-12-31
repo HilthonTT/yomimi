@@ -163,7 +163,10 @@ export default defineConfig({
     ["meta", { name: "theme-color", content: "#3e63dd" }],
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { property: "og:site_name", content: "yomimi" }],
-    ["meta", { property: "og:image", content: `${siteUrl}media/brand/banner.png` }],
+    ["meta", { property: "og:image", content: `${siteUrl}media/brand/social-preview.png` }],
+    ["meta", { property: "og:image:width", content: "1280" }],
+    ["meta", { property: "og:image:height", content: "640" }],
+    ["meta", { property: "og:image:alt", content: "yomimi: read manga and stream anime in one app" }],
     ["meta", { name: "twitter:card", content: "summary_large_image" }],
   ],
 

@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- The picture GitHub, chat apps and social sites show for a link to yomimi: 1280 × 640.
+     Rendered to assets/brand/social-preview.png by scripts/brand-png.sh. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>yomimi social preview</title>
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url("../public/fonts/inter-latin-wght-normal.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+      * { margin: 0; box-sizing: border-box; }
+      body {
+        position: relative;
+        width: 1280px;
+        height: 640px;
+        overflow: hidden;
+        color: #fff;
+        font-family: Inter, sans-serif;
+        background:
+          radial-gradient(760px 560px at 82% 48%, #4a68e8 0%, transparent 72%),
+          linear-gradient(135deg, #0f1016 0%, #171b33 52%, #2b3f9b 100%);
+      }
+      .copy { position: absolute; left: 64px; top: 64px; bottom: 64px; width: 600px; display: flex; flex-direction: column; justify-content: center; }
+      .logo { width: 556px; margin-left: -26px; }
+      h1 { margin-top: 22px; font-size: 46px; line-height: 1.14; font-weight: 750; letter-spacing: -0.028em; }
+      p { margin-top: 18px; font-size: 24px; line-height: 1.4; color: #c5cdf2; }
+      .shot { position: absolute; overflow: hidden; border-radius: 16px; background: #000; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16), 0 30px 70px rgb(4 6 24 / 0.6); }
+      .shot img { position: absolute; }
+      /* Runs off the right edge, like a window that's partly out of view. */
+      .home { left: 652px; top: 64px; width: 800px; height: 446px; }
+      .home img { width: 800px; }
+      /* Only the search box out of its screenshot. */
+      .search { left: 846px; top: 262px; width: 370px; height: 328px; border-radius: 10px; }
+      .search img { width: 832px; left: -231px; top: -62px; }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <img class="logo" src="../assets/brand/logo.svg" alt="" />
+      <h1>Read manga and stream<br />anime in one app</h1>
+      <p>AniList sync · Windows, macOS and Linux</p>
+    </div>
+    <div class="shot home"><img src="../docs/screenshots/home.png" alt="" /></div>
+    <div class="shot search"><img src="../docs/screenshots/search.png" alt="" /></div>
+  </body>
+</html>

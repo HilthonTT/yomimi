@@ -10,7 +10,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "brand"), { recursive: true });
 mkdirSync(join(out, "screenshots"), { recursive: true });
 
-for (const file of ["mark.svg", "mark-flat.svg", "banner.png"]) {
+for (const file of ["mark.svg", "mark-flat.svg", "banner.png", "social-preview.png"]) {
   cpSync(join(repo, "assets", "brand", file), join(out, "brand", file));
 }
 
