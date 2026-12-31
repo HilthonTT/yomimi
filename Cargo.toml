@@ -17,7 +17,7 @@ serde_json = { workspace = true }
 serde-wasm-bindgen = "0.6"
 console_error_panic_hook = "0.1"
 send_wrapper = "0.6"
-gloo-timers = { version = "0.3", features = ["futures"] }
+gloo-timers = { version = "0.4", features = ["futures"] }
 web-sys = { version = "0.3", features = [
   "HtmlVideoElement", "HtmlMediaElement", "HtmlInputElement", "HtmlImageElement",
   "KeyboardEvent", "MouseEvent", "Storage", "Window", "Document", "Element",
@@ -58,10 +58,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "gzip"] }
+reqwest = { version = "0.13", default-features = false, features = ["form", "gzip", "http2", "json", "query", "rustls", "stream", "system-proxy"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 
 [profile.release]
 lto = "thin"

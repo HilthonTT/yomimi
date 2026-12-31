@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlx::Row;
+use sqlx::{AssertSqlSafe, Row};
 use yomimi_core::LibraryEntry;
 
 use crate::Store;
@@ -12,13 +12,17 @@ const PENDING: &str = "LEFT JOIN shikimori_sync s ON s.media_id = l.media_id
 impl Store {
     pub async fn shikimori_pending(&self) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!("{} {PENDING}", Self::LIBRARY_SELECT);
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::library_row).collect()
     }
 
     pub async fn shikimori_pending_count(&self) -> anyhow::Result<i64> {
         let sql = format!("SELECT COUNT(*) FROM library l {PENDING}");
-        let (n,): (i64,) = sqlx::query_as(&sql).fetch_one(&self.pool).await?;
+        let (n,): (i64,) = sqlx::query_as(AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await?;
         Ok(n)
     }
 
@@ -32,7 +36,7 @@ impl Store {
             let marks = vec!["?"; chunk.len()].join(",");
             let sql =
                 format!("SELECT media_id, score FROM shikimori_sync WHERE media_id IN ({marks})");
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(id);
             }

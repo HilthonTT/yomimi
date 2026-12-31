@@ -21,8 +21,8 @@ use std::str::FromStr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
-use sqlx::Row;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteRow};
+use sqlx::{AssertSqlSafe, Row};
 use yomimi_core::{
     DownloadSettings, DownloadedChapter, Grouping, JobItem, LibraryEntry, ListStatus,
     MangaDownload, MediaDetails, MediaKind, MediaSummary, OutputFormat, ReaderPrefs, Settings,
@@ -257,7 +257,7 @@ impl Store {
             "{} WHERE (?1 IS NULL OR m.kind = ?1) ORDER BY l.updated_at DESC",
             Self::LIBRARY_SELECT
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(AssertSqlSafe(sql))
             .bind(kind.map(|k| k.as_str()))
             .fetch_all(&self.pool)
             .await?;
@@ -291,7 +291,7 @@ impl Store {
             .replace('%', "\\%")
             .replace('_', "\\_");
         let pattern = format!("%{escaped}%");
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(AssertSqlSafe(sql))
             .bind(pattern)
             .fetch_all(&self.pool)
             .await?;
@@ -300,7 +300,7 @@ impl Store {
 
     pub async fn entry(&self, media_id: i64) -> anyhow::Result<Option<LibraryEntry>> {
         let sql = format!("{} WHERE l.media_id = ?", Self::LIBRARY_SELECT);
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(AssertSqlSafe(sql))
             .bind(media_id)
             .fetch_optional(&self.pool)
             .await?;
@@ -393,7 +393,10 @@ impl Store {
             "{} WHERE l.synced = 0 AND l.anilist_user = ?",
             Self::LIBRARY_SELECT
         );
-        let rows = sqlx::query(&sql).bind(user).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .bind(user)
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::library_row).collect()
     }
 
@@ -639,7 +642,9 @@ impl Store {
             "{} ORDER BY created_at DESC, rowid DESC",
             Self::DOWNLOAD_SELECT
         );
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::job_row).collect()
     }
 
@@ -649,7 +654,7 @@ impl Store {
 
     pub async fn job(&self, id: &str) -> anyhow::Result<Option<DownloadJob>> {
         let sql = format!("{} WHERE id = ?", Self::DOWNLOAD_SELECT);
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(AssertSqlSafe(sql))
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -662,7 +667,7 @@ impl Store {
             "{} WHERE media_id = ? AND state = 'done' ORDER BY created_at DESC, rowid DESC",
             Self::DOWNLOAD_SELECT
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(AssertSqlSafe(sql))
             .bind(media_id)
             .fetch_all(&self.pool)
             .await?;

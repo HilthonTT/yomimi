@@ -218,8 +218,9 @@ fn is_image(name: &str) -> bool {
 fn sorted_images<R: Read + std::io::Seek>(zip: &zip::ZipArchive<R>) -> Vec<String> {
     let mut names: Vec<String> = zip
         .file_names()
+        .flatten()
         .filter(|n| is_image(n))
-        .map(String::from)
+        .map(|n| n.into_owned())
         .collect();
     names.sort_by(|a, b| natural_cmp(a, b));
     names
@@ -327,7 +328,7 @@ mod tests {
         ];
         write_cbz_bundle(&path, &chapters, "<ComicInfo/>").unwrap();
         let zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
-        let mut names: Vec<&str> = zip.file_names().collect();
+        let mut names: Vec<_> = zip.file_names().flatten().collect();
         names.sort();
         assert_eq!(
             names,

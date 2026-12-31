@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlx::Row;
+use sqlx::{AssertSqlSafe, Row};
 use yomimi_core::LibraryEntry;
 
 use crate::Store;
@@ -14,7 +14,7 @@ impl Store {
         for chunk in ids.chunks(400) {
             let marks = vec!["?"; chunk.len()].join(",");
             let sql = format!("SELECT media_id, mal_id FROM mal_ids WHERE media_id IN ({marks})");
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(id);
             }
@@ -38,14 +38,18 @@ impl Store {
 
     pub async fn mal_pending(&self) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!("{} {PENDING}", Self::LIBRARY_SELECT);
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::library_row).collect()
     }
 
     pub async fn mal_pending_count(&self) -> anyhow::Result<i64> {
-        let (n,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM library l {PENDING}"))
-            .fetch_one(&self.pool)
-            .await?;
+        let (n,): (i64,) = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM library l {PENDING}"
+        )))
+        .fetch_one(&self.pool)
+        .await?;
         Ok(n)
     }
 

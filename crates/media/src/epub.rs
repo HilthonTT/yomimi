@@ -354,7 +354,7 @@ mod tests {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
         {
             let first = zip.by_index(0).unwrap();
-            assert_eq!(first.name(), "mimetype");
+            assert_eq!(first.name().unwrap(), "mimetype");
             assert_eq!(first.compression(), zip::CompressionMethod::Stored);
         }
         assert_eq!(read(&mut zip, "mimetype"), "application/epub+zip");
@@ -458,9 +458,9 @@ mod tests {
         write_text_epub(&path, "A & B", "und", &chapters).unwrap();
 
         let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
-        assert_eq!(zip.by_index(0).unwrap().name(), "mimetype");
+        assert_eq!(zip.by_index(0).unwrap().name().unwrap(), "mimetype");
         for i in 0..zip.len() {
-            let name = zip.by_index(i).unwrap().name().to_string();
+            let name = zip.by_index(i).unwrap().name().unwrap().to_string();
             if name.ends_with("ml") || name.ends_with(".opf") {
                 parse(&read(&mut zip, &name));
             }

@@ -15,7 +15,7 @@ yomimi-store = { workspace = true }
 anyhow = { workspace = true }
 clap = { version = "4", features = ["derive", "env"] }
 clap_complete = "4"
-dirs = "6"
+dirs = "7"
 futures = "0.3"
 reqwest = { workspace = true }
 rpassword = "8"

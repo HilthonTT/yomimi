@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -9,7 +9,7 @@ use anyhow::{Context, bail};
 use bytes::Bytes;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ByteBufOwned, Magnet, ManagedTorrent,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ListenerOptions, Magnet, ManagedTorrent,
     Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState, torrent_from_bytes,
 };
 use yomimi_core::{TorrentFile, TorrentStatus};
@@ -102,6 +102,16 @@ enum Resolved {
     },
 }
 
+/// How many files can be read at once, by the player, ffmpeg, subtitles and other devices.
+const STREAMS: usize = 64;
+
+/// Where other peers connect to: the first free port of a fixed range, so a router or firewall can
+/// be set up for it. The system chooses when they're all taken.
+fn listen_addr(ip: IpAddr) -> SocketAddr {
+    let port = (42_070..42_090).find(|port| TcpListener::bind((ip, *port)).is_ok());
+    (ip, port.unwrap_or(0)).into()
+}
+
 impl TorrentEngine {
     pub async fn new(
         dir: PathBuf,
@@ -110,6 +120,14 @@ impl TorrentEngine {
     ) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)?;
         std::fs::create_dir_all(&state_dir)?;
+        // The IPv6 address takes IPv4 connections too, but it can be turned off, as in some containers.
+        let ipv6 = IpAddr::from(Ipv6Addr::UNSPECIFIED);
+        let ipv4_only = TcpListener::bind((ipv6, 0)).is_err();
+        let ip = if ipv4_only {
+            Ipv4Addr::UNSPECIFIED.into()
+        } else {
+            ipv6
+        };
         let session = Session::new_with_opts(
             dir.clone(),
             SessionOptions {
@@ -117,8 +135,15 @@ impl TorrentEngine {
                 persistence: Some(SessionPersistenceConfig::Json {
                     folder: Some(state_dir),
                 }),
-                listen_port_range: Some(42_070..42_090),
-                enable_upnp_port_forwarding: true,
+                listen: Some(ListenerOptions {
+                    listen_addr: listen_addr(ip),
+                    enable_upnp_port_forwarding: true,
+                    ipv4_only,
+                    ..Default::default()
+                }),
+                ipv4_only,
+                // Every open video stream takes one of these until it closes.
+                runtime_worker_threads: Some(STREAMS),
                 ..Default::default()
             },
         )
@@ -217,9 +242,9 @@ impl TorrentEngine {
         }
         let files = list
             .info
-            .iter_file_details()?
+            .iter_file_details()
             .map(|f| FileEntry {
-                name: f.filename.to_string().unwrap_or_default(),
+                name: f.filename.to_string(),
                 len: f.len,
                 padding: f.attrs().padding,
             })
@@ -398,13 +423,13 @@ impl TorrentEngine {
             .context("torrent not found")
     }
 
-    pub fn stream(
+    pub async fn stream(
         &self,
         id: usize,
         file: usize,
     ) -> anyhow::Result<impl tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send + 'static>
     {
-        self.get(id)?.stream(file)
+        self.get(id)?.stream(file).await
     }
 
     pub fn local_path(&self, id: usize, file: usize) -> anyhow::Result<PathBuf> {
@@ -448,7 +473,7 @@ impl TorrentEngine {
 
     pub async fn resume(&self, id: usize) -> anyhow::Result<()> {
         let handle = self.get(id)?;
-        if !matches!(handle.stats().state, TorrentStatsState::Initializing)
+        if !matches!(handle.stats().state, TorrentStatsState::Initializing { .. })
             && self.repair(&handle).await?.is_some()
         {
             return Ok(());
@@ -501,7 +526,7 @@ impl TorrentEngine {
             }
             match h.stats().state {
                 // A torrent that's being checked can't be paused until that's done.
-                TorrentStatsState::Initializing => waiting = true,
+                TorrentStatsState::Initializing { .. } => waiting = true,
                 TorrentStatsState::Live => match self.session.pause(&h).await {
                     Ok(()) => {
                         let hash = h.info_hash().as_string();
@@ -526,7 +551,7 @@ impl TorrentEngine {
                 continue;
             };
             match h.stats().state {
-                TorrentStatsState::Initializing => waiting.push(hash),
+                TorrentStatsState::Initializing { .. } => waiting.push(hash),
                 TorrentStatsState::Paused => {
                     if let Err(e) = self.resume(h.id()).await {
                         tracing::warn!("couldn't resume torrent {}: {e:#}", h.id());
@@ -590,9 +615,7 @@ fn torrent_info_hash(bytes: &[u8]) -> anyhow::Result<TorrentIdOrHash> {
     if bytes.first() != Some(&b'd') {
         bail!("not a bencoded dictionary");
     }
-    Ok(TorrentIdOrHash::Hash(
-        torrent_from_bytes::<ByteBufOwned>(bytes)?.info_hash,
-    ))
+    Ok(TorrentIdOrHash::Hash(torrent_from_bytes(bytes)?.info_hash))
 }
 
 fn managed_files(h: &Handle) -> anyhow::Result<Vec<FileEntry>> {
@@ -610,7 +633,7 @@ fn managed_files(h: &Handle) -> anyhow::Result<Vec<FileEntry>> {
 
 fn state_name(state: &TorrentStatsState) -> &'static str {
     match state {
-        TorrentStatsState::Initializing => "initializing",
+        TorrentStatsState::Initializing { .. } => "initializing",
         TorrentStatsState::Live => "live",
         TorrentStatsState::Paused => "paused",
         TorrentStatsState::Error => "error",
@@ -632,7 +655,9 @@ pub fn status(h: &Handle) -> TorrentStatus {
         uploaded_bytes: s.uploaded_bytes,
         down_mbps: live.map(|l| l.download_speed.mbps).unwrap_or(0.0),
         up_mbps: live.map(|l| l.upload_speed.mbps).unwrap_or(0.0),
-        peers: live.map(|l| l.snapshot.peer_stats.live).unwrap_or(0),
+        peers: live
+            .map(|l| l.snapshot.peer_stats.live as usize)
+            .unwrap_or(0),
         finished: s.finished,
         error: s.error,
         files: files
@@ -1084,7 +1109,8 @@ mod tests {
     /// An engine that never leaves this computer.
     async fn offline_engine(dir: &std::path::Path) -> TorrentEngine {
         let options = SessionOptions {
-            disable_dht: true,
+            dht: None,
+            disable_local_service_discovery: true,
             ..Default::default()
         };
         let session = Session::new_with_opts(dir.to_path_buf(), options)
@@ -1117,11 +1143,15 @@ mod tests {
         name: &str,
         options: AddTorrentOptions,
     ) -> Handle {
-        let bytes = librqbit::create_torrent(&engine.dir.join(name), Default::default())
-            .await
-            .unwrap()
-            .as_bytes()
-            .unwrap();
+        let bytes = librqbit::create_torrent(
+            &engine.dir.join(name),
+            Default::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap()
+        .as_bytes()
+        .unwrap();
         let options = AddTorrentOptions {
             overwrite: true,
             ..options
@@ -1196,11 +1226,15 @@ mod tests {
             .unwrap();
         }
         let engine = offline_engine(&new).await;
-        let bytes = librqbit::create_torrent(&old.join("Show"), Default::default())
-            .await
-            .unwrap()
-            .as_bytes()
-            .unwrap();
+        let bytes = librqbit::create_torrent(
+            &old.join("Show"),
+            Default::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap()
+        .as_bytes()
+        .unwrap();
         let folder = old.join("Show").to_string_lossy().into_owned();
         let options = AddTorrentOptions {
             overwrite: true,
@@ -1255,6 +1289,7 @@ mod tests {
         let mut body = vec![];
         engine
             .stream(running.id(), 0)
+            .await
             .unwrap()
             .read_to_end(&mut body)
             .await

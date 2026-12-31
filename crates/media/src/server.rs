@@ -105,7 +105,7 @@ async fn raw(
         h.with_metadata(|m| m.file_infos.get(file).map(|f| f.len))?
             .ok_or_else(|| anyhow::anyhow!("file not found"))?
     };
-    let mut stream = hub.torrents.stream(id, file)?;
+    let mut stream = hub.torrents.stream(id, file).await?;
     let mime = HeaderValue::from_static("application/octet-stream");
     let Some((start, end)) = parse_range(&headers, len) else {
         if headers.contains_key(header::RANGE) {

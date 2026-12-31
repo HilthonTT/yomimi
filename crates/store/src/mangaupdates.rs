@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlx::Row;
+use sqlx::{AssertSqlSafe, Row};
 use yomimi_core::{LibraryEntry, MediaSummary};
 
 use crate::Store;
@@ -14,14 +14,18 @@ const PENDING: &str = "LEFT JOIN mangaupdates_sync s ON s.media_id = l.media_id
 impl Store {
     pub async fn mangaupdates_pending(&self) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!("{} {PENDING}", Self::LIBRARY_SELECT);
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::library_row).collect()
     }
 
     pub async fn mangaupdates_pending_count(&self) -> anyhow::Result<i64> {
         let sql =
             format!("SELECT COUNT(*) FROM library l JOIN media m ON m.id = l.media_id {PENDING}");
-        let (n,): (i64,) = sqlx::query_as(&sql).fetch_one(&self.pool).await?;
+        let (n,): (i64,) = sqlx::query_as(AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await?;
         Ok(n)
     }
 
@@ -36,7 +40,7 @@ impl Store {
             let sql = format!(
                 "SELECT media_id, score FROM mangaupdates_sync WHERE media_id IN ({marks})"
             );
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(id);
             }
@@ -89,7 +93,7 @@ impl Store {
             let sql = format!(
                 "SELECT media_id, series_id FROM mangaupdates_ids WHERE media_id IN ({marks})"
             );
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(id);
             }
@@ -128,7 +132,9 @@ impl Store {
             "{} JOIN mangaupdates_ids i ON i.media_id = l.media_id WHERE i.series_id IS NULL ORDER BY l.updated_at DESC",
             Self::LIBRARY_SELECT
         );
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter()
             .map(|r| Self::library_row(r).map(|e| e.media))
             .collect()

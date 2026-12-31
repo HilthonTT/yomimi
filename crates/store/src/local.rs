@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use sqlx::{AssertSqlSafe, Row};
 use yomimi_core::{LocalFile, MediaKind};
 
 use crate::Store;
@@ -130,9 +130,9 @@ impl Store {
     }
 
     pub async fn local_files(&self, kind: Option<MediaKind>) -> anyhow::Result<Vec<LocalFile>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM local_files WHERE ?1 IS NULL OR kind = ?1 ORDER BY series_key, volume, unit, path"
-        ))
+        )))
         .bind(kind.map(|k| k.as_str()))
         .fetch_all(&self.pool)
         .await?;
@@ -140,9 +140,9 @@ impl Store {
     }
 
     pub async fn local_files_for(&self, media_id: i64) -> anyhow::Result<Vec<LocalFile>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM local_files WHERE media_id = ? ORDER BY volume, unit, path"
-        ))
+        )))
         .bind(media_id)
         .fetch_all(&self.pool)
         .await?;
@@ -162,9 +162,9 @@ impl Store {
         kind: MediaKind,
         series_key: &str,
     ) -> anyhow::Result<Vec<LocalFile>> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM local_files WHERE kind = ? AND series_key = ? ORDER BY volume, unit, path"
-        ))
+        )))
         .bind(kind.as_str())
         .bind(series_key)
         .fetch_all(&self.pool)
@@ -177,9 +177,9 @@ impl Store {
         media_id: i64,
         unit: f64,
     ) -> anyhow::Result<Option<LocalFile>> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM local_files WHERE media_id = ? AND unit = ? ORDER BY size DESC LIMIT 1"
-        ))
+        )))
         .bind(media_id)
         .bind(unit)
         .fetch_optional(&self.pool)
@@ -188,10 +188,12 @@ impl Store {
     }
 
     pub async fn local_file(&self, path: &str) -> anyhow::Result<Option<LocalFile>> {
-        let row = sqlx::query(&format!("SELECT {COLUMNS} FROM local_files WHERE path = ?"))
-            .bind(path)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM local_files WHERE path = ?"
+        )))
+        .bind(path)
+        .fetch_optional(&self.pool)
+        .await?;
         Ok(row.as_ref().map(local_file))
     }
 }

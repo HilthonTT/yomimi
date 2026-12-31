@@ -1,4 +1,5 @@
 use crate::Store;
+use sqlx::AssertSqlSafe;
 
 /// The list services that are sent changes, each with its own record of what was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +34,7 @@ impl Store {
             // Logged in before accounts were remembered: most likely the same one.
             None => {
                 let sql = format!("SELECT EXISTS (SELECT 1 FROM {})", service.table());
-                sqlx::query_scalar::<_, bool>(&sql)
+                sqlx::query_scalar::<_, bool>(AssertSqlSafe(sql))
                     .fetch_one(&self.pool)
                     .await?
             }

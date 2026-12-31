@@ -232,7 +232,7 @@ impl MediaHub {
         };
         match input {
             Input::Torrent { id, file } => {
-                let Ok(stream) = self.torrents.stream(*id, *file) else {
+                let Ok(stream) = self.torrents.stream(*id, *file).await else {
                     store.set_complete();
                     return;
                 };

@@ -416,9 +416,9 @@ fn same_digest(a: &[u8; 32], b: &[u8; 32]) -> bool {
 
 pub(super) async fn hash_password(password: String) -> anyhow::Result<String> {
     tokio::task::spawn_blocking(move || {
-        use argon2::password_hash::{PasswordHasher, SaltString, rand_core::OsRng};
+        use argon2::PasswordHasher;
         argon2::Argon2::default()
-            .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
+            .hash_password(password.as_bytes())
             .map(|h| h.to_string())
             .map_err(|e| anyhow::anyhow!("couldn't hash the password: {e}"))
     })
@@ -432,7 +432,7 @@ pub(super) async fn verify_password(stored: String, password: String) -> (bool, 
         return (!stored.is_empty() && same(&password, &stored), true);
     }
     let ok = tokio::task::spawn_blocking(move || {
-        use argon2::password_hash::{PasswordHash, PasswordVerifier};
+        use argon2::{PasswordHash, PasswordVerifier};
         PasswordHash::new(&stored).is_ok_and(|h| {
             argon2::Argon2::default()
                 .verify_password(password.as_bytes(), &h)

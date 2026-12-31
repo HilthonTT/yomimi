@@ -49,6 +49,12 @@ async fn hashes_passwords_and_accepts_old_plain_ones() {
         verify_password(stored, "hunter23".into()).await,
         (false, false)
     );
+    // Made by argon2 0.5, in yomimi 0.8.
+    let earlier = "$argon2id$v=19$m=19456,t=2,p=1$At+CVzfixcTaSmCdpKZ7vw$sdhE6/y+YdvC9kIf1IzJdJcWjjbGS0/ANLhCigMKZMY";
+    assert_eq!(
+        verify_password(earlier.into(), "hunter22".into()).await,
+        (true, false)
+    );
     // Saved by an older version: still works, and asks to be upgraded.
     assert_eq!(
         verify_password("hunter22".into(), "hunter22".into()).await,

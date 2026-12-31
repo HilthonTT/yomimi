@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlx::Row;
+use sqlx::{AssertSqlSafe, Row};
 use yomimi_core::LibraryEntry;
 
 use crate::Store;
@@ -22,14 +22,18 @@ pub struct SimklSent {
 impl Store {
     pub async fn simkl_pending(&self) -> anyhow::Result<Vec<LibraryEntry>> {
         let sql = format!("{} {PENDING}", Self::LIBRARY_SELECT);
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?;
         rows.iter().map(Self::library_row).collect()
     }
 
     pub async fn simkl_pending_count(&self) -> anyhow::Result<i64> {
         let sql =
             format!("SELECT COUNT(*) FROM library l JOIN media m ON m.id = l.media_id {PENDING}");
-        let (n,): (i64,) = sqlx::query_as(&sql).fetch_one(&self.pool).await?;
+        let (n,): (i64,) = sqlx::query_as(AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await?;
         Ok(n)
     }
 
@@ -41,7 +45,7 @@ impl Store {
             let sql = format!(
                 "SELECT media_id, progress, score, watched FROM simkl_sync WHERE media_id IN ({marks})"
             );
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(id);
             }
